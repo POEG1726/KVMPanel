@@ -98,6 +98,25 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
   const broadcast = (m: unknown) => clients.forEach((s) => send(s, m));
 
   let tick = 0;
+  let mediaTrack = 0;
+  let playing = true;
+  const mediaTitles = ['Demo track', 'Next track'];
+  const companionMessage = () => ({
+    t: 'companion',
+    quotas: state.pc.connected && state.usbApplied.companion
+      ? [{ provider: 'codex', label: '5 h', used_percent: 24,
+           reset_at: Math.floor(state.startedAt / 1000) + 7200,
+           observed_at: Math.floor(state.now() / 1000) }]
+      : null,
+    applications: state.pc.connected && state.usbApplied.companion
+      ? [{ name: 'Browser', cpu_pct: 7, memory_bytes: 960_000_000, disk_bps: 0, gpu_pct: 2 },
+         { name: 'Editor', cpu_pct: 2, memory_bytes: 440_000_000, disk_bps: 16384, gpu_pct: null }]
+      : null,
+    media: state.pc.connected && state.usbApplied.companion
+      ? { id: String(mediaTrack), title: mediaTitles[mediaTrack], artist: 'Demo artist', source: 'Demo player',
+           playing, position_s: 15, duration_s: 180 }
+      : null,
+  });
   let wasConnected = state.pc.connected;
   const telemetry = setInterval(() => {
     tick += 1;
@@ -107,6 +126,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
       broadcast(statusMessage(state));
     }
     broadcast(boardMessage(state, tick));
+    broadcast(companionMessage());
     if (!state.pc.connected) return;
     state.pc.last_seen_ts = state.now();
     const panel = state.config.panel as { thresholds: Record<string, number>; hidden_metrics: string[] };
@@ -135,6 +155,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     send(sock, { t: 'mcp', ...state.mcpActivity });
     send(sock, { t: 'pc', connected: state.pc.connected, last_seen_ts: state.pc.last_seen_ts });
     send(sock, boardMessage(state, tick));
+    send(sock, companionMessage());
     let buf = '';
     sock.on('data', (d) => {
       buf += d.toString('utf8');
@@ -160,6 +181,12 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     }
     const reply = (extra: Record<string, unknown>) => send(sock, { t: 'result', id: m.id, ...extra });
     switch (m.t) {
+      case 'media_control':
+        if (!companionMessage().media) return reply({ ok: false, error: 'no_active_media' });
+        if (m.action === 'toggle') playing = !playing;
+        else mediaTrack = (mediaTrack + 1) % mediaTitles.length;
+        broadcast(companionMessage());
+        return reply({ ok: true });
       case 'mcp_stop':
         stopMcp(state);
         return reply({ ok: true });

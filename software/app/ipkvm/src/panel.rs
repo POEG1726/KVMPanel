@@ -430,6 +430,10 @@ fn request(app: &App, m: Value) -> Value {
             .patch_config(&m["patch"], None)
             .map(|cfg| Some((*cfg).clone())),
         Some("device_info") => Ok(Some(system::device_info(app))),
+        Some("media_control") => app
+            .companion
+            .media_control(m["action"].as_str().unwrap())
+            .map(|()| None),
         Some("action") => match m["action"].as_str().unwrap() {
             "eject_media" => app.storage.eject().map(|()| {
                 app.emit("status_changed");
@@ -486,6 +490,8 @@ async fn client<T: AsyncRead + AsyncWrite + Unpin>(
     let initial = status(&app, connected).await?;
     reply(&mut write, initial).await?;
     let mut previous_mcp = Value::Null;
+    let mut companion = app.companion.snapshot();
+    reply(&mut write, companion.clone()).await?;
     let mut mcp_tick = tokio::time::interval(Duration::from_millis(150));
     loop {
         tokio::select! {
@@ -562,6 +568,11 @@ async fn client<T: AsyncRead + AsyncWrite + Unpin>(
             msg=telemetry.recv()=>match msg{
                 Ok(mut data)=>{
                     if data["t"] == "board" {
+                        let updated = app.companion.snapshot();
+                        if updated != companion {
+                            reply(&mut write, updated.clone()).await?;
+                            companion = updated;
+                        }
                         // A queued sample may predate a function-key or touch wake message.
                         data["display_asleep"] = json!(app.panel_display.lock().unwrap().asleep);
                     }

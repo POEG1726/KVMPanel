@@ -224,6 +224,7 @@ impl App {
                 Ok(())
             })?;
         self.mcp.host.clear();
+        self.companion.reset_cards();
         self.emit("usb_reenumerated");
         Ok(())
     }

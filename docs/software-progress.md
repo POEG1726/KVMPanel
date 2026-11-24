@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **Dashboard 滑页与卡片**。主页显示本地时间和 PC 状态，新增 AI 配额、应用占用、媒体页及顺序固定在末尾的设置入口。原生和 ARM 构建以及无屏手势和卡片模拟通过。板端接收 USB 卡片快照并向 Windows 发送媒体操作。 [Dashboard](../software/app/dashboard/README.md)
+
 - **Windows 上位机 USB 配置**。复用双向厂商 HID 管理板端设置，支持初次登录改密、待应用 USB 预算和重新枚举后回读。固件保留独立的管理开关，管理与采集共用端点。Rust 113 项、Mock 82 项、网页 182 项、Windows x64 构建与伪 HID 分片验证通过。真机 USB 待测。 [USB 契约](../software/app/api/host-agent.md#Windows-上位机-usb-配置)
 
 - **首个正式版归档、背光与数字麦克风**。归档 2026-11-24 Core 和 Aux 的两份原理图及两份网表，移除旧导出。禁用 BH1750，移除自动亮度和光照接口，迁移时保留已有手动亮度。网页和 FUNC 每档相差 10 个百分点。双 ICS-41351 接入 PB12/PB10、ALSA、HiFi4 和 UAC2。正式网表确认 UPDATE_HOLD 改用 PG11。ARM 内核、三份 DTB、kvmd、Dashboard、STC 工具、AMP 固件及网页已构建。Rust 111 项、Mock 82 项、网页 182 项以及 FUNC 模拟通过。 [硬件归档](../hardware/README.md) · [音频验证入口](linux-6.18.md#双麦克风与-usb-音频)
@@ -33,7 +35,9 @@
 
 ## In Progress
 
-- **USB 上位机管理与 Dashboard 扩展**。USB 配置读写已完成离线验证。正在接入滑动分页、时钟、AI 用量、应用资源和媒体卡片。
+- **T113-i CPU DVFS**。移植 Tina 的 CPU OPP 与 eFuse 分档，接入 PE16 PWM7 和板级调压参数。先用独立设备树进行离线验证。
+
+- **USB 上位机管理与 Dashboard 扩展**。USB 配置、Dashboard 滑页和卡片已完成离线验证。Windows 实际数据源与 USB 发布正在集成。
 
 - **双麦克风实板验证**。验证 3.072 MHz PDM 时钟、两路 PCM、HiFi4 持续传输和 Windows 录音。外壳装好后录制两路样本，再定滤波和降噪。 [音频验证入口](linux-6.18.md#双麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)

@@ -8,7 +8,8 @@
 
 - **USB 配置**。Windows 托盘增加原生 USB 配置窗口，复用厂商 HID 双向分片。板端账号和 USB 端点预算沿用现有校验。管理与遥测可分别开关，应用设置收到末片 ACK 后才重新枚举。 [USB 协议](software/app/api/host-agent.md#Windows-上位机-usb-配置)
 - **构建与模拟**。Windows x64、ARM 静态 kvmd 和网页已构建。Rust 113 项、Mock 82 项、网页 182 项及 Windows 伪 HID 分片、重复片、超时取消用例通过。
-- **剩余**。实板验证管理登录、配置同步和 USB 重新枚举。滑页、时钟、配额、应用资源和媒体卡片继续在本阶段接入。 [进度](docs/software-progress.md)
+- **Dashboard**。Home、AI、Apps、Media、Settings 横向滑动，FUNC 可切换到设置和返回。原生和 ARM 静态构建通过。同一无屏夹具在原生和 ARM QEMU 覆盖触摸横滑、四方向、离线主页、USB 设置、配额、应用排行及媒体。Rust 114 项和 Mock 82 项通过。 [Dashboard](software/app/dashboard/README.md)
+- **剩余**。完成 Windows 数据源与 USB 发布集成。实板验证管理登录、重新枚举、触摸和媒体控制。 [进度](docs/software-progress.md)
 
 ## 正式版归档、手动背光和数字麦克风
 

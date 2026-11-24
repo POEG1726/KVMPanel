@@ -36,3 +36,9 @@
 成功回复是 `{"ok":true,"data":{...}}`。失败回复返回 `ok:false`、`error` 和可选 `detail`。Windows 首先用 `ping` 识别协议。`auth.login` 校验板端账号并返回当前 USB 会话令牌，新系统可接着用 `auth.password` 更换初始密码。令牌留在进程内，USB 重新枚举后可继续使用。板端进程重启、账号停用或密码被其它会话修改后重新登录。
 
 `config.get` 和 `config.patch` 需要令牌，返回完整配置、已应用的 USB 功能及预算。上位机可修改 `panel`、`function_key`、`usb` 和 `kvm`。板端复用网页相同的字段与权限验证。`usb.apply` 需要 USB 权限，回复确认包收到后才开始重新枚举。上位机重连后用 `config.get` 核对生效值。从 USB 配置入口应用时保留管理通道。关闭管理通道可从网页或板端设置操作。
+
+### Dashboard 数据
+
+`dashboard.publish` 的 `data` 可包含 `quotas`、`applications`、`media`。省略的字段保留至各自超时，显式 `null` 清除。配额时间是 Unix 秒，应用列表最多 12 行。媒体用 `id` 区分当前曲目，同曲目省略 `cover` 时复用上一张图。封面是小于等于 96×96 的 PNG，解码前用 base64，原始数据最大 4 KiB。板端通过本地 panel socket 的 `companion` 消息提供快照。
+
+副屏的 `media_control` 命令排队后由 `dashboard.publish` 回复提供 `media_action` 和 `media_action_id`。上位机按 ID 执行一次，下一份请求在顶层带 `media_ack`。板端在确认或超时后清队。

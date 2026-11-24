@@ -11,6 +11,7 @@
         { "$ref": "#/$defs/Status" },
         { "$ref": "#/$defs/Mcp" },
         { "$ref": "#/$defs/Board" },
+        { "$ref": "#/$defs/Companion" },
         { "$ref": "#/$defs/Config" },
         { "$ref": "#/$defs/FunctionKey" },
         { "$ref": "#/$defs/KvmRestarting" },
@@ -24,8 +25,66 @@
         { "$ref": "#/$defs/PatchConfig" },
         { "$ref": "#/$defs/Action" },
         { "$ref": "#/$defs/McpStop" },
+        { "$ref": "#/$defs/MediaControl" },
         { "$ref": "#/$defs/DeviceInfoRequest" }
       ]
+    },
+    "MediaControl": {
+      "type": "object", "required": ["t", "id", "action"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "media_control" },
+        "id": { "$ref": "#/$defs/Id" },
+        "action": { "enum": ["previous", "toggle", "next"] }
+      }
+    },
+    "Companion": {
+      "type": "object", "required": ["t", "quotas", "applications", "media"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "companion" },
+        "quotas": {
+          "type": ["array", "null"], "maxItems": 16,
+          "items": {
+            "type": "object", "required": ["provider", "label", "used_percent", "reset_at", "observed_at"],
+            "additionalProperties": false,
+            "properties": {
+              "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
+              "label": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "used_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+              "reset_at": { "type": ["integer", "null"], "minimum": 0 },
+              "observed_at": { "type": ["integer", "null"], "minimum": 0 }
+            }
+          }
+        },
+        "applications": {
+          "type": ["array", "null"], "maxItems": 12,
+          "items": {
+            "type": "object", "required": ["name", "cpu_pct", "memory_bytes", "disk_bps", "gpu_pct"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 96 },
+              "cpu_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+              "memory_bytes": { "type": ["integer", "null"], "minimum": 0 },
+              "disk_bps": { "type": ["number", "null"], "minimum": 0 },
+              "gpu_pct": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+            }
+          }
+        },
+        "media": {
+          "type": ["object", "null"],
+          "required": ["id", "title", "artist", "source", "playing", "position_s", "duration_s"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "title": { "type": ["string", "null"], "maxLength": 256 },
+            "artist": { "type": ["string", "null"], "maxLength": 256 },
+            "source": { "type": ["string", "null"], "maxLength": 256 },
+            "playing": { "type": ["boolean", "null"] },
+            "position_s": { "type": ["number", "null"], "minimum": 0 },
+            "duration_s": { "type": ["number", "null"], "minimum": 0 },
+            "cover": { "type": ["string", "null"], "maxLength": 5464, "pattern": "^[A-Za-z0-9+/]*={0,2}$" }
+          }
+        }
+      }
     },
     "Mcp": {
       "type": "object", "required": ["t", "active", "key_name", "tool"], "additionalProperties": false,

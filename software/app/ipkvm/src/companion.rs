@@ -1,5 +1,7 @@
 //! PC-initiated transactions over the existing vendor HID reports.
 
+mod cards;
+
 use crate::{json, ApiError, App, Value};
 use std::{
     io,
@@ -17,6 +19,7 @@ const DEADLINE: Duration = Duration::from_secs(12);
 #[derive(Default)]
 pub(crate) struct Companion {
     wire: Mutex<Wire>,
+    cards: Mutex<cards::Cards>,
 }
 
 #[derive(Default)]
@@ -49,6 +52,21 @@ enum Stage {
 }
 
 impl Companion {
+    pub(crate) fn snapshot(&self) -> Value {
+        self.cards.lock().unwrap().snapshot(Instant::now())
+    }
+
+    pub(crate) fn media_control(&self, action: &str) -> Result<(), ApiError> {
+        self.cards
+            .lock()
+            .unwrap()
+            .queue_media(action, Instant::now())
+    }
+
+    pub(crate) fn reset_cards(&self) {
+        self.cards.lock().unwrap().clear();
+    }
+
     pub(crate) fn expire(&self, app: &App) {
         let now = Instant::now();
         let mut wire = self.wire.lock().unwrap();
@@ -277,6 +295,12 @@ async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<String>) {
                 .await
         }
         Some("config.get") => app.require_usb(token, "").map(|_| config(app)),
+        Some("dashboard.publish") => app
+            .companion
+            .cards
+            .lock()
+            .unwrap()
+            .publish(&v, Instant::now()),
         Some("config.patch") => {
             let app = app.clone();
             let token = token.to_owned();

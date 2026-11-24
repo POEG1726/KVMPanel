@@ -5,6 +5,7 @@
  */
 
 #include "lvgl.h"
+#include "companion_view.h"
 #include "panel_sock.h"
 #include <math.h>
 #include <signal.h>
@@ -16,7 +17,11 @@
 
 enum { SHELL = 0x101722, SURFACE = 0x182331, TEXT = 0xf0f6fc, MUTED = 0x92a7ba,
        ACCENT = 0x77ddc2, ALERT = 0xffad76, MAX_METRICS = 768, CHANGE_ID = 2,
-       MCP_STOP_ID = 5, SETTINGS_TAB = 4 };
+       MCP_STOP_ID = 5, MEDIA_CONTROL_ID = 6, USB_APPLY_ID = 7 };
+
+typedef enum { HOME, AI, APPS, MEDIA, SETTINGS, PAGE_COUNT } Page;
+static const char *const page_ids[SETTINGS] = {"home", "ai", "apps", "media"};
+static const char *const page_names[PAGE_COUNT] = {"Home", "AI", "Apps", "Media", "Settings"};
 
 typedef struct {
     char id[48];
@@ -27,6 +32,11 @@ typedef struct {
 static lv_display_t *display;
 static lv_obj_t *tabs, *groups[4], *note, *power, *offline, *settings_list, *rotation, *sleep_mask;
 static lv_obj_t *mcp_banner, *mcp_label, *mcp_button, *kvm_switch;
+static lv_obj_t *usb_switch, *usb_button, *usb_status, *metric_details, *home_summary;
+static lv_obj_t *pages[PAGE_COUNT];
+static Page tab_pages[PAGE_COUNT];
+static unsigned tab_count;
+static bool have_layout_config, usb_supported, usb_companion, usb_change_pending, usb_applying;
 LV_FONT_DECLARE(mcp_font)
 static lv_font_t mcp_display_font;
 static MetricRow rows[MAX_METRICS];
@@ -40,7 +50,7 @@ static unsigned row_count;
 static bool requested_change;
 static bool powering_on;
 static bool mcp_active, display_asleep, kvm_enabled = true;
-static uint32_t last_metric_tab;
+static Page last_page = HOME;
 static uint32_t power_request_time;
 static uint32_t last_telemetry;
 static volatile sig_atomic_t stop;
@@ -171,15 +181,105 @@ static void set_rotation(lv_event_t *event)
         patch("panel", "orientation", cJSON_CreateString(directions[index]));
 }
 
+static Page active_page(void)
+{
+    const uint32_t tab = lv_tabview_get_tab_active(tabs);
+    return tab < tab_count ? tab_pages[tab] : HOME;
+}
+
+/** @brief Select a logical page, falling back to Home if it is disabled. */
+static void show_page(Page page)
+{
+    unsigned home = 0;
+    for (unsigned i = 0; i < tab_count; ++i) {
+        if (tab_pages[i] == page) {
+            lv_tabview_set_active(tabs, i, LV_ANIM_OFF);
+            return;
+        }
+        if (tab_pages[i] == HOME)
+            home = i;
+    }
+    lv_tabview_set_active(tabs, home, LV_ANIM_OFF);
+}
+
 /** @brief Request metrics in settings and remember the previously visible page. */
 static void settings_open(lv_event_t *event)
 {
     (void)event;
-    const uint32_t tab = lv_tabview_get_tab_active(tabs);
-    if (tab == SETTINGS_TAB)
+    const Page page = active_page();
+    if (page == SETTINGS)
         send("metric_catalogue", 1, NULL, NULL);
     else
-        last_metric_tab = tab;
+        last_page = page;
+}
+
+static Page page_id(const char *id)
+{
+    if (id)
+        for (unsigned i = 0; i < SETTINGS; ++i)
+            if (strcmp(id, page_ids[i]) == 0)
+                return (Page)i;
+    return PAGE_COUNT;
+}
+
+/** @brief Rebuild tab shells while preserving the page controls and their scroll positions. */
+static void layout_pages(const cJSON *list, Page current)
+{
+    static const Page defaults[] = {HOME, AI, APPS, MEDIA};
+    Page ordered[PAGE_COUNT];
+    bool present[SETTINGS] = {false};
+    unsigned count = 0;
+    if (cJSON_IsArray(list)) {
+        const cJSON *item;
+        cJSON_ArrayForEach(item, list) {
+            const Page page = page_id(cJSON_GetStringValue(item));
+            if (page < SETTINGS && !present[page]) {
+                present[page] = true;
+                ordered[count++] = page;
+            }
+        }
+        if (!present[HOME]) {
+            memmove(ordered + 1, ordered, count * sizeof(ordered[0]));
+            ordered[0] = HOME;
+            ++count;
+        }
+    } else {
+        count = sizeof(defaults) / sizeof(defaults[0]);
+        memcpy(ordered, defaults, sizeof(defaults));
+    }
+    ordered[count++] = SETTINGS;
+    if (tabs && count == tab_count && memcmp(ordered, tab_pages, count * sizeof(ordered[0])) == 0) {
+        if (current != active_page())
+            show_page(current);
+        return;
+    }
+
+    lv_obj_t *screen = lv_screen_active();
+    for (unsigned i = 0; i < PAGE_COUNT; ++i) {
+        lv_obj_set_hidden(pages[i], true);
+        lv_obj_set_parent(pages[i], screen);
+    }
+    if (tabs)
+        lv_obj_delete(tabs);
+    tabs = lv_tabview_create(screen);
+    lv_obj_set_width(tabs, lv_pct(100));
+    lv_obj_set_flex_grow(tabs, 1);
+    lv_obj_set_scroll_dir(lv_tabview_get_content(tabs), LV_DIR_HOR);
+    lv_tabview_set_tab_bar_size(tabs, 48);
+    lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tabs), &lv_font_montserrat_16, 0);
+    for (unsigned i = 0; i < count; ++i) {
+        const Page page = ordered[i];
+        lv_obj_t *tab = lv_tabview_add_tab(tabs, page_names[page]);
+        lv_obj_set_style_pad_all(tab, 0, 0);
+        lv_obj_set_scrollable(tab, false);
+        lv_obj_set_scroll_dir(tab, LV_DIR_NONE);
+        lv_obj_set_parent(pages[page], tab);
+        lv_obj_set_hidden(pages[page], false);
+    }
+    memcpy(tab_pages, ordered, count * sizeof(ordered[0]));
+    tab_count = count;
+    show_page(current);
+    lv_obj_add_event_cb(tabs, settings_open, LV_EVENT_VALUE_CHANGED, NULL);
 }
 
 /** @brief Apply a physical FUNC action received from kvmd. */
@@ -187,10 +287,10 @@ static void function_key(const cJSON *message)
 {
     const char *action = str(message, "action");
     if (strcmp(action, "toggle_settings") == 0) {
-        const uint32_t tab = lv_tabview_get_tab_active(tabs);
-        if (tab != SETTINGS_TAB)
-            last_metric_tab = tab;
-        lv_tabview_set_active(tabs, tab == SETTINGS_TAB ? last_metric_tab : SETTINGS_TAB, LV_ANIM_OFF);
+        const Page page = active_page();
+        if (page != SETTINGS)
+            last_page = page;
+        show_page(page == SETTINGS ? last_page : SETTINGS);
         settings_open(NULL);
     } else if (strcmp(action, "toggle_screen") != 0) {
         return; /* Brightness is applied to the backlight by kvmd. */
@@ -215,6 +315,42 @@ static void change_kvm(lv_event_t *event)
     const bool enabled = lv_obj_has_state(kvm_switch, LV_STATE_CHECKED);
     patch("kvm", "enabled", cJSON_CreateBool(enabled));
     update_kvm_switch();
+}
+
+static void update_usb_controls(void)
+{
+    lv_obj_set_state(usb_switch, LV_STATE_CHECKED, usb_companion);
+    lv_obj_set_state(usb_switch, LV_STATE_DISABLED, !usb_supported || usb_applying);
+    lv_obj_set_state(usb_button, LV_STATE_DISABLED, !usb_supported || usb_applying);
+}
+
+/** @brief Change the desired USB management setting. It takes effect on Apply. */
+static void change_usb_management(lv_event_t *event)
+{
+    (void)event;
+    const bool enabled = lv_obj_has_state(usb_switch, LV_STATE_CHECKED);
+    if (patch("usb", "companion", cJSON_CreateBool(enabled))) {
+        usb_change_pending = true;
+        lv_label_set_text(usb_status, "Updating USB settings…");
+    }
+    update_usb_controls();
+}
+
+/** @brief Apply the desired gadget settings from the local screen. */
+static void apply_usb(lv_event_t *event)
+{
+    (void)event;
+    if (!requested_change && send("action", USB_APPLY_ID, "action", cJSON_CreateString("usb_apply"))) {
+        usb_applying = true;
+        lv_label_set_text(usb_status, "Applying USB settings…");
+        update_usb_controls();
+    }
+}
+
+/** @brief Request a Windows media action via kvmd. */
+static bool send_media_action(const char *action)
+{
+    return send("media_control", MEDIA_CONTROL_ID, "action", cJSON_CreateString(action));
 }
 
 static int hidden_index(const char *id)
@@ -293,7 +429,15 @@ static void configure(const cJSON *message)
         kvm_enabled = cJSON_IsTrue(enabled);
         update_kvm_switch();
     }
+    const cJSON *companion = field(field(config, "usb"), "companion");
+    usb_supported = cJSON_IsBool(companion);
+    usb_companion = cJSON_IsTrue(companion);
+    update_usb_controls();
     const cJSON *panel = field(config, "panel");
+    const Page start = page_id(str(panel, "start_page"));
+    const Page current = have_layout_config ? active_page() : start < SETTINGS ? start : HOME;
+    layout_pages(field(panel, "pages"), current);
+    have_layout_config = true;
     const cJSON *list = field(panel, "hidden_metrics");
     if (cJSON_IsArray(list)) {
         cJSON_Delete(hidden);
@@ -307,7 +451,7 @@ static void configure(const cJSON *message)
             break;
         }
     }
-    if (lv_tabview_get_tab_active(tabs) == SETTINGS_TAB)
+    if (active_page() == SETTINGS)
         send("metric_catalogue", 1, NULL, NULL);
 }
 
@@ -316,6 +460,8 @@ static void clear_metrics(void)
     for (unsigned i = 0; i < sizeof(groups) / sizeof(groups[0]); ++i)
         lv_obj_clean(groups[i]);
     row_count = 0;
+    lv_obj_set_hidden(home_summary, true);
+    lv_obj_set_hidden(metric_details, true);
 }
 
 static MetricRow *new_row(const cJSON *metric)
@@ -362,6 +508,7 @@ static void telemetry(const cJSON *list)
         clear_metrics();
     }
     index = 0;
+    char cpu[24] = "—", gpu[24] = "—", ram[24] = "—";
     cJSON_ArrayForEach(metric, list) {
         if (index >= MAX_METRICS)
             break;
@@ -371,6 +518,14 @@ static void telemetry(const cJSON *list)
         const double v = cJSON_GetNumberValue(value);
         const double warn = number(metric, "warn");
         const char *unit = str(metric, "unit");
+        if (isfinite(v)) {
+            if (strcmp(row->id, "cpu.tctl") == 0)
+                snprintf(cpu, sizeof(cpu), "%.0f °C", v);
+            if (strcmp(row->id, "gpu.temp") == 0)
+                snprintf(gpu, sizeof(gpu), "%.0f °C", v);
+            if (strcmp(row->id, "mem.used") == 0)
+                snprintf(ram, sizeof(ram), "%.1f GB", v);
+        }
         char text[64];
         if (!isfinite(v))
             snprintf(text, sizeof(text), "—");
@@ -383,6 +538,15 @@ static void telemetry(const cJSON *list)
         lv_label_set_text(row->number, text);
         lv_obj_set_style_text_color(row->number, lv_color_hex(isfinite(warn) && v > warn ? ALERT : TEXT), 0);
     }
+    const bool show_summary = strcmp(cpu, "—") || strcmp(gpu, "—") || strcmp(ram, "—");
+    lv_obj_set_hidden(home_summary, !show_summary);
+    if (show_summary) {
+        char text[112];
+        snprintf(text, sizeof(text), "CPU %s   GPU %s   RAM %s", cpu, gpu, ram);
+        if (strcmp(lv_label_get_text(home_summary), text) != 0)
+            lv_label_set_text(home_summary, text);
+    }
+    lv_obj_set_hidden(metric_details, row_count == 0);
     if (rebuild)
         for (unsigned i = 0; i < 4; ++i) {
             lv_obj_update_layout(groups[i]);
@@ -458,6 +622,10 @@ static void on_message(const cJSON *message)
     if (!message) {
         requested_change = false;
         powering_on = false;
+        usb_supported = usb_change_pending = usb_applying = false;
+        update_usb_controls();
+        lv_label_set_text(usb_status, "");
+        companion_view_update(NULL);
         last_telemetry = 0;
         display_asleep = false;
         mcp_state(NULL);
@@ -474,6 +642,8 @@ static void on_message(const cJSON *message)
         board_state(message);
     else if (strcmp(type, "telemetry") == 0)
         telemetry(field(message, "metrics"));
+    else if (strcmp(type, "companion") == 0)
+        companion_view_update(message);
     else if (strcmp(type, "mcp") == 0)
         mcp_state(message);
     else if (strcmp(type, "function_key") == 0)
@@ -485,13 +655,24 @@ static void on_message(const cJSON *message)
             inventory(field(message, "data"));
         if (id == CHANGE_ID) {
             requested_change = false;
-            if (!ok)
+            if (usb_change_pending) {
+                usb_change_pending = false;
+                lv_label_set_text(usb_status, ok ? "Apply to update USB" : "USB settings rejected");
+            } else if (!ok) {
                 send("metric_catalogue", 1, NULL, NULL);
+            }
         }
         if (id == 3 && !ok) {
             powering_on = false;
             lv_label_set_text(note, "Power-on request refused");
             lv_obj_remove_state(power, LV_STATE_DISABLED);
+        }
+        if (id == MEDIA_CONTROL_ID)
+            companion_view_media_result(ok);
+        if (id == USB_APPLY_ID) {
+            usb_applying = false;
+            lv_label_set_text(usb_status, ok ? "USB settings applied" : "USB apply failed");
+            update_usb_controls();
         }
         if (id == MCP_STOP_ID) {
             if (ok) {
@@ -508,11 +689,10 @@ static void create_screen(void)
 {
     lv_obj_t *screen = lv_screen_active();
     vertical(screen, SHELL);
-    lv_obj_set_style_text_font(screen, &lv_font_montserrat_20, 0);
-    lv_obj_t *title = label(screen, "KVMPanel", ACCENT);
-    lv_obj_set_style_text_font(title, &lv_font_montserrat_28, 0);
+    lv_obj_set_scrollable(screen, false);
     mcp_display_font = lv_font_montserrat_20;
     mcp_display_font.fallback = &mcp_font;
+    lv_obj_set_style_text_font(screen, &mcp_display_font, 0);
     mcp_banner = lv_obj_create(screen);
     vertical(mcp_banner, SURFACE);
     lv_obj_set_size(mcp_banner, lv_pct(100), LV_SIZE_CONTENT);
@@ -528,30 +708,45 @@ static void create_screen(void)
     lv_obj_set_style_text_font(label(mcp_button, "停止", TEXT), &mcp_display_font, 0);
     lv_obj_add_event_cb(mcp_button, stop_mcp, LV_EVENT_CLICKED, NULL);
     lv_obj_set_hidden(mcp_banner, true);
-    note = label(screen, "Connecting to KVMPanel…", MUTED);
+    for (unsigned i = 0; i < PAGE_COUNT; ++i) {
+        pages[i] = lv_obj_create(screen);
+        vertical(pages[i], SHELL);
+        lv_obj_set_size(pages[i], lv_pct(100), lv_pct(100));
+        lv_obj_set_scroll_dir(pages[i], LV_DIR_VER);
+        lv_obj_set_scroll_chain_hor(pages[i], true);
+    }
+    companion_view_create(pages[HOME], pages[AI], pages[APPS], pages[MEDIA], send_media_action);
+    note = label(pages[HOME], "Connecting to KVMPanel…", MUTED);
     lv_obj_set_width(note, lv_pct(100));
-    power = lv_button_create(screen);
+    home_summary = label(pages[HOME], "", ACCENT);
+    lv_obj_set_width(home_summary, lv_pct(100));
+    lv_obj_set_hidden(home_summary, true);
+    power = lv_button_create(pages[HOME]);
     label(power, "Power on PC", TEXT);
     lv_obj_set_hidden(power, true);
     lv_obj_add_event_cb(power, power_on, LV_EVENT_CLICKED, NULL);
-    offline = label(screen, "", TEXT);
+    offline = label(pages[HOME], "", TEXT);
     lv_obj_set_width(offline, lv_pct(100));
     lv_obj_set_style_bg_color(offline, lv_color_hex(SURFACE), 0);
     lv_obj_set_style_bg_opa(offline, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(offline, 8, 0);
     lv_obj_set_style_pad_all(offline, 12, 0);
     lv_obj_set_hidden(offline, true);
-    tabs = lv_tabview_create(screen);
-    lv_obj_set_width(tabs, lv_pct(100));
-    lv_obj_set_flex_grow(tabs, 1);
-    lv_tabview_set_tab_bar_size(tabs, 54);
+    metric_details = lv_obj_create(pages[HOME]);
+    vertical(metric_details, SHELL);
+    lv_obj_set_scrollable(metric_details, false);
+    lv_obj_set_size(metric_details, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_hidden(metric_details, true);
     static const char *const names[] = {"CPU", "GPU", "Memory", "System"};
     for (unsigned i = 0; i < 4; ++i) {
-        groups[i] = lv_tabview_add_tab(tabs, names[i]);
+        label(metric_details, names[i], ACCENT);
+        groups[i] = lv_obj_create(metric_details);
         vertical(groups[i], SHELL);
+        lv_obj_set_scrollable(groups[i], false);
+        lv_obj_set_size(groups[i], lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_style_pad_all(groups[i], 0, 0);
     }
-    lv_obj_t *settings = lv_tabview_add_tab(tabs, "Display");
-    vertical(settings, SHELL);
+    lv_obj_t *settings = pages[SETTINGS];
     label(settings, "Rotation", TEXT);
     rotation = lv_dropdown_create(settings);
     lv_dropdown_set_options(rotation, "Normal\n90° right\n180°\n90° left");
@@ -560,12 +755,23 @@ static void create_screen(void)
     kvm_switch = lv_switch_create(settings);
     update_kvm_switch();
     lv_obj_add_event_cb(kvm_switch, change_kvm, LV_EVENT_VALUE_CHANGED, NULL);
+    label(settings, "USB management", TEXT);
+    usb_switch = lv_switch_create(settings);
+    lv_obj_add_event_cb(usb_switch, change_usb_management, LV_EVENT_VALUE_CHANGED, NULL);
+    usb_button = lv_button_create(settings);
+    label(usb_button, "Apply USB", TEXT);
+    lv_obj_add_event_cb(usb_button, apply_usb, LV_EVENT_CLICKED, NULL);
+    usb_status = label(settings, "", MUTED);
+    update_usb_controls();
     label(settings, "Show metrics", TEXT);
     settings_list = lv_obj_create(settings);
     vertical(settings_list, SURFACE);
     lv_obj_set_width(settings_list, lv_pct(100));
     lv_obj_set_flex_grow(settings_list, 1);
-    lv_obj_add_event_cb(tabs, settings_open, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_set_style_min_height(settings_list, 120, 0);
+    lv_obj_set_scroll_dir(settings_list, LV_DIR_VER);
+    lv_obj_set_scroll_chain_hor(settings_list, true);
+    layout_pages(NULL, HOME);
     sleep_mask = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(sleep_mask);
     lv_obj_set_size(sleep_mask, lv_pct(100), lv_pct(100));
@@ -631,5 +837,6 @@ int main(void)
         usleep((delay > 50 ? 50 : delay ? delay : 1) * 1000);
     }
     cJSON_Delete(hidden);
+    companion_view_update(NULL);
     return 0;
 }

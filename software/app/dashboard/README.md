@@ -1,8 +1,14 @@
 # Dashboard
 
-板端使用 LVGL 9 和 Linux framebuffer。CPU、GPU、内存和系统页显示 `kvmd` 实际收到的指标。`Display` 页可旋转屏幕或逐项选择指标，配置与 KVM 网页共享。电脑遥测离线时显示板子自身状态，读取到关机的电源灯状态时可短按开机。离线或 FUNC 息屏后，第一下触摸只唤醒屏幕。默认 FUNC 短按切换 `Display` 页，长按开关屏幕。在 `Display` 页用 `Remote KVM` 恢复被 FUNC 暂停的远程服务。手动亮度由 `kvmd` 设置背光并同步配置，FUNC 每次提高到下一档，按 10% 到 100% 循环。 [物理功能键消息](../api/README.md#副屏-panel-socket)
+板端使用 LVGL 9 和 Linux framebuffer。默认页面为 Home、AI、Apps、Media、Settings。左右滑动切页，上下滑动滚动当前页。Windows 上位机可以调整页面顺序、显隐和启动页。Settings 始终可滑到，默认 FUNC 短按进入或返回原页，长按开关屏幕。离线或 FUNC 息屏后，第一下触摸只唤醒屏幕。 [物理功能键消息](../api/README.md#副屏-panel-socket)
 
-在 KVM 网页应用 USB 麦克风后，副屏顶部显示音频桥正在启动、已就绪或不可用。PC 遥测离线时也会显示。 [USB 音频](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
+- **Home** 显示本地时钟、日期、PC 连接和电源状态、正在播放的媒体及 CPU、GPU、内存和系统指标。电脑遥测离线时显示板子自身状态，确认电脑关机时可短按开机。
+- **AI** 显示上位机提供的用量、重置时刻和倒计时。到重置点后等待新样本，缺测以 `—` 显示。
+- **Apps** 显示应用名、CPU、内存、I/O 和 GPU，点列标题切换降序排序。I/O 是 Windows 进程总读写吞吐，也可能包含非磁盘操作。
+- **Media** 显示歌名、来源、播放进度及有数据时的封面。上一首、播放或暂停、下一首请求经 `kvmd` 交给 Windows 上位机。
+- **Settings** 可配置方向、指标显隐和远程 KVM 开关，也可在本地重新启用 USB 管理并应用。手动亮度由 `kvmd` 设置背光并同步配置，FUNC 可按 10 个百分点轮换 10% 到 100% 的亮度。
+
+在 KVM 网页应用 USB 麦克风后，Home 显示音频桥正在启动、已就绪或不可用，PC 遥测离线时也会显示。 [USB 音频](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
 
 ## 构建与启动
 
@@ -26,4 +32,4 @@ Debian 镜像可带上 Dashboard 服务，详情见 [镜像构建](../../os/debi
 
 物理 FUNC 已通过原生与 ARM 副屏构建。无屏测试覆盖进入和退出设置、息屏遮罩与唤醒、恢复远程 KVM 和 MCP 停止。原生副屏连接 `kvmd --sim` 的 Unix socket 后，模拟短按触发了副屏的指标清单请求。
 
-原型在 `feat/panel-proto`、`feat/panel-slint` 和 `feat/panel-qt`。板端采用按组分页的指标列表。原型动画、曲线排版和横屏方案 B 留在对应分支。 [软件进度](../../../docs/software-progress.md)
+原型在 `feat/panel-proto`、`feat/panel-slint` 和 `feat/panel-qt`。板端在 Home 下按组显示指标列表。原型动画、曲线排版和横屏方案 B 留在对应分支。 [软件进度](../../../docs/software-progress.md)
