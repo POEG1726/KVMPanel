@@ -18,3 +18,21 @@
 - `eject` 成功时 `data` 为 `{}`。设备无法唯一确认、权限不足、卷忙或系统拒绝时返回相应失败原因。板端收到失败时保留共享盘归属，再按 MCP 规则处理确认令牌。
 
 能力声明如 `^caps=info,eject`，启用剪贴板后为 `^caps=info,clipboard,eject`。每次按完整集合替换，旧版 `kvmd` 会忽略。PC 在连接后、能力变更后和每 5 秒发送，优先先发既有 `!<16hex>:<interval>` 心跳。板端只有发现能力声明才把新版主机程序视为可用，随后用有效心跳、能力声明和回复维持在线状态。使用现有心跳会话 ID 区分启动前后两次程序会话。回复时用独立的主机在线状态，遥测沿用现有新鲜度规则。
+
+
+## Windows 上位机 USB 配置
+
+板上的 vendor HID 同时承载遥测与管理。`usb.telemetry` 控制板端接收硬件指标，`usb.companion` 控制新上位机功能，默认开启。启用任一功能时复用绝对鼠标的 HID。没有绝对鼠标时两项共用一个独立的 IN 端点。Windows 设置窗口用 HID 与 `kvmd` 通讯，远程 KVM 的 HTTP 监听关闭后仍可使用。
+
+新事务由 Windows 发起，报告大小保持 64 字节。各片以 1 为起始序号，正文是 UTF-8 JSON 字节，允许跨字符拆分。请求和回复各限 16 KiB。两种方向的事务按顺序占用同一条 HID 通道。
+
+| 方向 | 报告 | 前缀与内容 |
+| --- | --- | --- |
+| PC → 板 | Output 3 | `>seq:part/total:` 后接请求 JSON 数据 |
+| 板 → PC | Input 4 | `+seq:part` 确认收到请求片 |
+| 板 → PC | Input 4 | `=seq:part/total:` 后接回复 JSON 数据 |
+| PC → 板 | Output 3 | `@seq:part` 确认收到回复片 |
+
+成功回复是 `{"ok":true,"data":{...}}`。失败回复返回 `ok:false`、`error` 和可选 `detail`。Windows 首先用 `ping` 识别协议。`auth.login` 校验板端账号并返回当前 USB 会话令牌，新系统可接着用 `auth.password` 更换初始密码。令牌留在进程内，USB 重新枚举后可继续使用。板端进程重启、账号停用或密码被其它会话修改后重新登录。
+
+`config.get` 和 `config.patch` 需要令牌，返回完整配置、已应用的 USB 功能及预算。上位机可修改 `panel`、`function_key`、`usb` 和 `kvm`。板端复用网页相同的字段与权限验证。`usb.apply` 需要 USB 权限，回复确认包收到后才开始重新枚举。上位机重连后用 `config.get` 核对生效值。从 USB 配置入口应用时保留管理通道。关闭管理通道可从网页或板端设置操作。

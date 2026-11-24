@@ -5,6 +5,7 @@
  */
 
 #include "telemetry.h"
+#include "companion_ui.h"
 #include <math.h>
 #include <shellapi.h>
 #include <stdio.h>
@@ -12,7 +13,8 @@
 #include <wchar.h>
 
 enum {
-    IDC_INTERVAL = 101, IDC_APPLY, IDC_SETTINGS, IDC_EXIT, IDC_CLIPBOARD, IDC_CAPTURE, IDC_GROUP = 120,
+    IDC_INTERVAL = 101, IDC_APPLY, IDC_SETTINGS, IDC_EXIT, IDC_CLIPBOARD, IDC_CAPTURE, IDC_COMPANION,
+    IDC_GROUP = 120,
     WM_TRAY = WM_APP + 1, WM_SAMPLE, WM_SHOW_SETTINGS,
 };
 static const wchar_t window_class[] = L"KVMPanelTelemetry";
@@ -165,6 +167,14 @@ done:
     return 0;
 }
 
+/** Close a disconnected USB device and discard its settings session. */
+static void disconnect_usb(Usb **usb)
+{
+    usb_close(*usb);
+    *usb = NULL;
+    companion_ui_detach();
+}
+
 /** Deliver the latest complete sample and coalesce queued samples if the USB link is slower. */
 static DWORD WINAPI transmit_worker(void *context)
 {
@@ -191,9 +201,9 @@ static DWORD WINAPI transmit_worker(void *context)
             sent = 0;
         }
         if (active_instance_exists()) {
-            usb_close(usb);
-            usb = NULL;
+            disconnect_usb(&usb);
             InterlockedExchange(&usb_connected, FALSE);
+            companion_ui_service(NULL, usb_cancel);
             WaitForSingleObject(usb_ready, 250);
             continue;
         }
@@ -209,19 +219,19 @@ static DWORD WINAPI transmit_worker(void *context)
         if (usb) {
             const UsbResult agent = usb_service_agent(usb, &settings.host, usb_cancel);
             if (agent == USB_LOST) {
-                usb_close(usb);
-                usb = NULL;
+                disconnect_usb(&usb);
             } else if (agent == USB_INTERRUPTED) {
                 continue;
             }
         }
+        if (companion_ui_service(usb, usb_cancel) == USB_LOST)
+            disconnect_usb(&usb);
         const ULONGLONG send_now = GetTickCount64();
         if (usb) {
             usb_configure(usb, session, settings.interval, settings.host.clipboard);
             const UsbResult announcements = usb_announce(usb, usb_cancel);
             if (announcements == USB_LOST) {
-                usb_close(usb);
-                usb = NULL;
+                disconnect_usb(&usb);
             } else if (announcements == USB_INTERRUPTED) {
                 continue;
             }
@@ -238,10 +248,8 @@ static DWORD WINAPI transmit_worker(void *context)
             const BOOL labels = send_now >= next_labels;
             if (captured) {
                 const UsbResult result = usb_send(usb, sample, labels, usb_cancel);
-                if (result == USB_LOST) {
-                    usb_close(usb);
-                    usb = NULL;
-                }
+                if (result == USB_LOST)
+                    disconnect_usb(&usb);
                 sent = captured;
                 if (labels && result == USB_OK)
                     next_labels = send_now + 30000;
@@ -250,7 +258,9 @@ static DWORD WINAPI transmit_worker(void *context)
             }
         }
         InterlockedExchange(&usb_connected, usb != NULL);
-        const ULONGLONG deadline = usb ? usb_announcement_deadline(usb) : next_usb;
+        const ULONGLONG announcement = usb ? usb_announcement_deadline(usb) : next_usb;
+        const ULONGLONG companion = companion_ui_deadline();
+        const ULONGLONG deadline = min(announcement, companion);
         const ULONGLONG after = GetTickCount64();
         const HANDLE signals[] = {usb_ready, usb_input_event(usb)};
         WaitForMultipleObjects(signals[1] ? 2 : 1, signals, FALSE,
@@ -326,6 +336,8 @@ static void create_controls(HWND window)
             168, 318, 264, 190);
     fill_capture(window, options.host.monitor);
     status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 356, 420, 48);
+    control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"KVMPanel USB 设置", IDC_COMPANION,
+            18, 410, 170, 30);
     control(window, WS_TABSTOP | BS_DEFPUSHBUTTON, L"BUTTON", L"应用", IDC_APPLY,
             337, 410, 95, 30);
 }
@@ -398,6 +410,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             GetCursorPos(&pointer);
             HMENU menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING, IDC_SETTINGS, L"设置");
+            AppendMenuW(menu, MF_STRING, IDC_COMPANION, L"KVMPanel USB 设置");
             AppendMenuW(menu, MF_STRING, IDC_EXIT, L"退出");
             SetForegroundWindow(window);
             TrackPopupMenu(menu, TPM_RIGHTBUTTON, pointer.x, pointer.y, 0, window, NULL);
@@ -423,10 +436,14 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         }
         return 0;
     }
+    case WM_COMPANION_REPLY:
+        companion_ui_receive();
+        return 0;
     case WM_COMMAND:
         switch (LOWORD(wp)) {
         case IDC_APPLY: apply_controls(window); return 0;
         case IDC_SETTINGS: show_settings(window); return 0;
+        case IDC_COMPANION: companion_ui_show(); return 0;
         case IDC_EXIT: DestroyWindow(window); return 0;
         }
         break;
@@ -560,6 +577,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                                size.bottom - size.top, NULL, NULL, instance, NULL);
     }
     if (window) {
+        companion_ui_init(window, usb_ready);
         usb_worker = CreateThread(NULL, 0, transmit_worker, NULL, 0, NULL);
         worker = CreateThread(NULL, 0, sample_worker, window, 0, NULL);
         if (worker && usb_worker) {
@@ -567,7 +585,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                 ShowWindow(window, show == SW_HIDE ? SW_SHOW : show);
             MSG message;
             while (GetMessageW(&message, NULL, 0, 0) > 0) {
-                if (!IsDialogMessageW(window, &message)) {
+                if (!companion_ui_dialog_message(&message) && !IsDialogMessageW(window, &message)) {
                     TranslateMessage(&message);
                     DispatchMessageW(&message);
                 }
@@ -587,6 +605,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
             WaitForSingleObject(usb_worker, INFINITE);
             CloseHandle(usb_worker);
         }
+        companion_ui_close();
     }
     if (wake)
         CloseHandle(wake);

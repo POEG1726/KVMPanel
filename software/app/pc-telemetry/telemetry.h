@@ -94,6 +94,10 @@ void usb_configure(Usb *usb, uint64_t session, unsigned interval, BOOL clipboard
 ULONGLONG usb_announcement_deadline(const Usb *usb);
 UsbResult usb_announce(Usb *usb, HANDLE interrupt);
 UsbResult usb_service_agent(Usb *usb, const HostSettings *settings, HANDLE interrupt);
+
+/** Exchange one PC-initiated configuration request on the existing HID reports. */
+UsbResult usb_companion_rpc(Usb *usb, const char *request, char reply[HOST_REPLY_LIMIT + 1],
+                            HANDLE interrupt, DWORD timeout);
 void usb_close(Usb *usb);
 
 #endif

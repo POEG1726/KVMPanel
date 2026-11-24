@@ -88,7 +88,7 @@ pub fn usb_budget(u: &Value) -> Value {
     let input = on("keyboard") as usize
         + rel as usize
         + (abs && !(rel && on("mouse_merge"))) as usize
-        + (on("telemetry") && !abs) as usize
+        + ((on("telemetry") || on("companion")) && !abs) as usize
         + on("storage") as usize
         + on("microphone") as usize
         + 2 * dual;
@@ -192,8 +192,17 @@ impl App {
             })
     }
     pub fn apply_usb(&self) -> Result<(), ApiError> {
+        self.apply_usb_config(false)
+    }
+    pub(crate) fn apply_companion_usb(&self) -> Result<(), ApiError> {
+        self.apply_usb_config(true)
+    }
+    fn apply_usb_config(&self, keep_companion: bool) -> Result<(), ApiError> {
         let _apply = self.cfg.apply.lock().unwrap();
         let desired = self.config()["usb"].clone();
+        if keep_companion && desired["companion"] != true {
+            return Err(ApiError::new(409, "usb_companion_required"));
+        }
         let previous = self.cfg.applied.read().unwrap().clone();
         self.storage
             .with_gadget_args(desired["storage"] == true, |media| {
@@ -262,6 +271,7 @@ async fn applied(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>, ApiE
             "mouse_rel",
             "mouse_abs",
             "telemetry",
+            "companion",
             "microphone",
             "storage",
             "net",

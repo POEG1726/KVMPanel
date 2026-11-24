@@ -1,0 +1,457 @@
+//! PC-initiated transactions over the existing vendor HID reports.
+
+use crate::{json, ApiError, App, Value};
+use std::{
+    io,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+use tokio::sync::OwnedMutexGuard;
+
+const PAYLOAD: usize = 44;
+const MAX_MESSAGE: usize = 16_384;
+const MAX_PARTS: usize = MAX_MESSAGE.div_ceil(PAYLOAD);
+const IDLE: Duration = Duration::from_secs(2);
+const DEADLINE: Duration = Duration::from_secs(12);
+
+#[derive(Default)]
+pub(crate) struct Companion {
+    wire: Mutex<Wire>,
+}
+
+#[derive(Default)]
+struct Wire {
+    generation: u64,
+    link: Option<Link>,
+}
+
+struct Link {
+    _lease: OwnedMutexGuard<()>,
+    seq: u16,
+    total: usize,
+    created: Instant,
+    activity: Instant,
+    stage: Stage,
+}
+
+enum Stage {
+    Receive {
+        next: usize,
+        bytes: Vec<u8>,
+    },
+    Execute,
+    Send {
+        bytes: Vec<u8>,
+        part: usize,
+        sent: Instant,
+        apply: Option<String>,
+    },
+}
+
+impl Companion {
+    pub(crate) fn expire(&self, app: &App) {
+        let now = Instant::now();
+        let mut wire = self.wire.lock().unwrap();
+        if let Some(link) = &mut wire.link {
+            if (!matches!(link.stage, Stage::Execute) && now.duration_since(link.activity) >= IDLE)
+                || now.duration_since(link.created) >= DEADLINE
+            {
+                wire.link = None;
+            } else if let Stage::Send { sent, .. } = &mut link.stage {
+                if now.duration_since(*sent) >= Duration::from_millis(150) {
+                    *sent = now;
+                    response_part(app, link);
+                }
+            }
+        }
+    }
+
+    /// Consume companion frames before handing legacy reports to the telemetry decoder.
+    pub(crate) fn packet(&self, app: &App, raw: &[u8]) -> bool {
+        let Some(body) = raw.strip_prefix(&[3]) else {
+            return false;
+        };
+        let body = body.split(|b| *b == 0).next().unwrap();
+        match body.first() {
+            Some(b'>') => {
+                if app.applied_usb()["companion"] == true {
+                    self.receive(app, &body[1..]);
+                }
+                true
+            }
+            Some(b'@') => {
+                self.acknowledge(app, &body[1..]);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn receive(&self, app: &App, body: &[u8]) {
+        let Some((seq, part, total, data)) = fragment(body) else {
+            return;
+        };
+        let now = Instant::now();
+        let mut wire = self.wire.lock().unwrap();
+        if wire.link.is_none() {
+            if part != 1 {
+                return;
+            }
+            let Some(lease) = app.mcp.host.reserve_wire() else {
+                return;
+            };
+            wire.generation = wire.generation.wrapping_add(1);
+            wire.link = Some(Link {
+                _lease: lease,
+                seq,
+                total,
+                created: now,
+                activity: now,
+                stage: Stage::Receive {
+                    next: 1,
+                    bytes: Vec::new(),
+                },
+            });
+        }
+        let generation = wire.generation;
+        let link = wire.link.as_mut().unwrap();
+        if link.seq != seq || link.total != total {
+            return;
+        }
+        let Stage::Receive { next, bytes } = &mut link.stage else {
+            if part == total {
+                request_ack(app, seq, part);
+                response_part(app, link);
+            }
+            return;
+        };
+        if part + 1 == *next {
+            request_ack(app, seq, part);
+            return;
+        }
+        if part != *next || bytes.len() + data.len() > MAX_MESSAGE {
+            return;
+        }
+        link.activity = now;
+        bytes.extend_from_slice(data);
+        *next += 1;
+        request_ack(app, seq, part);
+        if part == total {
+            let request = std::mem::replace(&mut link.stage, Stage::Execute);
+            let Stage::Receive { bytes, .. } = request else {
+                unreachable!()
+            };
+            let app = app.clone();
+            tokio::spawn(async move {
+                let (reply, apply) = execute(&app, &bytes).await;
+                let reply = match reply {
+                    Ok(data) => json!({"ok":true,"data":data}),
+                    Err(err) => json!({"ok":false,"error":err.code,"detail":err.detail}),
+                };
+                let mut bytes = serde_json::to_vec(&reply).unwrap();
+                if bytes.len() > MAX_MESSAGE {
+                    bytes = b"{\"ok\":false,\"error\":\"reply_too_large\"}".to_vec();
+                }
+                let mut wire = app.companion.wire.lock().unwrap();
+                if wire.generation != generation {
+                    return;
+                }
+                let Some(link) = wire.link.as_mut() else {
+                    return;
+                };
+                let now = Instant::now();
+                link.activity = now;
+                link.stage = Stage::Send {
+                    bytes,
+                    part: 1,
+                    sent: now,
+                    apply,
+                };
+                response_part(&app, link);
+            });
+        }
+    }
+
+    fn acknowledge(&self, app: &App, body: &[u8]) {
+        let Some((seq, part)) = std::str::from_utf8(body)
+            .ok()
+            .and_then(|s| s.split_once(':'))
+            .and_then(|(seq, part)| Some((seq.parse::<u16>().ok()?, part.parse::<usize>().ok()?)))
+        else {
+            return;
+        };
+        let mut wire = self.wire.lock().unwrap();
+        let Some(link) = wire.link.as_mut().filter(|link| link.seq == seq) else {
+            return;
+        };
+        let Stage::Send {
+            bytes,
+            part: current,
+            sent,
+            apply,
+        } = &mut link.stage
+        else {
+            return;
+        };
+        if *current != part {
+            return;
+        }
+        if part == bytes.len().div_ceil(PAYLOAD) {
+            let apply = apply.take();
+            wire.link = None;
+            if let Some(token) = apply {
+                let app = app.clone();
+                tokio::task::spawn_blocking(move || {
+                    // The final reply is acknowledged before changing the USB device.
+                    if let Err(error) = app
+                        .require_usb(&token, "usb")
+                        .and_then(|_| app.apply_companion_usb())
+                    {
+                        eprintln!("kvmd: USB companion apply failed: {}", error.code);
+                    }
+                });
+            }
+        } else {
+            *current += 1;
+            let now = Instant::now();
+            *sent = now;
+            link.activity = now;
+            response_part(app, link);
+        }
+    }
+}
+
+fn write(app: &App, prefix: &str, payload: &[u8]) -> io::Result<()> {
+    let mut report = [0; 64];
+    report[0] = 4;
+    let header = 1 + prefix.len();
+    report[1..header].copy_from_slice(prefix.as_bytes());
+    report[header..header + payload.len()].copy_from_slice(payload);
+    app.hw.host_write(&report)
+}
+
+fn request_ack(app: &App, seq: u16, part: usize) {
+    let _ = write(app, &format!("+{seq}:{part}"), &[]);
+}
+
+fn response_part(app: &App, link: &Link) {
+    if let Stage::Send { bytes, part, .. } = &link.stage {
+        let start = (part - 1) * PAYLOAD;
+        let end = (start + PAYLOAD).min(bytes.len());
+        let total = bytes.len().div_ceil(PAYLOAD);
+        let _ = write(
+            app,
+            &format!("={}:{part}/{total}:", link.seq),
+            &bytes[start..end],
+        );
+    }
+}
+
+fn fragment(body: &[u8]) -> Option<(u16, usize, usize, &[u8])> {
+    let mut fields = body.splitn(3, |byte| *byte == b':');
+    let seq = std::str::from_utf8(fields.next()?).ok()?.parse().ok()?;
+    let (part, total) = std::str::from_utf8(fields.next()?).ok()?.split_once('/')?;
+    let (part, total) = (part.parse::<usize>().ok()?, total.parse::<usize>().ok()?);
+    let data = fields.next()?;
+    (part > 0 && part <= total && total <= MAX_PARTS && !data.is_empty())
+        .then_some((seq, part, total, data))
+}
+
+type Reply = Result<Value, ApiError>;
+
+async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<String>) {
+    let v: Value = match serde_json::from_slice(bytes) {
+        Ok(v) => v,
+        Err(_) => return (Err(ApiError::new(400, "invalid_json")), None),
+    };
+    let token = v["token"].as_str().unwrap_or("");
+    let mut apply = None;
+    let reply = match v["method"].as_str() {
+        Some("ping") => Ok(json!({"protocol":1})),
+        Some("auth.login") => {
+            app.usb_login(json!({"username":v["username"],"password":v["password"]}))
+                .await
+        }
+        Some("auth.password") => {
+            app.usb_password(token, json!({"old":v["old"],"new":v["new"]}))
+                .await
+        }
+        Some("config.get") => app.require_usb(token, "").map(|_| config(app)),
+        Some("config.patch") => {
+            let app = app.clone();
+            let token = token.to_owned();
+            tokio::task::spawn_blocking(move || patch(&app, &token, &v["patch"]))
+                .await
+                .unwrap_or_else(|_| Err(ApiError::new(500, "internal")))
+        }
+        Some("usb.apply") => app.require_usb(token, "usb").and_then(|_| {
+            if app.config()["usb"]["companion"] != true {
+                return Err(ApiError::new(409, "usb_companion_required"));
+            }
+            apply = Some(token.to_owned());
+            Ok(json!({"accepted":true}))
+        }),
+        _ => Err(ApiError::new(400, "unknown_method")),
+    };
+    (reply, apply)
+}
+
+fn config(app: &App) -> Value {
+    let config = app.config();
+    let budget = crate::usb_budget(&config["usb"]);
+    json!({"config":config,"applied_usb":app.applied_usb(),"budget":budget})
+}
+
+fn patch(app: &App, token: &str, patch: &Value) -> Reply {
+    let user = app.require_usb(token, "")?;
+    let Some(fields) = patch.as_object() else {
+        return Err(ApiError::new(400, "invalid_config"));
+    };
+    if fields
+        .keys()
+        .any(|key| !matches!(key.as_str(), "panel" | "function_key" | "usb" | "kvm"))
+    {
+        return Err(ApiError::new(400, "unsupported_config_section"));
+    }
+    if patch["usb"]["companion"] == false {
+        return Err(ApiError::new(409, "usb_companion_required"));
+    }
+    app.patch_config(patch, Some(&user))?;
+    Ok(config(app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(app: &App, header: &str, payload: &[u8]) {
+        let mut report = [0; 64];
+        report[0] = 3;
+        let offset = 1 + header.len();
+        report[1..offset].copy_from_slice(header.as_bytes());
+        report[offset..offset + payload.len()].copy_from_slice(payload);
+        assert!(app.companion.packet(app, &report));
+    }
+
+    async fn exchange(app: &App, seq: u16, request: Value, finish: bool) -> (Value, usize) {
+        let request = serde_json::to_vec(&request).unwrap();
+        let count = request.len().div_ceil(PAYLOAD);
+        for (index, chunk) in request.chunks(PAYLOAD).enumerate() {
+            let part = index + 1;
+            input(app, &format!(">{seq}:{part}/{count}:"), chunk);
+        }
+        assert!(app.mcp.host.reserve_wire().is_none());
+        let (reply, total) = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                {
+                    let wire = app.companion.wire.lock().unwrap();
+                    if let Stage::Send { bytes, .. } = &wire.link.as_ref().unwrap().stage {
+                        break (
+                            serde_json::from_slice(bytes).unwrap(),
+                            bytes.len().div_ceil(PAYLOAD),
+                        );
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let acknowledgements = if finish { total } else { total - 1 };
+        for part in 1..=acknowledgements {
+            input(app, &format!("@{seq}:{part}"), &[]);
+        }
+        (reply, total)
+    }
+
+    #[tokio::test]
+    async fn config_is_authenticated_and_apply_waits_for_the_last_ack() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        let (denied, _) = exchange(&app, 1, json!({"method":"config.get"}), true).await;
+        assert_eq!(denied["error"], "unauthenticated");
+        let (auth, _) = exchange(
+            &app,
+            2,
+            json!({
+                "method":"auth.login","username":"admin","password":"admin"
+            }),
+            true,
+        )
+        .await;
+        assert_eq!(auth["data"]["must_change_password"], true);
+        let token = &auth["data"]["token"];
+        let (denied, _) =
+            exchange(&app, 3, json!({"method":"config.get","token":token}), true).await;
+        assert_eq!(denied["error"], "password_change_required");
+        let (password, _) = exchange(
+            &app,
+            4,
+            json!({
+                "method":"auth.password","token":token,"old":"admin","new":"local-hid-test-password"
+            }),
+            true,
+        )
+        .await;
+        assert_eq!(password["ok"], true);
+        let (patch, _) = exchange(
+            &app,
+            5,
+            json!({
+                "method":"config.patch","token":token,
+                "patch":{"usb":{"telemetry":false,"mouse_abs":false},"panel":{"brightness":40}}
+            }),
+            true,
+        )
+        .await;
+        assert_eq!(patch["data"]["config"]["panel"]["brightness"], 40);
+        assert_eq!(patch["data"]["budget"]["in"], 4);
+        assert_eq!(patch["data"]["applied_usb"]["telemetry"], true);
+        let (refused, _) = exchange(
+            &app,
+            6,
+            json!({
+                "method":"config.patch","token":token,"patch":{"usb":{"companion":false}}
+            }),
+            true,
+        )
+        .await;
+        assert_eq!(refused["error"], "usb_companion_required");
+        let (accepted, total) =
+            exchange(&app, 7, json!({"method":"usb.apply","token":token}), false).await;
+        assert_eq!(accepted["data"]["accepted"], true);
+        assert_eq!(app.applied_usb()["telemetry"], true);
+        input(&app, &format!("@7:{total}"), &[]);
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while app.applied_usb()["telemetry"] == true {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(app.applied_usb()["companion"], true);
+        assert!(app.mcp.host.reserve_wire().is_some());
+    }
+
+    #[tokio::test]
+    async fn dropped_fragments_release_the_shared_wire() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        input(&app, ">33:2/2:", b"missing-first");
+        assert!(app.mcp.host.reserve_wire().is_some());
+        input(&app, ">33:1/2:", b"{\"method\":");
+        input(&app, ">33:1/2:", b"{\"method\":");
+        assert!(app.mcp.host.reserve_wire().is_none());
+        app.companion
+            .wire
+            .lock()
+            .unwrap()
+            .link
+            .as_mut()
+            .unwrap()
+            .activity -= IDLE;
+        app.companion.expire(&app);
+        let (pong, _) = exchange(&app, 34, json!({"method":"ping"}), true).await;
+        assert_eq!(pong["data"]["protocol"], 1);
+    }
+}

@@ -119,6 +119,7 @@ impl BoardSampler {
             "net",
             "acm",
             "telemetry",
+            "companion",
             "microphone",
         ]
         .into_iter()

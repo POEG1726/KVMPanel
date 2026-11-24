@@ -146,7 +146,7 @@ describe('panel socket', () => {
       access: { url: 'http://kvmpanel.local', tailscale_ip: null },
       kvm: { sessions: [], stream: { state: 'idle', fps: null }, media: { mounted: null, mode: null } },
     });
-    expect(first.kvm.usb_functions).toEqual(['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'telemetry']);
+    expect(first.kvm.usb_functions).toEqual(['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'telemetry', 'companion']);
     expect(first.kvm.hdmi).toEqual({ signal: true, width: 1920, height: 1080, fps: 60 });
 
     app.kvm.power.on = false;

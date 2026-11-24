@@ -3,7 +3,7 @@ import { usbBudget, type UsbConfig } from '../src/usb.js';
 
 const DEFAULT: UsbConfig = {
   keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: false,
-  net: false, net_mode: 'ncm', acm: false, telemetry: true,
+  net: false, net_mode: 'ncm', acm: false, telemetry: true, companion: true,
 };
 
 describe('usbBudget (spec 4.5)', () => {
@@ -29,7 +29,8 @@ describe('usbBudget (spec 4.5)', () => {
     expect(usbBudget({ ...DEFAULT, mouse_abs: false })).toMatchObject({ in: 4, out: 1, fits: true });
     const only = { ...DEFAULT, mouse_rel: false, mouse_abs: false, storage: false };
     expect(usbBudget(only)).toMatchObject({ in: 2, out: 0, fits: true });
-    expect(usbBudget({ ...only, telemetry: false })).toMatchObject({ in: 1 });
+    expect(usbBudget({ ...only, telemetry: false })).toMatchObject({ in: 2 });
+    expect(usbBudget({ ...only, telemetry: false, companion: false })).toMatchObject({ in: 1 });
   });
 
   it('keyboard + NIC + ACM + standalone telemetry needs 6 IN', () => {

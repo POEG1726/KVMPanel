@@ -192,6 +192,7 @@ async fn collect(app: App, host: Arc<Mutex<Host>>) {
         poll.tick().await;
         let hw = app.hw.clone();
         let request_app = app.clone();
+        app.companion.expire(&app);
         if let Ok(Ok(Some(raw))) = tokio::task::spawn_blocking(move || {
             let raw = hw.telemetry()?;
             if let Some(raw) = &raw {
@@ -201,10 +202,18 @@ async fn collect(app: App, host: Arc<Mutex<Host>>) {
         })
         .await
         {
+            if app.companion.packet(&app, &raw) {
+                continue;
+            }
             if let Some(report) = metrics::vendor_report(&raw) {
                 match &report {
                     VendorReport::Hello(session, _) => app.mcp.host.heartbeat(*session),
-                    VendorReport::Values(items) => app.mcp.metrics.received(items),
+                    VendorReport::Values(items) => {
+                        if app.applied_usb()["telemetry"] == false {
+                            continue;
+                        }
+                        app.mcp.metrics.received(items)
+                    }
                     _ => {}
                 }
                 host.lock()

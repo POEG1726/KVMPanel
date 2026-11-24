@@ -2,6 +2,14 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## USB 上位机与 Dashboard
+
+核对日期 2026-11-24。
+
+- **USB 配置**。Windows 托盘增加原生 USB 配置窗口，复用厂商 HID 双向分片。板端账号和 USB 端点预算沿用现有校验。管理与遥测可分别开关，应用设置收到末片 ACK 后才重新枚举。 [USB 协议](software/app/api/host-agent.md#Windows-上位机-usb-配置)
+- **构建与模拟**。Windows x64、ARM 静态 kvmd 和网页已构建。Rust 113 项、Mock 82 项、网页 182 项及 Windows 伪 HID 分片、重复片、超时取消用例通过。
+- **剩余**。实板验证管理登录、配置同步和 USB 重新枚举。滑页、时钟、配额、应用资源和媒体卡片继续在本阶段接入。 [进度](docs/software-progress.md)
+
 ## 正式版归档、手动背光和数字麦克风
 
 核对日期 2026-11-24。
@@ -39,11 +47,3 @@
 - SD/FEL U-Boot 和三份 Linux 板级 DTB 已构建，核对了 SPL 写入 SDC0 档位与 MR1 的指令及 DTB 属性。产物在 WSL 的 `~/work/KVMPanel/build/` 下，目录为 `u-boot-kvmpanel-drive-sd`、`u-boot-kvmpanel-drive-fel` 和 `linux-kvmpanel-drive`。旧镜像使用旧设置。有板后先用 FEL 复测 DDR 训练、容量和读写，再测 SD 冷启动、UHS 和 RGMII 千兆收发。 [首次上板](docs/development.md#首次上板)
 - 已反汇编 T113、V853 Tina SPL 和 T113-i DevKit 的 SD/NAND Boot0、FES1，确认 DDR3 参考 `0x7b7bfb` 的低 24 位直写 PHY `0x03103140`。已核对 H3 的六个半字节与三个 ZQDR 的对应关系，以及 T113-i 原厂 DX0、DX1 引脚分组。待同型号寄存器资料或实板电气测量确认两者的对应、输出驱动字段和 Ω 编码后，再选主控 48 Ω、40 Ω 或最强档。 [ZQ 查证与源码位置](software/os/vendor/tina/README.md#主控-zq-编码查证)
 - R528 和 D1 的 Tina SPL 走相同 ZQCR 写入路径。D1-H 哪吒配置及 Centauri DDR3 Boot0 用 `0x7b7bfb`，D1s DDR2 配置用 `0x7b7bf9`。R528 V1.8、D1-H V1.0 公开了 240 Ω 参考电阻修调寄存器，ZQCR 引脚映射及档位待确认。 [R528 与 D1 资料](software/os/vendor/tina/README.md#r528-与-d1-的板级配置和寄存器)
-
-## Windows PC 遥测采集器
-
-核对日期 2026-11-23。
-
-- 原生 C/Win32 采集器带设置窗口和托盘。Windows x64 构建通过，本机验证 CPU、内存、磁盘、逐网卡和 GPU 基础指标。RTX 5090 管理员探测同时取得核心温度 29 °C、核心热点 31.1875 °C 和显存结温 40 °C。普通权限访问 PawnIO 被拒时仍可采集核心温度及显存结温。 [采集器与只读探测](software/app/pc-telemetry/README.md)
-- 本机验证 Ryzen 时钟域、供电读数、倍频、功耗限值和两条 DDR5 的 SPD 温度、PMIC 告警、功率及六路电压，另已加锁核对 ADC 恢复。内部 PLL BCLK 实测 100 MHz，SMU DRAM 带宽已通过顺序读写负载区分两个方向。接手用 `--once` 核对其他主板、非默认 BCLK、9800X3D 和 5600X 的带宽，再测实板 USB。Intel GPU 深度读取待实现。 [CPU 和 DIMM 采集](software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
-- 已知指标缺测时通过 HID 上报 `null`，副屏保留指标并显示 `—`。本机 `--once` 验证 BCLK 和 DRAM 读写的数值与缺值，模拟验证 HID 编码、动态设备清理和 Panel 数值恢复。实板待测 USB 上报和副屏显示。 [USB 遥测](software/app/pc-telemetry/README.md#usb-与-panel)

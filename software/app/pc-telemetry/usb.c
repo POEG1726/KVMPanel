@@ -5,6 +5,7 @@
  */
 
 #include "telemetry.h"
+#include "companion_ui.h"
 #include <hidsdi.h>
 #include <math.h>
 #include <setupapi.h>
@@ -12,12 +13,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { REPORT_SIZE = HOST_REPORT_SIZE, REPORT_ID = 3, REPORT_GAP_MS = 22 };
+enum { REPORT_SIZE = HOST_REPORT_SIZE, REPORT_ID = 3, REPORT_GAP_MS = 22,
+       COMPANION_INPUT_ID = 4, COMPANION_FRAGMENT_SIZE = 44 };
 struct Usb {
     HANDLE handle, input;
     OVERLAPPED read;
     BOOL read_armed;
     unsigned char packet[REPORT_SIZE];
+    unsigned char pending_host[REPORT_SIZE];
+    uint16_t companion_seq;
     DEVINST parent;
     uint64_t session;
     unsigned interval;
@@ -122,7 +126,9 @@ static BOOL report(Usb *usb, const char *payload, size_t length)
     if (length > sizeof(packet) - 1)
         return FALSE;
     memcpy(packet + 1, payload, length);
-    return HidD_SetOutputReport(usb->handle, packet, sizeof(packet));
+    const BOOL sent = HidD_SetOutputReport(usb->handle, packet, sizeof(packet));
+    SecureZeroMemory(packet, sizeof(packet));
+    return sent;
 }
 
 static BOOL usb_hello(Usb *usb)
@@ -156,6 +162,8 @@ ULONGLONG usb_announcement_deadline(const Usb *usb)
 /** Wake at report boundaries so a queued request takes priority over another telemetry report. */
 static UsbResult usb_gap(const Usb *usb, HANDLE interrupt)
 {
+    if (usb->pending_host[0] || companion_ui_pending())
+        return USB_INTERRUPTED;
     const HANDLE handles[] = {interrupt, usb->read.hEvent};
     const DWORD event = WaitForMultipleObjects(usb->read.hEvent ? 2 : 1, handles,
                                                FALSE, REPORT_GAP_MS);
@@ -233,7 +241,14 @@ static UsbResult wait_ack(Usb *usb, unsigned seq, unsigned part, HANDLE interrup
 UsbResult usb_service_agent(Usb *usb, const HostSettings *settings, HANDLE interrupt)
 {
     unsigned char packet[REPORT_SIZE];
-    const UsbResult ready = read_input(usb, packet, interrupt, 0);
+    UsbResult ready;
+    if (usb->pending_host[0]) {
+        memcpy(packet, usb->pending_host, sizeof(packet));
+        usb->pending_host[0] = 0;
+        ready = USB_OK;
+    } else {
+        ready = read_input(usb, packet, interrupt, 0);
+    }
     if (ready == USB_LOST)
         return ready;
     unsigned seq;
@@ -259,6 +274,136 @@ UsbResult usb_service_agent(Usb *usb, const HostSettings *settings, HANDLE inter
         if (ack != USB_OK)
             return ack;
     }
+    return USB_OK;
+}
+
+/** Parse a bounded sequence or fragment number without scanning into fragment data. */
+static BOOL fragment_number(const unsigned char **cursor, const unsigned char *end,
+                            unsigned char delimiter, unsigned *number)
+{
+    const unsigned char *p = *cursor;
+    unsigned value = 0, digits = 0;
+    while (p != end && *p >= '0' && *p <= '9' && digits < 5) {
+        value = value * 10 + (*p++ - '0');
+        ++digits;
+    }
+    if (!digits || value > UINT16_MAX ||
+        (delimiter ? p == end || *p != delimiter : p != end))
+        return FALSE;
+    *cursor = delimiter ? p + 1 : p;
+    *number = value;
+    return TRUE;
+}
+
+/** Read one companion frame and preserve any legacy host request for the main loop. */
+static UsbResult companion_read(Usb *usb, unsigned seq, unsigned char kind, unsigned *part,
+                                unsigned *total, char fragment[REPORT_SIZE], size_t *length,
+                                HANDLE interrupt, ULONGLONG limit)
+{
+    const ULONGLONG idle = GetTickCount64() + HOST_IDLE_MS;
+    if (idle < limit)
+        limit = idle;
+    ULONGLONG now;
+    while ((now = GetTickCount64()) < limit) {
+        unsigned char packet[REPORT_SIZE];
+        const UsbResult result = read_input(usb, packet, interrupt, (DWORD)(limit - now));
+        if (result != USB_OK)
+            return result;
+        if (packet[0] != COMPANION_INPUT_ID || packet[1] != kind) {
+            if (packet[0] == COMPANION_INPUT_ID && packet[1] == '?' && !usb->pending_host[0])
+                memcpy(usb->pending_host, packet, sizeof(packet));
+            continue;
+        }
+        const unsigned char *p = packet + 2, *end = packet + sizeof(packet);
+        while (end > p && !end[-1])
+            --end;
+        unsigned received;
+        if (!fragment_number(&p, end, ':', &received) || received != seq)
+            continue;
+        if (kind == '+') {
+            if (fragment_number(&p, end, 0, part))
+                return USB_OK;
+        } else if (fragment_number(&p, end, '/', part) &&
+                   fragment_number(&p, end, ':', total) && p != end) {
+            *length = (size_t)(end - p);
+            memcpy(fragment, p, *length);
+            return USB_OK;
+        }
+    }
+    return USB_INTERRUPTED;
+}
+
+UsbResult usb_companion_rpc(Usb *usb, const char *request, char reply[HOST_REPLY_LIMIT + 1],
+                            HANDLE interrupt, DWORD timeout)
+{
+    const size_t length = strlen(request);
+    reply[0] = '\0';
+    if (!usb->read.hEvent || !length || length > HOST_REPLY_LIMIT ||
+        WaitForSingleObject(interrupt, 0) != WAIT_TIMEOUT)
+        return USB_INTERRUPTED;
+    const ULONGLONG limit = GetTickCount64() + timeout;
+    const unsigned seq = ++usb->companion_seq;
+    const unsigned parts = (unsigned)((length + COMPANION_FRAGMENT_SIZE - 1) / COMPANION_FRAGMENT_SIZE);
+    for (unsigned part = 1; part <= parts; ++part) {
+        char payload[REPORT_SIZE];
+        const int head = snprintf(payload, sizeof(payload), ">%u:%u/%u:", seq, part, parts);
+        const size_t offset = (part - 1) * COMPANION_FRAGMENT_SIZE;
+        const size_t bytes = min(length - offset, COMPANION_FRAGMENT_SIZE);
+        if (head <= 0 || (size_t)head + bytes >= sizeof(payload))
+            return USB_INTERRUPTED;
+        memcpy(payload + head, request + offset, bytes);
+        UsbResult status = USB_INTERRUPTED;
+        ULONGLONG now;
+        while ((now = GetTickCount64()) < limit &&
+               WaitForSingleObject(interrupt, 0) == WAIT_TIMEOUT) {
+            if (!report(usb, payload, (size_t)head + bytes)) {
+                status = USB_LOST;
+                break;
+            }
+            unsigned accepted;
+            const ULONGLONG retry_at = min(limit, now + 300);
+            do {
+                status = companion_read(usb, seq, '+', &accepted, NULL, NULL, NULL,
+                                        interrupt, retry_at);
+            } while (status == USB_OK && accepted != part);
+            /* The board acknowledges a repeated part without re-running the RPC. */
+            if (status != USB_INTERRUPTED || usb->pending_host[0])
+                break;
+        }
+        SecureZeroMemory(payload, sizeof(payload));
+        if (status != USB_OK)
+            return status;
+    }
+    unsigned total = 0;
+    size_t used = 0;
+    for (unsigned next = 1; !total || next <= total;) {
+        unsigned part, reported_total;
+        char fragment[REPORT_SIZE];
+        size_t bytes;
+        const UsbResult ready = companion_read(usb, seq, '=', &part, &reported_total,
+                                               fragment, &bytes, interrupt, limit);
+        if (ready != USB_OK)
+            return ready;
+        if (!reported_total || reported_total > HOST_REPLY_LIMIT ||
+            (total && total != reported_total) || !part || part > reported_total ||
+            (part != next && part + 1 != next))
+            return USB_INTERRUPTED;
+        total = reported_total;
+        if (part == next) {
+            if (bytes > HOST_REPLY_LIMIT - used)
+                return USB_INTERRUPTED;
+            memcpy(reply + used, fragment, bytes);
+            used += bytes;
+            ++next;
+        }
+        char ack[REPORT_SIZE];
+        const int n = snprintf(ack, sizeof(ack), "@%u:%u", seq, part);
+        if (n < 0 || (size_t)n >= sizeof(ack) || !report(usb, ack, (size_t)n))
+            return USB_LOST;
+    }
+    reply[used] = '\0';
+    /* The final ACK uses EP0, so let the board read it before sending a new report. */
+    WaitForSingleObject(interrupt, REPORT_GAP_MS);
     return USB_OK;
 }
 

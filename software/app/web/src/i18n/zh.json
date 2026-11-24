@@ -341,7 +341,8 @@
         "storage": "大容量存储",
         "net": "虚拟网卡",
         "acm": "USB 串口（ACM）",
-        "telemetry": "上位机数据"
+        "telemetry": "上位机数据",
+        "companion": "USB 上位机管理"
       },
       "microphoneStatus": {"starting": "正在启动", "ready": "已就绪", "unavailable": "不可用"},
       "featureHint": {
@@ -353,7 +354,8 @@
         "storage": "光驱、虚拟 U 盘、文件共享",
         "net": "NCM 或 RNDIS",
         "acm": "",
-        "telemetry": "关闭绝对鼠标时占用 1 个 IN"
+        "telemetry": "关闭绝对鼠标时占用 1 个 IN",
+        "companion": "与上位机数据共用 HID。通过 USB 配置 KVMPanel。"
       },
       "netMode": "网卡模式",
       "apply": "应用",

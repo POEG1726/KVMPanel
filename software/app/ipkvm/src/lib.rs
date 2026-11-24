@@ -1,4 +1,5 @@
 mod auth;
+mod companion;
 mod config;
 pub mod console;
 pub mod hardware;
@@ -163,6 +164,7 @@ pub struct Inner {
     panel_keys: broadcast::Sender<Value>,
     auth: Mutex<auth::Auth>,
     cfg: config::ConfigState,
+    companion: companion::Companion,
 }
 impl App {
     pub fn new(data_dir: &Path, sim: bool) -> io::Result<Self> {
@@ -186,6 +188,7 @@ impl App {
             panel_keys: broadcast::channel(8).0,
             auth: Mutex::new(auth::Auth::open(data_dir)?),
             cfg: config::ConfigState::open(data_dir)?,
+            companion: Default::default(),
         })))
     }
     pub fn media_status(&self) -> Value {

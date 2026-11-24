@@ -6,12 +6,12 @@ const DEFAULTS = {
   panel: {
     language: 'en', orientation: 'normal', brightness: 70, offline_sleep_min: 5,
     thresholds: { 'cpu.tctl': 85, 'gpu.mem_junction': 95, 'mem.dimm.*': 60 },
-    hidden_metrics: [],
+    hidden_metrics: [], pages: ['home', 'ai', 'apps', 'media'], start_page: 'home',
   },
   function_key: { short: 'toggle_settings', long: 'toggle_screen' },
   usb: {
     keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: false,
-    net: false, net_mode: 'ncm', acm: false, telemetry: true,
+    net: false, net_mode: 'ncm', acm: false, telemetry: true, companion: true,
   },
   web: { language: 'auto', workspace_open: 'float', remember_float: true, menubar: 'auto_hide', title: 'KVMPanel' },
   video: { quality: 80, fps_max: 30, scale: 'fit', frame_diff: true },

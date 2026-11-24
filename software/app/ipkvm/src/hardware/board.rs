@@ -62,6 +62,7 @@ fn usb_args(usb: &Value) -> Vec<(&'static str, String)> {
         ("mouse_abs", "ABS_MOUSE"),
         ("mouse_merge", "MERGE_MICE"),
         ("telemetry", "TELEMETRY"),
+        ("companion", "COMPANION"),
         ("storage", "STORAGE"),
         ("acm", "ACM"),
         ("microphone", "MICROPHONE"),

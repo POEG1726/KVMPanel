@@ -1,0 +1,779 @@
+/*
+ * companion_ui.c
+ * Created on Nov 24, 2026
+ * Author: @POEG1726
+ */
+
+#include "companion_ui.h"
+#include "../dashboard/lvgl/third_party/cjson/cJSON.h"
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+
+enum {
+    IDC_USER = 401, IDC_PASSWORD, IDC_LOGIN, IDC_REFRESH, IDC_ROTATION, IDC_BRIGHT,
+    IDC_SLEEP, IDC_LANGUAGE, IDC_SHORT, IDC_LONG, IDC_PAGES, IDC_START,
+    IDC_THRESHOLDS, IDC_HIDDEN, IDC_REMOTE, IDC_NET_MODE, IDC_SAVE, IDC_USB_APPLY,
+    IDC_NEW_LABEL, IDC_NEW_PASSWORD, IDC_PASSWORD_CHANGE,
+    IDC_USB_FIRST = 450, SETTINGS_TEXT = 4096, TOKEN_SIZE = 128,
+};
+typedef enum { JOB_NONE, JOB_LOGIN, JOB_PASSWORD, JOB_GET, JOB_SAVE, JOB_APPLY, JOB_VERIFY } Operation;
+typedef struct {
+    Operation operation;
+    cJSON *json;
+} Message;
+
+static const wchar_t class_name[] = L"KVMPanelUsbSettings";
+static const char *const orientations[] = {"normal", "right", "inverted", "left"};
+static const wchar_t *const orientation_labels[] = {L"正常", L"右转 90°", L"倒转 180°", L"左转 90°"};
+static const char *const actions[] = {"none", "toggle_settings", "toggle_screen", "cycle_brightness",
+                                      "pause_kvm", "stop_mcp"};
+static const wchar_t *const action_labels[] = {L"无操作", L"切换设置", L"开关屏幕", L"切换亮度",
+                                               L"暂停远程 KVM", L"停止 MCP"};
+static const char *const languages[] = {"en", "zh"};
+static const wchar_t *const language_labels[] = {L"English", L"简体中文"};
+static const char *const pages[] = {"home", "ai", "apps", "media"};
+static const wchar_t *const page_labels[] = {L"主页", L"AI 用量", L"应用资源", L"媒体"};
+static const char *const modes[] = {"ncm", "rndis"};
+static const wchar_t *const mode_labels[] = {L"NCM", L"RNDIS"};
+static const struct { const char *key; const wchar_t *name; } usb_options[] = {
+    {"keyboard", L"键盘"}, {"mouse_rel", L"相对鼠标"}, {"mouse_abs", L"绝对鼠标"},
+    {"mouse_merge", L"合并鼠标"}, {"storage", L"虚拟介质"}, {"net", L"USB 网络"},
+    {"acm", L"USB 串口"}, {"telemetry", L"遥测采集"}, {"microphone", L"USB 麦克风"},
+};
+
+static HWND owner, window, status, usb_state;
+static HANDLE worker_wake;
+static UINT dpi;
+static cJSON *current;
+static BOOL busy, needs_password;
+static SRWLOCK lock = SRWLOCK_INIT;
+static Message request, reply;
+/* These fields belong to the USB worker once it starts. */
+static char token[TOKEN_SIZE];
+static BOOL peer;
+static ULONGLONG next_ping, verify_at, verify_until;
+
+/** Release request credentials with the same lifetime as their JSON packet. */
+static void free_message(cJSON *json)
+{
+    const char *const keys[] = {"password", "old", "new", "token"};
+    for (unsigned i = 0; i < _countof(keys); ++i) {
+        char *value = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(json, keys[i]));
+        if (value)
+            SecureZeroMemory(value, strlen(value));
+    }
+    cJSON_Delete(json);
+}
+
+void companion_ui_init(HWND window_owner, HANDLE wake)
+{
+    owner = window_owner;
+    worker_wake = wake;
+}
+
+void companion_ui_close(void)
+{
+    free_message(request.json);
+    cJSON_Delete(reply.json);
+    cJSON_Delete(current);
+    SecureZeroMemory(token, sizeof(token));
+}
+
+static int scaled(int value)
+{
+    return MulDiv(value, (int)dpi, 96);
+}
+
+static HWND add_control(const wchar_t *type, const wchar_t *label, DWORD style,
+                        int id, int x, int y, int width, int height)
+{
+    HWND control = CreateWindowExW(type[0] == L'E' ? WS_EX_CLIENTEDGE : 0, type, label,
+        WS_CHILD | WS_VISIBLE | style, scaled(x), scaled(y), scaled(width), scaled(height),
+        window, (HMENU)(INT_PTR)id, GetModuleHandleW(NULL), NULL);
+    SendMessageW(control, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    return control;
+}
+
+static void add_label(const wchar_t *label, int x, int y, int width)
+{
+    add_control(L"STATIC", label, 0, 0, x, y, width, 20);
+}
+
+static void add_edit(int id, int x, int y, int width, DWORD style, unsigned maximum)
+{
+    HWND edit = add_control(L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL | style, id, x, y, width, 24);
+    SendMessageW(edit, EM_SETLIMITTEXT, maximum, 0);
+}
+
+static void add_button(const wchar_t *label, int id, int x, int y, int width)
+{
+    add_control(L"BUTTON", label, WS_TABSTOP | BS_PUSHBUTTON, id, x, y, width, 28);
+}
+
+static void add_combo(int id, int x, int y, int width, const wchar_t *const *names, unsigned count)
+{
+    HWND combo = add_control(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL,
+                             id, x, y, width, 195);
+    for (unsigned i = 0; i < count; ++i)
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)names[i]);
+    SendMessageW(combo, CB_SETCURSEL, 0, 0);
+}
+
+static void enable_controls(void)
+{
+    const BOOL ready = current && !busy && !needs_password;
+    EnableWindow(GetDlgItem(window, IDC_LOGIN), !busy && !needs_password);
+    EnableWindow(GetDlgItem(window, IDC_REFRESH), ready);
+    EnableWindow(GetDlgItem(window, IDC_SAVE), ready);
+    EnableWindow(GetDlgItem(window, IDC_USB_APPLY), ready);
+    ShowWindow(GetDlgItem(window, IDC_NEW_LABEL), needs_password ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(window, IDC_NEW_PASSWORD), needs_password ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(window, IDC_PASSWORD_CHANGE), needs_password ? SW_SHOW : SW_HIDE);
+    EnableWindow(GetDlgItem(window, IDC_PASSWORD_CHANGE), needs_password && !busy);
+}
+
+/** Create the settings sheet using standard Windows controls. */
+static void create_controls(void)
+{
+    status = add_control(L"STATIC", L"通过 USB 登录板端账号以读取设置。", 0, 0, 18, 14, 540, 22);
+    add_label(L"用户名", 18, 44, 54);
+    add_edit(IDC_USER, 75, 40, 114, 0, 64);
+    add_label(L"密码", 201, 44, 48);
+    add_edit(IDC_PASSWORD, 248, 40, 133, ES_PASSWORD, 256);
+    add_button(L"登录", IDC_LOGIN, 392, 38, 74);
+    add_button(L"刷新", IDC_REFRESH, 477, 38, 74);
+
+    add_label(L"方向", 18, 82, 58);
+    add_combo(IDC_ROTATION, 77, 78, 111, orientation_labels, _countof(orientation_labels));
+    add_label(L"亮度", 205, 82, 48);
+    add_combo(IDC_BRIGHT, 255, 78, 65, NULL, 0);
+    wchar_t label[12];
+    for (unsigned percent = 0; percent <= 100; percent += 10) {
+        swprintf_s(label, _countof(label), L"%u%%", percent);
+        const LRESULT item = SendDlgItemMessageW(window, IDC_BRIGHT, CB_ADDSTRING, 0, (LPARAM)label);
+        SendDlgItemMessageW(window, IDC_BRIGHT, CB_SETITEMDATA, (WPARAM)item, (LPARAM)percent);
+    }
+    add_label(L"离线息屏（分，0 为关闭）", 333, 82, 154);
+    add_edit(IDC_SLEEP, 495, 78, 56, ES_NUMBER, 3);
+
+    add_label(L"语言", 18, 115, 58);
+    add_combo(IDC_LANGUAGE, 77, 111, 111, language_labels, _countof(language_labels));
+    add_label(L"FUNC 短按", 205, 115, 77);
+    add_combo(IDC_SHORT, 282, 111, 96, action_labels, _countof(action_labels));
+    add_label(L"长按", 393, 115, 46);
+    add_combo(IDC_LONG, 440, 111, 111, action_labels, _countof(action_labels));
+
+    add_label(L"页面顺序", 18, 149, 77);
+    add_edit(IDC_PAGES, 96, 145, 222, 0, 64);
+    add_label(L"启动页面", 349, 149, 77);
+    add_combo(IDC_START, 440, 145, 111, page_labels, _countof(page_labels));
+    add_label(L"用逗号排列 home, ai, apps, media，保留 home，设置页固定在末尾。", 18, 177, 539);
+    add_label(L"告警阈值 JSON", 18, 210, 101);
+    add_edit(IDC_THRESHOLDS, 122, 206, 429, 0, SETTINGS_TEXT - 1);
+    add_label(L"隐藏指标 JSON", 18, 244, 101);
+    add_edit(IDC_HIDDEN, 122, 240, 429, 0, SETTINGS_TEXT - 1);
+    add_control(L"BUTTON", L"启用远程 KVM", WS_TABSTOP | BS_AUTOCHECKBOX, IDC_REMOTE,
+                18, 272, 145, 23);
+
+    add_label(L"USB 功能", 18, 309, 100);
+    add_label(L"网络模式", 354, 309, 75);
+    add_combo(IDC_NET_MODE, 439, 305, 112, mode_labels, _countof(mode_labels));
+    for (unsigned i = 0; i < _countof(usb_options); ++i)
+        add_control(L"BUTTON", usb_options[i].name, WS_TABSTOP | BS_AUTOCHECKBOX,
+                    IDC_USB_FIRST + (int)i, 18 + (int)(i % 3) * 177,
+                    340 + (int)(i / 3) * 26, 162, 22);
+    usb_state = add_control(L"STATIC", L"", 0, 0, 18, 421, 530, 57);
+    add_control(L"STATIC", L"新密码", 0, IDC_NEW_LABEL, 18, 488, 56, 20);
+    add_edit(IDC_NEW_PASSWORD, 76, 484, 134, ES_PASSWORD, 256);
+    add_button(L"修改出厂密码", IDC_PASSWORD_CHANGE, 219, 482, 105);
+    add_button(L"保存设置", IDC_SAVE, 329, 482, 106);
+    add_button(L"应用 USB", IDC_USB_APPLY, 445, 482, 106);
+    enable_controls();
+}
+
+static void set_choice(int id, const char *value, const char *const *choices, unsigned count)
+{
+    for (unsigned i = 0; value && i < count; ++i) {
+        if (strcmp(value, choices[i]) == 0) {
+            SendDlgItemMessageW(window, id, CB_SETCURSEL, i, 0);
+            return;
+        }
+    }
+}
+
+static const char *choice(int id, const char *const *choices, unsigned count)
+{
+    const LRESULT index = SendDlgItemMessageW(window, id, CB_GETCURSEL, 0, 0);
+    return index >= 0 && index < (LRESULT)count ? choices[index] : choices[0];
+}
+
+static const char *string_item(const cJSON *object, const char *key)
+{
+    return cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(object, key));
+}
+
+static void set_utf8(int id, const char *value)
+{
+    wchar_t text[SETTINGS_TEXT];
+    if (value && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1,
+                                     text, _countof(text)))
+        SetDlgItemTextW(window, id, text);
+}
+
+static char *get_utf8(int id)
+{
+    wchar_t text[SETTINGS_TEXT] = {0};
+    GetDlgItemTextW(window, id, text, _countof(text));
+    const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, NULL, 0, NULL, NULL);
+    char *value = size ? malloc((size_t)size) : NULL;
+    if (value && !WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text, -1, value, size, NULL, NULL)) {
+        free(value);
+        value = NULL;
+    }
+    SecureZeroMemory(text, sizeof(text));
+    return value;
+}
+
+static void set_json(int id, const cJSON *value)
+{
+    char *text = cJSON_PrintUnformatted(value);
+    set_utf8(id, text);
+    free(text);
+}
+
+static cJSON *get_json(int id)
+{
+    char *text = get_utf8(id);
+    cJSON *json = text ? cJSON_ParseWithOpts(text, NULL, TRUE) : NULL;
+    free(text);
+    return json;
+}
+
+/** Refresh the form from the selected board, keeping requested USB separate from applied USB. */
+static void read_settings(const cJSON *data)
+{
+    const cJSON *cfg = cJSON_GetObjectItemCaseSensitive(data, "config");
+    const cJSON *panel = cJSON_GetObjectItemCaseSensitive(cfg, "panel");
+    const cJSON *usb = cJSON_GetObjectItemCaseSensitive(cfg, "usb");
+    const cJSON *applied = cJSON_GetObjectItemCaseSensitive(data, "applied_usb");
+    const cJSON *func = cJSON_GetObjectItemCaseSensitive(cfg, "function_key");
+    const cJSON *kvm = cJSON_GetObjectItemCaseSensitive(cfg, "kvm");
+    if (!cJSON_IsObject(panel) || !cJSON_IsObject(usb) || !cJSON_IsObject(func)) {
+        SetWindowTextW(status, L"KVMPanel 返回的配置不完整。");
+        return;
+    }
+    cJSON *copy = cJSON_Duplicate(cfg, TRUE);
+    if (!copy)
+        return;
+    cJSON_Delete(current);
+    current = copy;
+    set_choice(IDC_ROTATION, string_item(panel, "orientation"), orientations, _countof(orientations));
+    set_choice(IDC_LANGUAGE, string_item(panel, "language"), languages, _countof(languages));
+    set_choice(IDC_SHORT, string_item(func, "short"), actions, _countof(actions));
+    set_choice(IDC_LONG, string_item(func, "long"), actions, _countof(actions));
+    set_choice(IDC_NET_MODE, string_item(usb, "net_mode"), modes, _countof(modes));
+    set_choice(IDC_START, string_item(panel, "start_page"), pages, _countof(pages));
+    int percent = (int)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(panel, "brightness"));
+    if (SendDlgItemMessageW(window, IDC_BRIGHT, CB_GETCOUNT, 0, 0) > 11)
+        SendDlgItemMessageW(window, IDC_BRIGHT, CB_DELETESTRING, 11, 0);
+    if (percent % 10) {
+        wchar_t label[12];
+        swprintf_s(label, _countof(label), L"%d%%", percent);
+        const LRESULT item = SendDlgItemMessageW(window, IDC_BRIGHT, CB_ADDSTRING, 0, (LPARAM)label);
+        SendDlgItemMessageW(window, IDC_BRIGHT, CB_SETITEMDATA, (WPARAM)item, percent);
+        SendDlgItemMessageW(window, IDC_BRIGHT, CB_SETCURSEL, (WPARAM)item, 0);
+    } else {
+        SendDlgItemMessageW(window, IDC_BRIGHT, CB_SETCURSEL, (WPARAM)(percent / 10), 0);
+    }
+    SetDlgItemInt(window, IDC_SLEEP,
+        (UINT)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(panel, "offline_sleep_min")), FALSE);
+    wchar_t page_text[64] = L"";
+    const cJSON *item;
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(panel, "pages")) {
+        wchar_t name[16];
+        const char *value = cJSON_GetStringValue(item);
+        if (value && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, name, _countof(name))) {
+            if (page_text[0])
+                wcscat_s(page_text, _countof(page_text), L",");
+            wcscat_s(page_text, _countof(page_text), name);
+        }
+    }
+    SetDlgItemTextW(window, IDC_PAGES, page_text[0] ? page_text : L"home,ai,apps,media");
+    set_json(IDC_THRESHOLDS, cJSON_GetObjectItemCaseSensitive(panel, "thresholds"));
+    set_json(IDC_HIDDEN, cJSON_GetObjectItemCaseSensitive(panel, "hidden_metrics"));
+    CheckDlgButton(window, IDC_REMOTE, cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(kvm, "enabled"))
+        ? BST_CHECKED : BST_UNCHECKED);
+    for (unsigned i = 0; i < _countof(usb_options); ++i)
+        CheckDlgButton(window, IDC_USB_FIRST + (int)i,
+            cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(usb, usb_options[i].key))
+            ? BST_CHECKED : BST_UNCHECKED);
+    wchar_t applied_text[230] = L"当前启用：";
+    for (unsigned i = 0; i < _countof(usb_options); ++i) {
+        if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(applied, usb_options[i].key))) {
+            wcscat_s(applied_text, _countof(applied_text), L" ");
+            wcscat_s(applied_text, _countof(applied_text), usb_options[i].name);
+        }
+    }
+    wchar_t summary[300];
+    const cJSON *budget = cJSON_GetObjectItemCaseSensitive(data, "budget");
+    const wchar_t *state = !cJSON_IsObject(applied) ? L"USB 生效状态未知。" :
+        cJSON_Compare(usb, applied, TRUE) ? L"USB 设置已生效。" :
+        L"USB 设置待应用。应用后 USB 会重新枚举。";
+    if (cJSON_IsObject(budget)) {
+        const int in_endpoints = (int)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(budget, "in"));
+        const int out_endpoints = (int)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(budget, "out"));
+        swprintf_s(summary, _countof(summary), L"%ls  IN %d/5，OUT %d/5\r\n%ls",
+                   state, in_endpoints, out_endpoints, applied_text);
+    } else {
+        swprintf_s(summary, _countof(summary), L"%ls\r\n%ls", state, applied_text);
+    }
+    SetWindowTextW(usb_state, summary);
+}
+
+/** Transfer only edited configuration values so other clients' changes survive a save. */
+static void remove_equal(cJSON *patch, const cJSON *before)
+{
+    cJSON *item = patch->child;
+    while (item) {
+        cJSON *next = item->next;
+        const cJSON *old = cJSON_GetObjectItemCaseSensitive(before, item->string);
+        if (cJSON_IsObject(item) && cJSON_IsObject(old))
+            remove_equal(item, old);
+        if ((cJSON_IsObject(item) && !item->child) || cJSON_Compare(item, old, TRUE))
+            cJSON_Delete(cJSON_DetachItemViaPointer(patch, item));
+        item = next;
+    }
+}
+
+static cJSON *read_pages(void)
+{
+    char *text = get_utf8(IDC_PAGES), *context = NULL;
+    cJSON *list = text ? cJSON_CreateArray() : NULL;
+    unsigned mask = 0;
+    if (!list) {
+        free(text);
+        return NULL;
+    }
+    for (char *word = strtok_s(text, ", \t", &context); word;
+         word = strtok_s(NULL, ", \t", &context)) {
+        unsigned i = 0;
+        while (i < _countof(pages) && strcmp(word, pages[i]) != 0)
+            ++i;
+        if (i == _countof(pages) || (mask & (1u << i))) {
+            cJSON_Delete(list);
+            free(text);
+            return NULL;
+        }
+        cJSON_AddItemToArray(list, cJSON_CreateString(word));
+        mask |= 1u << i;
+    }
+    free(text);
+    const LRESULT start = SendDlgItemMessageW(window, IDC_START, CB_GETCURSEL, 0, 0);
+    if (!(mask & 1u) || start < 0 || start >= (LRESULT)_countof(pages) ||
+        !(mask & (1u << (unsigned)start))) {
+        cJSON_Delete(list);
+        return NULL;
+    }
+    return list;
+}
+
+/** Convert the native form to a validated board configuration patch. */
+static cJSON *settings_patch(void)
+{
+    BOOL number;
+    const UINT sleep = GetDlgItemInt(window, IDC_SLEEP, &number, FALSE);
+    const LRESULT light_index = SendDlgItemMessageW(window, IDC_BRIGHT, CB_GETCURSEL, 0, 0);
+    const LRESULT light = SendDlgItemMessageW(window, IDC_BRIGHT, CB_GETITEMDATA, (WPARAM)light_index, 0);
+    if (!number || sleep > 120 || light < 0 || light > 100) {
+        SetWindowTextW(status, L"亮度为 0–100%，息屏时间为 0–120 分钟。");
+        return NULL;
+    }
+    cJSON *ordered = read_pages();
+    cJSON *thresholds = get_json(IDC_THRESHOLDS), *hidden = get_json(IDC_HIDDEN);
+    if (!ordered || !cJSON_IsObject(thresholds) || !cJSON_IsArray(hidden)) {
+        cJSON_Delete(ordered);
+        cJSON_Delete(thresholds);
+        cJSON_Delete(hidden);
+        SetWindowTextW(status, L"检查页面顺序、启动页面以及阈值对象和隐藏指标数组。");
+        return NULL;
+    }
+    const cJSON *old_panel = cJSON_GetObjectItemCaseSensitive(current, "panel");
+    const cJSON *old;
+    cJSON_ArrayForEach(old, cJSON_GetObjectItemCaseSensitive(old_panel, "thresholds")) {
+        if (!cJSON_HasObjectItem(thresholds, old->string))
+            cJSON_AddNullToObject(thresholds, old->string);
+    }
+    cJSON *root = cJSON_CreateObject();
+    cJSON *patch = cJSON_AddObjectToObject(root, "patch");
+    cJSON *panel = cJSON_AddObjectToObject(patch, "panel");
+    cJSON *func = cJSON_AddObjectToObject(patch, "function_key");
+    cJSON *usb = cJSON_AddObjectToObject(patch, "usb");
+    cJSON *kvm = cJSON_AddObjectToObject(patch, "kvm");
+    if (!panel || !func || !usb || !kvm) {
+        cJSON_Delete(root);
+        cJSON_Delete(ordered);
+        cJSON_Delete(thresholds);
+        cJSON_Delete(hidden);
+        return NULL;
+    }
+    cJSON_AddStringToObject(root, "method", "config.patch");
+    cJSON_AddNumberToObject(panel, "brightness", (double)light);
+    cJSON_AddNumberToObject(panel, "offline_sleep_min", sleep);
+    cJSON_AddStringToObject(panel, "orientation", choice(IDC_ROTATION, orientations, _countof(orientations)));
+    cJSON_AddStringToObject(panel, "language", choice(IDC_LANGUAGE, languages, _countof(languages)));
+    cJSON_AddItemToObject(panel, "pages", ordered);
+    cJSON_AddStringToObject(panel, "start_page", choice(IDC_START, pages, _countof(pages)));
+    cJSON_AddItemToObject(panel, "thresholds", thresholds);
+    cJSON_AddItemToObject(panel, "hidden_metrics", hidden);
+    cJSON_AddStringToObject(func, "short", choice(IDC_SHORT, actions, _countof(actions)));
+    cJSON_AddStringToObject(func, "long", choice(IDC_LONG, actions, _countof(actions)));
+    cJSON_AddStringToObject(usb, "net_mode", choice(IDC_NET_MODE, modes, _countof(modes)));
+    for (unsigned i = 0; i < _countof(usb_options); ++i)
+        cJSON_AddBoolToObject(usb, usb_options[i].key,
+            IsDlgButtonChecked(window, IDC_USB_FIRST + (int)i) == BST_CHECKED);
+    cJSON_AddBoolToObject(kvm, "enabled", IsDlgButtonChecked(window, IDC_REMOTE) == BST_CHECKED);
+    remove_equal(patch, current);
+    if (!patch->child) {
+        cJSON_Delete(root);
+        SetWindowTextW(status, L"设置没有变化。");
+        return NULL;
+    }
+    return root;
+}
+
+static cJSON *method(const char *name)
+{
+    cJSON *object = cJSON_CreateObject();
+    if (!cJSON_AddStringToObject(object, "method", name)) {
+        cJSON_Delete(object);
+        return NULL;
+    }
+    return object;
+}
+
+static cJSON *login_request(void)
+{
+    char *user = get_utf8(IDC_USER), *password = get_utf8(IDC_PASSWORD);
+    cJSON *object = NULL;
+    if (user && *user && password && *password) {
+        object = method("auth.login");
+        if (!cJSON_AddStringToObject(object, "username", user) ||
+            !cJSON_AddStringToObject(object, "password", password)) {
+            free_message(object);
+            object = NULL;
+        }
+    } else {
+        SetWindowTextW(status, L"请输入板端用户名和密码。");
+    }
+    free(user);
+    if (password) {
+        SecureZeroMemory(password, strlen(password));
+        free(password);
+    }
+    SetDlgItemTextW(window, IDC_PASSWORD, L"");
+    return object;
+}
+
+/** Prepare a one-shot change of a board password from the Windows settings window. */
+static cJSON *password_request(void)
+{
+    char *old = get_utf8(IDC_PASSWORD), *next = get_utf8(IDC_NEW_PASSWORD);
+    cJSON *object = NULL;
+    if (old && *old && next && *next) {
+        object = method("auth.password");
+        if (!cJSON_AddStringToObject(object, "old", old) ||
+            !cJSON_AddStringToObject(object, "new", next)) {
+            free_message(object);
+            object = NULL;
+        }
+    } else {
+        SetWindowTextW(status, L"请输入原密码和新密码。");
+    }
+    if (old) {
+        SecureZeroMemory(old, strlen(old));
+        free(old);
+    }
+    if (next) {
+        SecureZeroMemory(next, strlen(next));
+        free(next);
+    }
+    SetDlgItemTextW(window, IDC_PASSWORD, L"");
+    SetDlgItemTextW(window, IDC_NEW_PASSWORD, L"");
+    return object;
+}
+
+static void queue_operation(Operation operation, cJSON *json)
+{
+    if (!json)
+        return;
+    AcquireSRWLockExclusive(&lock);
+    request = (Message){operation, json};
+    ReleaseSRWLockExclusive(&lock);
+    busy = TRUE;
+    enable_controls();
+    SetWindowTextW(status, L"正在通过 USB 与 KVMPanel 通讯…");
+    SetEvent(worker_wake);
+}
+
+static LRESULT CALLBACK settings_proc(HWND peer_window, UINT message, WPARAM wp, LPARAM lp)
+{
+    if (message == WM_CREATE) {
+        window = peer_window;
+        create_controls();
+        return 0;
+    }
+    if (message == WM_CLOSE) {
+        SetDlgItemTextW(peer_window, IDC_PASSWORD, L"");
+        SetDlgItemTextW(peer_window, IDC_NEW_PASSWORD, L"");
+        ShowWindow(peer_window, SW_HIDE);
+        return 0;
+    }
+    if (message == WM_COMMAND && !busy) {
+        switch (LOWORD(wp)) {
+        case IDC_LOGIN: queue_operation(JOB_LOGIN, login_request()); return 0;
+        case IDC_PASSWORD_CHANGE: queue_operation(JOB_PASSWORD, password_request()); return 0;
+        case IDC_REFRESH: queue_operation(JOB_GET, method("config.get")); return 0;
+        case IDC_SAVE: queue_operation(JOB_SAVE, settings_patch()); return 0;
+        case IDC_USB_APPLY: queue_operation(JOB_APPLY, method("usb.apply")); return 0;
+        }
+    }
+    return DefWindowProcW(peer_window, message, wp, lp);
+}
+
+void companion_ui_show(void)
+{
+    if (!window) {
+        const HINSTANCE instance = GetModuleHandleW(NULL);
+        const WNDCLASSW definition = {.lpfnWndProc = settings_proc, .hInstance = instance,
+            .hCursor = LoadCursorW(NULL, IDC_ARROW), .hbrBackground = (HBRUSH)(COLOR_WINDOW + 1),
+            .lpszClassName = class_name};
+        if (!RegisterClassW(&definition) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+            return;
+        dpi = GetDpiForWindow(owner);
+        const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
+        RECT size = {0, 0, scaled(568), scaled(512)};
+        AdjustWindowRectExForDpi(&size, style, FALSE, 0, dpi);
+        window = CreateWindowW(class_name, L"KVMPanel USB 设置", style, CW_USEDEFAULT, CW_USEDEFAULT,
+                               size.right - size.left, size.bottom - size.top, owner, NULL, instance, NULL);
+    }
+    if (window) {
+        ShowWindow(window, SW_RESTORE);
+        SetForegroundWindow(window);
+    }
+}
+
+BOOL companion_ui_dialog_message(MSG *message)
+{
+    return window && IsWindowVisible(window) && IsDialogMessageW(window, message);
+}
+
+static void complete(Operation operation, cJSON *result)
+{
+    AcquireSRWLockExclusive(&lock);
+    cJSON_Delete(reply.json);
+    reply = (Message){operation, result};
+    ReleaseSRWLockExclusive(&lock);
+    PostMessageW(owner, WM_COMPANION_REPLY, 0, 0);
+}
+
+static cJSON *error_reply(const char *error)
+{
+    cJSON *data = cJSON_CreateObject();
+    cJSON_AddStringToObject(data, "error", error);
+    return data;
+}
+
+static BOOL successful(const cJSON *response)
+{
+    return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(response, "ok"));
+}
+
+void companion_ui_receive(void)
+{
+    AcquireSRWLockExclusive(&lock);
+    const Message response = reply;
+    reply = (Message){0};
+    ReleaseSRWLockExclusive(&lock);
+    if (!window || response.operation == JOB_NONE) {
+        cJSON_Delete(response.json);
+        return;
+    }
+    busy = FALSE;
+    if (successful(response.json)) {
+        needs_password = FALSE;
+        const cJSON *data = cJSON_GetObjectItemCaseSensitive(response.json, "data");
+        if (response.operation == JOB_APPLY) {
+            busy = TRUE;
+            SetWindowTextW(usb_state, L"正在重新枚举，等待 KVMPanel 重连…");
+        } else {
+            SetWindowTextW(status, response.operation == JOB_SAVE ? L"已保存到 KVMPanel。" :
+                response.operation == JOB_VERIFY ? L"KVMPanel 已重连。" : L"已读取 KVMPanel 配置。");
+            read_settings(data);
+        }
+    } else {
+        const char *error = string_item(response.json, "error");
+        if (error && strcmp(error, "password_change_required") == 0) {
+            needs_password = TRUE;
+            SetWindowTextW(status, L"首次登录需修改出厂密码。请输入原密码和下方的新密码。");
+        } else if (error && (strcmp(error, "unauthenticated") == 0 || strcmp(error, "unauthorized") == 0 ||
+                      strcmp(error, "auth_required") == 0 ||
+                      strcmp(error, "session_expired") == 0)) {
+            needs_password = FALSE;
+            cJSON_Delete(current);
+            current = NULL;
+            SetWindowTextW(status, L"请重新登录 KVMPanel。");
+        } else if (error && strcmp(error, "usb_disconnected") == 0) {
+            needs_password = FALSE;
+            SetWindowTextW(status, L"未连接到支持双向 HID 的 KVMPanel。");
+        } else {
+            wchar_t text[120];
+            if (!error || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, error, -1, text, _countof(text)))
+                wcscpy_s(text, _countof(text), L"USB 请求未完成，请刷新后重试。");
+            SetWindowTextW(status, text);
+        }
+    }
+    enable_controls();
+    cJSON_Delete(response.json);
+}
+
+static UsbResult exchange(Usb *usb, cJSON *json, cJSON **response, HANDLE cancel, DWORD timeout)
+{
+    char *wire = json ? cJSON_PrintUnformatted(json) : NULL;
+    char raw[HOST_REPLY_LIMIT + 1];
+    if (!wire)
+        return USB_INTERRUPTED;
+    const UsbResult result = usb_companion_rpc(usb, wire, raw, cancel, timeout);
+    SecureZeroMemory(wire, strlen(wire));
+    free(wire);
+    *response = result == USB_OK ? cJSON_ParseWithOpts(raw, NULL, TRUE) : NULL;
+    SecureZeroMemory(raw, sizeof(raw));
+    return result;
+}
+
+static UsbResult authorized_get(Usb *usb, cJSON **result, HANDLE cancel)
+{
+    cJSON *query = method("config.get");
+    cJSON_AddStringToObject(query, "token", token);
+    const UsbResult status_code = exchange(usb, query, result, cancel, HOST_TRANSFER_MS);
+    free_message(query);
+    return status_code;
+}
+
+static UsbResult run_operation(Usb *usb, Message job, HANDLE cancel)
+{
+    cJSON *result = NULL;
+    UsbResult status_code = USB_OK;
+    if (!usb || !usb_input_event(usb)) {
+        result = error_reply("usb_disconnected");
+    } else if (job.operation != JOB_LOGIN && !token[0]) {
+        result = error_reply("auth_required");
+    } else {
+        if (job.operation != JOB_LOGIN)
+            cJSON_AddStringToObject(job.json, "token", token);
+        status_code = exchange(usb, job.json, &result, cancel, HOST_TRANSFER_MS);
+        if (result)
+            peer = TRUE;
+        if (job.operation == JOB_LOGIN && successful(result)) {
+            const cJSON *data = cJSON_GetObjectItemCaseSensitive(result, "data");
+            char *received = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(
+                data, "token"));
+            const BOOL change = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(data, "must_change_password"));
+            if (!received || !*received || strlen(received) >= sizeof(token)) {
+                free_message(result);
+                result = error_reply("invalid_login_response");
+            } else {
+                strcpy_s(token, sizeof(token), received);
+                SecureZeroMemory(received, strlen(received));
+                cJSON_Delete(result);
+                result = change ? error_reply("password_change_required") : NULL;
+                if (!change)
+                    status_code = authorized_get(usb, &result, cancel);
+            }
+        } else if (job.operation == JOB_PASSWORD && successful(result)) {
+            cJSON_Delete(result);
+            result = NULL;
+            status_code = authorized_get(usb, &result, cancel);
+        } else if (job.operation == JOB_APPLY && successful(result)) {
+            verify_at = GetTickCount64() + 1400;
+            verify_until = verify_at + 12000;
+        }
+    }
+    free_message(job.json);
+    complete(job.operation, result ? result : error_reply("usb_timeout"));
+    return status_code;
+}
+
+UsbResult companion_ui_service(Usb *usb, HANDLE cancel)
+{
+    if (!usb)
+        companion_ui_detach();
+    AcquireSRWLockExclusive(&lock);
+    const Message job = request;
+    request = (Message){0};
+    ReleaseSRWLockExclusive(&lock);
+    if (job.operation != JOB_NONE)
+        return run_operation(usb, job, cancel);
+
+    const ULONGLONG now = GetTickCount64();
+    if (verify_until && now >= verify_at) {
+        if (now >= verify_until) {
+            verify_at = verify_until = 0;
+            complete(JOB_VERIFY, error_reply("usb_reconnect_timeout"));
+        } else if (usb && usb_input_event(usb)) {
+            cJSON *result = NULL;
+            const UsbResult status_code = authorized_get(usb, &result, cancel);
+            const cJSON *data = cJSON_GetObjectItemCaseSensitive(result, "data");
+            const cJSON *cfg = cJSON_GetObjectItemCaseSensitive(data, "config");
+            const cJSON *applied = cJSON_GetObjectItemCaseSensitive(data, "applied_usb");
+            if (successful(result) && cJSON_Compare(cJSON_GetObjectItemCaseSensitive(cfg, "usb"), applied, TRUE)) {
+                verify_at = verify_until = 0;
+                complete(JOB_VERIFY, result);
+            } else {
+                cJSON_Delete(result);
+                verify_at = GetTickCount64() + 650;
+            }
+            return status_code;
+        } else {
+            verify_at = now + 400;
+        }
+    }
+    if (usb && usb_input_event(usb) && !peer && now >= next_ping) {
+        cJSON *ping = method("ping"), *data = NULL;
+        const UsbResult status_code = exchange(usb, ping, &data, cancel, 400);
+        peer = successful(data);
+        cJSON_Delete(data);
+        cJSON_Delete(ping);
+        next_ping = now + 20000;
+        return status_code == USB_LOST ? status_code : USB_OK;
+    }
+    return USB_OK;
+}
+
+void companion_ui_detach(void)
+{
+    peer = FALSE;
+    next_ping = 0;
+    if (!verify_until)
+        SecureZeroMemory(token, sizeof(token));
+}
+
+ULONGLONG companion_ui_deadline(void)
+{
+    return verify_at ? verify_at : ULLONG_MAX;
+}
+
+BOOL companion_ui_peer(void)
+{
+    return peer;
+}
+
+BOOL companion_ui_pending(void)
+{
+    AcquireSRWLockShared(&lock);
+    const BOOL pending = request.operation != JOB_NONE;
+    ReleaseSRWLockShared(&lock);
+    return pending;
+}

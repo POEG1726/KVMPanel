@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Arc;
 
 const MAX_REPLY: usize = 16 * 1024;
 const IDLE: Duration = Duration::from_secs(2);
@@ -24,10 +25,14 @@ struct Transfer {
 #[derive(Default)]
 pub(crate) struct HostAgent {
     state: Mutex<AgentState>,
-    gate: AsyncMutex<()>,
+    gate: Arc<AsyncMutex<()>>,
 }
 
 impl HostAgent {
+    pub(crate) fn reserve_wire(&self) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        self.gate.clone().try_lock_owned().ok()
+    }
+
     fn online(state: &AgentState) -> bool {
         !state.caps.is_empty()
             && state

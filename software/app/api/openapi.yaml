@@ -1480,13 +1480,20 @@ components:
             tap_duration_s: { type: integer, minimum: 3, maximum: 60, default: 15 }
         panel:
           type: object
-          required: [language, orientation, brightness, offline_sleep_min, thresholds, hidden_metrics]
+          required: [language, orientation, brightness, offline_sleep_min, thresholds, hidden_metrics, pages, start_page]
           additionalProperties: false
           properties:
             language: { type: string, enum: [en, zh], default: en }
             orientation: { type: string, enum: [normal, right, inverted, left], default: normal }
             brightness: { type: integer, minimum: 0, maximum: 100, default: 70 }
             offline_sleep_min: { type: integer, minimum: 0, maximum: 120, default: 5, description: '0 = never sleep' }
+            pages:
+              type: array
+              items: { type: string, enum: [home, ai, apps, media] }
+              uniqueItems: true
+              contains: { const: home }
+              default: [home, ai, apps, media]
+            start_page: { type: string, enum: [home, ai, apps, media], default: home }
             thresholds:
               description: Warn thresholds (values flash red above them). Keys are metric ids (see README, e.g. gpu.temp) or a prefix pattern ending in `.*` (mem.dimm.* covers mem.dimm.a1…b2); an exact id wins over a pattern. In PATCH, a null value deletes that key.
               type: object
@@ -1509,7 +1516,7 @@ components:
             long: { allOf: [{ $ref: '#/components/schemas/FunctionKeyAction' }], default: toggle_screen }
         usb:
           type: object
-          required: [keyboard, mouse_rel, mouse_abs, mouse_merge, storage, net, net_mode, acm, telemetry, microphone]
+          required: [keyboard, mouse_rel, mouse_abs, mouse_merge, storage, net, net_mode, acm, telemetry, companion, microphone]
           additionalProperties: false
           properties:
             keyboard: { type: boolean, default: true }
@@ -1522,6 +1529,7 @@ components:
             net_mode: { type: string, enum: [ncm, rndis], default: ncm }
             acm: { type: boolean, default: false }
             telemetry: { type: boolean, default: true }
+            companion: { type: boolean, default: true, description: USB companion management and dashboard cards }
         web:
           type: object
           required: [language, workspace_open, remember_float, menubar, title]

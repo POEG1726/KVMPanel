@@ -16,6 +16,7 @@ fn every_usb_budget_matches_the_shipped_script() {
         ("acm", "ACM"),
         ("microphone", "MICROPHONE"),
         ("telemetry", "TELEMETRY"),
+        ("companion", "COMPANION"),
     ];
     for mask in 0..(1 << fields.len()) {
         let mut usb = json!({"net_mode":"ncm"});

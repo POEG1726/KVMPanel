@@ -18,6 +18,10 @@ Start-Process .\build\pc-telemetry\KVMPanelTelemetry.exe -ArgumentList '--once' 
 Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 ```
 
+## USB 配置 KVMPanel
+
+在托盘菜单打开 KVMPanel USB 设置。用板端账号登录，初始账号可从这里更换密码。亮度、方向、息屏、告警阈值、指标、FUNC、KVM 和 USB 功能使用板端同一套设置。USB 页面保存后显示待应用状态，应用完成后自动重连和读取生效配置。遥测采集可以单独关闭，管理仍走 USB。 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)
+
 ## 直接采集的读数
 
 | 来源 | 当前实现 |

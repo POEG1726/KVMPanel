@@ -9,7 +9,7 @@ import { EP_IN, EP_OUT, usbBudget, type UsbConfig } from '../usbBudget';
 import { useConfigSection } from '../useConfigSection';
 import s from '../settings.module.css';
 
-type Feature = 'keyboard' | 'mouse_rel' | 'mouse_abs' | 'mouse_merge' | 'storage' | 'net' | 'acm' | 'telemetry' | 'microphone';
+type Feature = 'keyboard' | 'mouse_rel' | 'mouse_abs' | 'mouse_merge' | 'storage' | 'net' | 'acm' | 'telemetry' | 'companion' | 'microphone';
 
 /** Endpoint cost per function, shown beside each switch (spec 4.5). Telemetry's IN depends on the mice. */
 const FEATURES: readonly { key: Feature; in: string; out: string }[] = [
@@ -21,6 +21,7 @@ const FEATURES: readonly { key: Feature; in: string; out: string }[] = [
   { key: 'net', in: '2', out: '1' },
   { key: 'acm', in: '2', out: '1' },
   { key: 'telemetry', in: '0', out: '0' },
+  { key: 'companion', in: '0', out: '0' },
   { key: 'microphone', in: '1', out: '0' },
 ];
 
@@ -111,7 +112,7 @@ export function UsbFunctionsPage() {
       <Group>
         {FEATURES.map((f) => (
           <Row key={f.key} label={t(`settings.usb.feature.${f.key}`)} hint={t(`settings.usb.featureHint.${f.key}`)}>
-            <span className={s.cost}>{`IN ${f.key === 'telemetry' ? Number(!usb.mouse_abs) : f.in} · OUT ${f.out}`}</span>
+            <span className={s.cost}>{`IN ${(f.key === 'telemetry' || f.key === 'companion') ? Number(!usb.mouse_abs) : f.in} · OUT ${f.out}`}</span>
             {f.key === 'net' && usb.net && (
               <Select
                 label={t('settings.usb.netMode')}

@@ -1058,6 +1058,20 @@ export interface components {
                  */
                 offline_sleep_min: number;
                 /**
+                 * @default [
+                 *       "home",
+                 *       "ai",
+                 *       "apps",
+                 *       "media"
+                 *     ]
+                 */
+                pages: ("home" | "ai" | "apps" | "media")[];
+                /**
+                 * @default home
+                 * @enum {string}
+                 */
+                start_page: "home" | "ai" | "apps" | "media";
+                /**
                  * @description Warn thresholds (values flash red above them). Keys are metric ids (see README, e.g. gpu.temp) or a prefix pattern ending in `.*` (mem.dimm.* covers mem.dimm.a1…b2); an exact id wins over a pattern. In PATCH, a null value deletes that key.
                  * @default {
                  *       "cpu.tctl": 85,
@@ -1108,6 +1122,11 @@ export interface components {
                 acm: boolean;
                 /** @default true */
                 telemetry: boolean;
+                /**
+                 * @description USB companion management and dashboard cards
+                 * @default true
+                 */
+                companion: boolean;
             };
             web: {
                 /**

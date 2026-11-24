@@ -23,7 +23,7 @@ function statusMessage(state: State) {
   };
 }
 
-const USB_FUNCTIONS = ['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'net', 'acm', 'telemetry', 'microphone'] as const;
+const USB_FUNCTIONS = ['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'net', 'acm', 'telemetry', 'companion', 'microphone'] as const;
 
 /** The board's own state for the PC-offline page (panel.schema.json Board). */
 export function boardMessage(state: State, tick: number) {

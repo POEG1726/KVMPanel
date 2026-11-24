@@ -339,7 +339,8 @@
         "storage": "Mass storage",
         "net": "Virtual network card",
         "acm": "USB serial (ACM)",
-        "telemetry": "PC data"
+        "telemetry": "PC data",
+        "companion": "USB companion"
       },
       "microphoneStatus": {"starting": "Starting", "ready": "Ready", "unavailable": "Unavailable"},
       "featureHint": {
@@ -351,7 +352,8 @@
         "storage": "CD-ROM, virtual disk and file share",
         "net": "NCM or RNDIS",
         "acm": "",
-        "telemetry": "Uses one IN when the absolute mouse is off"
+        "telemetry": "Uses one IN when the absolute mouse is off",
+        "companion": "Shares the vendor HID with PC data. Keeps app settings available over USB."
       },
       "netMode": "Network card mode",
       "apply": "Apply",

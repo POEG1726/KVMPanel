@@ -75,6 +75,7 @@ pub struct Auth {
     account_writer: Arc<tokio::sync::Mutex<()>>,
     accounts: Accounts,
     sessions: HashMap<String, String>,
+    usb_session: Option<(String, String)>,
     guards: HashMap<[u8; 32], Guard>,
     guard_order: VecDeque<[u8; 32]>,
 }
@@ -97,6 +98,7 @@ impl Auth {
             account_writer: Default::default(),
             accounts,
             sessions: HashMap::new(),
+            usb_session: None,
             guards: HashMap::new(),
             guard_order: VecDeque::new(),
         })
@@ -130,7 +132,14 @@ impl Auth {
         format!("kvm_session={token}; Path=/; HttpOnly; SameSite=Strict")
     }
     fn revoke(&mut self, name: &str) {
-        self.sessions.retain(|_, user| user != name)
+        self.sessions.retain(|_, user| user != name);
+        if self
+            .usb_session
+            .as_ref()
+            .is_some_and(|(_, user)| user == name)
+        {
+            self.usb_session = None;
+        }
     }
 }
 fn token(h: &HeaderMap) -> &str {
@@ -163,6 +172,90 @@ impl App {
         }
         Ok(u)
     }
+    fn usb_user(&self, token: &str) -> Result<Value, ApiError> {
+        let auth = self.auth.lock().unwrap();
+        auth.usb_session
+            .as_ref()
+            .filter(|(session, _)| session == token)
+            .and_then(|(_, name)| auth.accounts.get(name))
+            .filter(|account| account.user["disabled"] == false)
+            .map(public)
+            .ok_or_else(|| ApiError::new(401, "unauthenticated"))
+    }
+
+    pub(crate) fn require_usb(&self, token: &str, permission: &str) -> Result<Value, ApiError> {
+        let user = self.usb_user(token)?;
+        if user["must_change_password"] == true {
+            return Err(ApiError::new(403, "password_change_required"));
+        }
+        if !permitted(&user, permission) {
+            return Err(ApiError::new(403, "forbidden"));
+        }
+        Ok(user)
+    }
+
+    pub(crate) async fn usb_login(&self, credentials: Value) -> Result<Value, ApiError> {
+        validate("login", &credentials)?;
+        let name = text(&credentials, "username");
+        verify_login(self, name, text(&credentials, "password"), |auth, user| {
+            let token = Uuid::new_v4().simple().to_string();
+            auth.usb_session = Some((token.clone(), name.to_owned()));
+            Ok(json!({"token":token,"must_change_password":user["must_change_password"]}))
+        })
+        .await
+    }
+
+    pub(crate) async fn usb_password(
+        &self,
+        token: &str,
+        passwords: Value,
+    ) -> Result<Value, ApiError> {
+        validate("changePassword", &passwords)?;
+        let user = self.usb_user(token)?;
+        let name = text(&user, "name");
+        let old_hash = self
+            .auth
+            .lock()
+            .unwrap()
+            .accounts
+            .get(name)
+            .map(|account| account.hash.clone())
+            .ok_or_else(|| ApiError::new(401, "unauthenticated"))?;
+        if !verify(text(&passwords, "old"), old_hash.clone()).await? {
+            return Err(ApiError::new(403, "wrong_password"));
+        }
+        let new_hash = encode(text(&passwords, "new")).await?;
+        let writers = self.auth.lock().unwrap().account_writer.clone();
+        let turn = writers.lock_owned().await;
+        let app = self.clone();
+        let token = token.to_owned();
+        let name = name.to_owned();
+        tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            if app.usb_user(&token)?["name"] != name {
+                return Err(ApiError::new(401, "unauthenticated"));
+            }
+            let mut accounts = app.auth.lock().unwrap().accounts.clone();
+            let account = accounts
+                .get_mut(&name)
+                .ok_or_else(|| ApiError::new(401, "unauthenticated"))?;
+            if account.hash != old_hash {
+                return Err(ApiError::new(403, "wrong_password"));
+            }
+            account.hash = new_hash;
+            account.user["must_change_password"] = false.into();
+            save(&app.data_dir.join("accounts.json"), &accounts)?;
+            let mut auth = app.auth.lock().unwrap();
+            auth.accounts = accounts;
+            auth.revoke(&name);
+            auth.usb_session = Some((token, name));
+            app.emit("sessions_changed");
+            Ok(json!({}))
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
     async fn change_accounts<T, R: Send + 'static>(
         self,
         headers: HeaderMap,
@@ -240,19 +333,31 @@ fn locked(guard: &mut Guard, now: Instant) -> Result<(), ApiError> {
 async fn login(State(a): State<App>, JsonBody(v): JsonBody) -> Result<Response, ApiError> {
     validate("login", &v)?;
     let name = text(&v, "username");
+    verify_login(&a, name, text(&v, "password"), |auth, user| {
+        Ok(([(SET_COOKIE, auth.issue(name))], Json(json!({"user":user}))).into_response())
+    })
+    .await
+}
+
+async fn verify_login<T>(
+    app: &App,
+    name: &str,
+    password: &str,
+    issue: impl FnOnce(&mut Auth, Value) -> Result<T, ApiError>,
+) -> Result<T, ApiError> {
     let guard_key: [u8; 32] = Sha256::digest(name.as_bytes()).into();
     let stored = {
-        let mut auth = a.auth.lock().unwrap();
+        let mut auth = app.auth.lock().unwrap();
         auth.check_lock(&guard_key)?;
         auth.accounts.get(name).map(|acc| acc.hash.clone())
     };
     let valid = verify(
-        text(&v, "password"),
+        password,
         stored.clone().unwrap_or_else(|| DUMMY_HASH.to_owned()),
     )
     .await?;
     let delay = {
-        let mut auth = a.auth.lock().unwrap();
+        let mut auth = app.auth.lock().unwrap();
         // Recheck after bcrypt: simultaneous attempts cannot bypass a lock or password change.
         auth.check_lock(&guard_key)?;
         if valid {
@@ -266,9 +371,7 @@ async fn login(State(a): State<App>, JsonBody(v): JsonBody) -> Result<Response, 
                 if user["disabled"] == true {
                     return Err(ApiError::new(403, "user_disabled"));
                 }
-                return Ok(
-                    ([(SET_COOKIE, auth.issue(name))], Json(json!({"user":user}))).into_response(),
-                );
+                return issue(&mut auth, user);
             }
         }
         auth.record_failure(guard_key) >= 3
