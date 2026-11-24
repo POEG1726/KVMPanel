@@ -5,7 +5,10 @@
  */
 
 #include "telemetry.h"
+#include "ai_quota.h"
+#include "companion_cards.h"
 #include "companion_ui.h"
+#include <limits.h>
 #include <math.h>
 #include <shellapi.h>
 #include <stdio.h>
@@ -173,6 +176,7 @@ static void disconnect_usb(Usb **usb)
     usb_close(*usb);
     *usb = NULL;
     companion_ui_detach();
+    companion_cards_detach();
 }
 
 /** Deliver the latest complete sample and coalesce queued samples if the USB link is slower. */
@@ -236,6 +240,8 @@ static DWORD WINAPI transmit_worker(void *context)
                 continue;
             }
         }
+        if (usb && companion_ui_peer() && companion_cards_tick(usb, usb_cancel) == USB_LOST)
+            disconnect_usb(&usb);
         if (usb) {
             uint64_t captured = 0;
             AcquireSRWLockShared(&sample_lock);
@@ -260,7 +266,8 @@ static DWORD WINAPI transmit_worker(void *context)
         InterlockedExchange(&usb_connected, usb != NULL);
         const ULONGLONG announcement = usb ? usb_announcement_deadline(usb) : next_usb;
         const ULONGLONG companion = companion_ui_deadline();
-        const ULONGLONG deadline = min(announcement, companion);
+        const ULONGLONG cards = usb && companion_ui_peer() ? companion_cards_deadline() : ULLONG_MAX;
+        const ULONGLONG deadline = min(min(announcement, companion), cards);
         const ULONGLONG after = GetTickCount64();
         const HANDLE signals[] = {usb_ready, usb_input_event(usb)};
         WaitForMultipleObjects(signals[1] ? 2 : 1, signals, FALSE,
@@ -532,9 +539,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     BOOL once = count == 2 && wcscmp(argv[1], L"--once") == 0;
     BOOL hidden = count == 2 && wcscmp(argv[1], L"--tray") == 0;
     BOOL test = count == 2 && wcscmp(argv[1], L"--test-host-agent") == 0;
+    BOOL statusline = count == 2 && wcscmp(argv[1], L"--claude-statusline") == 0;
     LocalFree(argv);
     if (test)
         return defaults.host.clipboard == FALSE ? host_agent_test() : 1;
+    if (statusline)
+        return ai_quota_statusline();
     load_options();
     if (once)
         return probe();
@@ -578,6 +588,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     }
     if (window) {
         companion_ui_init(window, usb_ready);
+        companion_cards_start();
         usb_worker = CreateThread(NULL, 0, transmit_worker, NULL, 0, NULL);
         worker = CreateThread(NULL, 0, sample_worker, window, 0, NULL);
         if (worker && usb_worker) {
@@ -605,6 +616,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
             WaitForSingleObject(usb_worker, INFINITE);
             CloseHandle(usb_worker);
         }
+        companion_cards_stop();
         companion_ui_close();
     }
     if (wake)

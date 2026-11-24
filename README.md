@@ -22,8 +22,8 @@ The first formal hardware revision is dated 2026-11-24. The software builds and 
 | Board tools | Web terminal, serial console, network, HTTPS, users and permissions, app updates with automatic rollback |
 | PC control | Power and reset through photo-MOS relays, power LED sensing, Wake-on-LAN, BIOS and boot-menu key tapping |
 | AI access | MCP over Streamable HTTP with scoped API keys, two-step confirmation for destructive actions, audit log and emergency stop |
-| Dashboard | 1080×1920 touchscreen with LVGL UI, manual brightness, four orientations, settings shared with the web UI |
-| PC agent | Windows tray app that collects telemetry and offers an optional host channel (window info, clipboard, eject) over USB HID |
+| Dashboard | 1080×1920 touchscreen with swipeable clock, AI quota, app resources and media pages, four orientations and manual brightness |
+| PC agent | Windows tray app for USB HID configuration, telemetry, Dashboard cards and an optional host channel (window info, clipboard, eject) |
 | Case keys | FUNC, BCLK+ and BCLK− keys on one resistor ladder, read by both the power MCU and the T113 |
 
 ## Hardware architecture

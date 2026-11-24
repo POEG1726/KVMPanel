@@ -767,7 +767,7 @@ ULONGLONG companion_ui_deadline(void)
 
 BOOL companion_ui_peer(void)
 {
-    return peer;
+    return peer && !verify_until;
 }
 
 BOOL companion_ui_pending(void)

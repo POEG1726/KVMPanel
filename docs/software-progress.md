@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **Windows 上位机卡片数据**。通过共用 USB HID 发布 Codex 和 Claude Code 配额、应用资源、系统媒体及封面，处理副屏播放操作。Windows x64 全量构建和主机通道自测通过，配额和媒体使用合成样本验证，应用资源用本机进程夹具验证。实板 USB、订阅账户与播放器待联调。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片)
+
 - **Dashboard 滑页与卡片**。主页显示本地时间和 PC 状态，新增 AI 配额、应用占用、媒体页及顺序固定在末尾的设置入口。原生和 ARM 构建以及无屏手势和卡片模拟通过。板端接收 USB 卡片快照并向 Windows 发送媒体操作。 [Dashboard](../software/app/dashboard/README.md)
 
 - **Windows 上位机 USB 配置**。复用双向厂商 HID 管理板端设置，支持初次登录改密、待应用 USB 预算和重新枚举后回读。固件保留独立的管理开关，管理与采集共用端点。Rust 113 项、Mock 82 项、网页 182 项、Windows x64 构建与伪 HID 分片验证通过。真机 USB 待测。 [USB 契约](../software/app/api/host-agent.md#Windows-上位机-usb-配置)
@@ -35,9 +37,7 @@
 
 ## In Progress
 
-- **T113-i CPU DVFS**。移植 Tina 的 CPU OPP 与 eFuse 分档，接入 PE16 PWM7 和板级调压参数。先用独立设备树进行离线验证。
-
-- **USB 上位机管理与 Dashboard 扩展**。USB 配置、Dashboard 滑页和卡片已完成离线验证。Windows 实际数据源与 USB 发布正在集成。
+- **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 
 - **双麦克风实板验证**。验证 3.072 MHz PDM 时钟、两路 PCM、HiFi4 持续传输和 Windows 录音。外壳装好后录制两路样本，再定滤波和降噪。 [音频验证入口](linux-6.18.md#双麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
@@ -45,6 +45,8 @@
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
+
+- **MCP OCR**。待 T113 上实测轻量 PP-OCR 的局部与整帧延迟、峰值内存及对 MJPEG 的影响，再确定接入方案。 [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
 - **MCP 实板验证**。待可用板卡和授权硬件操作时，测绝对鼠标与采集画面的映射、BIOS 连按与启动时间线、实板 HID 吞吐、Windows 真实 LUN 2 弹出、GPIO 脉冲急停、WS2812 和实际触摸停止。FUNC 已接入急停入口，实板待核对采样及操作响应。 [验证范围](superpowers/specs/2026-11-23-mcp-design.md#13-验证)
 - **T113 DDR PHY 输出阻抗**。SD/FEL SPL 当前使用 DDR3 参考编码 `0x7b7bfb`。待同型号 PHY 字段表及输出阻抗表，或实板电气测量，确认各字节对应引脚及 48 Ω、40 Ω 或最强档后调整。 [ZQ 查证](../software/os/vendor/tina/README.md#主控-zq-编码查证)

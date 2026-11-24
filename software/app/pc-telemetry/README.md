@@ -22,6 +22,17 @@ Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 
 在托盘菜单打开 KVMPanel USB 设置。用板端账号登录，初始账号可从这里更换密码。亮度、方向、息屏、告警阈值、指标、FUNC、KVM 和 USB 功能使用板端同一套设置。USB 页面保存后显示待应用状态，应用完成后自动重连和读取生效配置。遥测采集可以单独关闭，管理仍走 USB。 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)
 
+## USB Dashboard 卡片
+
+上位机识别新版 USB 管理接口后发送卡片快照。配置事务优先，采集线程独立运行。副屏的播放操作经 kvmd 从同一 USB HID 通道交给上位机。
+
+- **Codex**。用已登录的本机 Windows Codex 与 App Server 的 `account/rateLimits/read` 读取额度和 Unix 重置时间。默认查找本机安装，若有多个版本可设置 `KVMPANEL_CODEX_EXE` 为目标可执行文件绝对路径。 [Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
+- **Claude Code**。把官方 status line 收到的 JSON 转发给 `KVMPanelTelemetry.exe --claude-statusline`。这个入口只缓存额度字段到 `%LOCALAPPDATA%\KVMPanel\claude-quota.json`，无状态栏文本输出。有原有状态栏时把同一份输入再传给原命令，保留原显示。额度到期或取不到时显示缺值。[Claude Code status line](https://code.claude.com/docs/en/statusline#display-rate-limit-usage)
+- **应用资源**。每秒按可执行文件归组，最多挑选 12 个应用覆盖各项排行。CPU 使用整机百分比，内存使用私有驻留字节，GPU 在可用时用进程 GPU Engine 计数器。I/O 是 Windows 进程读写总量的变化率，可能包含网络和设备 I/O。缺测保留空值，实际零照常展示。
+- **媒体**。Windows 系统媒体会话提供标题、艺术家、进度、封面和控制。封面为小型 PNG，仅在曲目或封面变化及重连时传输。 [Windows 媒体会话](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession)
+
+Windows x64 的 MSVC 严格构建及现有主机通道自测通过。模拟测试覆盖 Codex RPC、Claude 状态行、进程合并、媒体缩略图、USB 分片和媒体指令去重。本机进程夹具确认 CPU、私有内存和 I/O 合并，PDH 返回 GPU 读数。物理 USB、真实订阅配额和播放器操作待联调。
+
 ## 直接采集的读数
 
 | 来源 | 当前实现 |
