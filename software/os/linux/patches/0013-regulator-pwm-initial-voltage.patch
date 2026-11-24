@@ -1,0 +1,230 @@
+Subject: [PATCH] regulator: pwm: Apply an explicit initial voltage before muxing the pad
+
+A CPU supply may already be running at a fixed voltage while the PWM pad
+is a high-impedance input. Enable the requested waveform before muxing
+the output, then wait for the analog feedback network before registering
+the regulator. Only continuous regulators declaring the initial target
+take this path.
+---
+diff --git a/Documentation/devicetree/bindings/regulator/pwm-regulator.yaml b/Documentation/devicetree/bindings/regulator/pwm-regulator.yaml
+index 80ecf938b..1fb70f169 100644
+--- a/Documentation/devicetree/bindings/regulator/pwm-regulator.yaml
++++ b/Documentation/devicetree/bindings/regulator/pwm-regulator.yaml
+@@ -35,9 +35,6 @@ description: |
+   Mode.  If no voltage-table is provided, then the device will be used in
+   Continuous Voltage Mode.
+ 
+-allOf:
+-  - $ref: regulator.yaml#
+-
+ properties:
+   compatible:
+     const: pwm-regulator
+@@ -58,6 +55,14 @@ properties:
+     maxItems: 1
+ 
+    # Optional properties for Continuous mode:
++  pwm-initial-microvolt:
++    description: |
++      Initial target for an already powered continuous-mode supply without
++      enable-gpios. The PWM is programmed before the default pinctrl state
++      connects it to the output. Specify regulator-settling-time-us when
++      the supply needs time to reach its target before use.
++    minimum: 1
++
+   pwm-dutycycle-unit:
+     description:
+       Integer value encoding the duty cycle unit. If not
+@@ -80,6 +85,19 @@ properties:
+       - description: the dutycycle for regulator-max-microvolt
+     default: [ 0 100 ]
+ 
++allOf:
++  - $ref: regulator.yaml#
++  - if:
++      required:
++        - pwm-initial-microvolt
++    then:
++      properties:
++        voltage-table: false
++        enable-gpios: false
++      required:
++        - regulator-min-microvolt
++        - regulator-max-microvolt
++
+ required:
+   - compatible
+   - pwms
+diff --git a/drivers/regulator/pwm-regulator.c b/drivers/regulator/pwm-regulator.c
+index 7434b6b22..965582f95 100644
+--- a/drivers/regulator/pwm-regulator.c
++++ b/drivers/regulator/pwm-regulator.c
+@@ -7,9 +7,11 @@
+  * Author: Lee Jones <lee.jones@linaro.org>
+  */
+ 
++#include <linux/delay.h>
+ #include <linux/module.h>
+ #include <linux/init.h>
+ #include <linux/err.h>
++#include <linux/pinctrl/consumer.h>
+ #include <linux/platform_device.h>
+ #include <linux/regulator/driver.h>
+ #include <linux/regulator/machine.h>
+@@ -187,16 +189,23 @@ static int pwm_regulator_get_voltage(struct regulator_dev *rdev)
+ 	return voltage + min_uV;
+ }
+ 
+-static int pwm_regulator_set_voltage(struct regulator_dev *rdev,
+-				     int req_min_uV, int req_max_uV,
+-				     unsigned int *selector)
++/**
++ * pwm_regulator_apply_voltage() - Program a continuous regulator's PWM.
++ * @drvdata: PWM regulator state and duty-cycle mapping.
++ * @min_uV: Voltage corresponding to the first endpoint of that mapping.
++ * @max_uV: Voltage corresponding to the second endpoint of that mapping.
++ * @uV: Requested voltage within those endpoints.
++ * @enable: Start the PWM if needed when taking over the boot supply.
++ *
++ * Returns zero or the PWM provider's error.
++ */
++static int pwm_regulator_apply_voltage(struct pwm_regulator_data *drvdata,
++				       int min_uV, int max_uV, int uV,
++				       bool enable)
+ {
+-	struct pwm_regulator_data *drvdata = rdev_get_drvdata(rdev);
+ 	unsigned int min_uV_duty = drvdata->continuous.min_uV_dutycycle;
+ 	unsigned int max_uV_duty = drvdata->continuous.max_uV_dutycycle;
+ 	unsigned int duty_unit = drvdata->continuous.dutycycle_unit;
+-	int min_uV = rdev->constraints->min_uV;
+-	int max_uV = rdev->constraints->max_uV;
+ 	int diff_uV = max_uV - min_uV;
+ 	struct pwm_state pstate;
+ 	unsigned int diff_duty;
+@@ -204,6 +213,8 @@ static int pwm_regulator_set_voltage(struct regulator_dev *rdev,
+ 	int ret;
+ 
+ 	pwm_init_state(drvdata->pwm, &pstate);
++	if (enable)
++		pstate.enabled = true;
+ 
+ 	/*
+ 	 * The dutycycle for min_uV might be greater than the one for max_uV.
+@@ -215,7 +226,7 @@ static int pwm_regulator_set_voltage(struct regulator_dev *rdev,
+ 	else
+ 		diff_duty = max_uV_duty - min_uV_duty;
+ 
+-	dutycycle = DIV_ROUND_CLOSEST_ULL((u64)(req_min_uV - min_uV) *
++	dutycycle = DIV_ROUND_CLOSEST_ULL((u64)(uV - min_uV) *
+ 					  diff_duty,
+ 					  diff_uV);
+ 
+@@ -224,15 +235,27 @@ static int pwm_regulator_set_voltage(struct regulator_dev *rdev,
+ 	else
+ 		dutycycle = min_uV_duty + dutycycle;
+ 
+-	pwm_set_relative_duty_cycle(&pstate, dutycycle, duty_unit);
++	ret = pwm_set_relative_duty_cycle(&pstate, dutycycle, duty_unit);
++	if (ret)
++		return ret;
+ 
+-	ret = pwm_apply_might_sleep(drvdata->pwm, &pstate);
+-	if (ret) {
++	return pwm_apply_might_sleep(drvdata->pwm, &pstate);
++}
++
++static int pwm_regulator_set_voltage(struct regulator_dev *rdev,
++				     int req_min_uV, int req_max_uV,
++				     unsigned int *selector)
++{
++	struct pwm_regulator_data *drvdata = rdev_get_drvdata(rdev);
++	int ret;
++
++	ret = pwm_regulator_apply_voltage(drvdata, rdev->constraints->min_uV,
++					  rdev->constraints->max_uV, req_min_uV,
++					  false);
++	if (ret)
+ 		dev_err(&rdev->dev, "Failed to configure PWM: %d\n", ret);
+-		return ret;
+-	}
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static const struct regulator_ops pwm_regulator_voltage_table_ops = {
+@@ -347,6 +370,49 @@ static int pwm_regulator_init_boot_on(struct platform_device *pdev,
+ 	return pwm_apply_might_sleep(drvdata->pwm, &pstate);
+ }
+ 
++/**
++ * pwm_regulator_apply_initial_voltage() - Take over a running supply.
++ * @pdev: PWM regulator platform device with optional init/default pinctrl.
++ * @drvdata: PWM regulator state and duty-cycle mapping.
++ * @constraints: Regulator limits and time to settle after changing voltage.
++ *
++ * Returns zero once PWM is driving the initial voltage, or a negative errno.
++ */
++static int
++pwm_regulator_apply_initial_voltage(struct platform_device *pdev,
++				    struct pwm_regulator_data *drvdata,
++				    const struct regulation_constraints *constraints)
++{
++	u32 initial_uV;
++	int ret;
++
++	ret = of_property_read_u32(pdev->dev.of_node, "pwm-initial-microvolt",
++				   &initial_uV);
++	if (ret)
++		return ret;
++
++	if (!drvdata->desc.continuous_voltage_range || drvdata->enb_gpio ||
++	    drvdata->continuous.min_uV_dutycycle == drvdata->continuous.max_uV_dutycycle ||
++	    constraints->min_uV <= 0 || constraints->max_uV <= constraints->min_uV ||
++	    initial_uV < constraints->min_uV || initial_uV > constraints->max_uV)
++		return -EINVAL;
++
++	/* Start the requested waveform before connecting the PWM pad. */
++	ret = pwm_regulator_apply_voltage(drvdata, constraints->min_uV,
++					  constraints->max_uV, initial_uV, true);
++	if (ret)
++		return ret;
++
++	ret = pinctrl_select_default_state(&pdev->dev);
++	if (ret)
++		return ret;
++
++	if (constraints->settling_time)
++		fsleep(constraints->settling_time);
++
++	return 0;
++}
++
+ static int pwm_regulator_probe(struct platform_device *pdev)
+ {
+ 	const struct regulator_init_data *init_data;
+@@ -400,14 +466,19 @@ static int pwm_regulator_probe(struct platform_device *pdev)
+ 		return dev_err_probe(&pdev->dev, ret, "Failed to get enable GPIO\n");
+ 	}
+ 
+-	ret = pwm_adjust_config(drvdata->pwm);
+-	if (ret)
+-		return ret;
++	if (of_property_present(np, "pwm-initial-microvolt")) {
++		ret = pwm_regulator_apply_initial_voltage(pdev, drvdata,
++							 &init_data->constraints);
++	} else {
++		ret = pwm_adjust_config(drvdata->pwm);
++		if (ret)
++			return ret;
+ 
+-	ret = pwm_regulator_init_boot_on(pdev, drvdata, init_data);
++		ret = pwm_regulator_init_boot_on(pdev, drvdata, init_data);
++	}
+ 	if (ret)
+ 		return dev_err_probe(&pdev->dev, ret,
+-				     "Failed to apply boot_on settings\n");
++				     "Failed to initialize PWM regulator\n");
+ 
+ 	regulator = devm_regulator_register(&pdev->dev,
+ 					    &drvdata->desc, &config);

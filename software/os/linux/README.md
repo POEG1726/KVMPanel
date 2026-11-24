@@ -12,5 +12,6 @@
 - `dts/kvmpanel-peripherals.dtsi` 和 `configs/kvmpanel-peripherals.fragment` 启用 PG13 上四颗 WS2812B 的硬件 LEDC 和 Linux 多色 LED 接口。 [控制方式与验证](../../../docs/linux-6.18.md#ws2812)
 
 - `dts/kvmpanel-microphones.dtsi` 和补丁 0010 将 PB12/PB10 用作 DMIC CLK/DATA1，并选择两路 PCM 时隙。 [USB 音频](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
+- `dts/sun8i-t113i-kvmpanel-dvfs.dts`、`configs/kvmpanel-dvfs.fragment` 和补丁 0011–0013 用于单独验证 CPU DVFS，接入 Tina OPP、SID 分档和 PE16 PWM7。 [构建与实测入口](../../../docs/linux-6.18.md#cpu-dvfs)
 
 构建见 [开发说明](../../../docs/development.md)。首次上板先通过 FEL 验证 DDR 和串口，详见[板级接线](../../../hardware/README.md)。

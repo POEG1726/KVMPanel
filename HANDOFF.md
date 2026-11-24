@@ -2,6 +2,14 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## T113-i CPU DVFS
+
+核对日期 2026-11-24。
+
+- **代码**。独立 DTB 接入 Tina 六档 OPP、SID 分档和 PE16 的 PWM7。200 kHz 波形先配置再接管引脚，启动目标 1.05 V，等待 8 ms。默认 governor 为 `userspace`，验证后可切 `schedutil`。
+- **构建与离线验证**。ARM zImage、模块和四份 DTB 已生成。相关 DT 绑定、四个驱动对象的 `W=1` 检查、81 个分档用例和三份常规 DTB 的禁用状态已核对。产物在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-dvfs/`。
+- **实板待测**。先测 PE16 接管前的冷启动电压，再核对 SID 分档、波形、换档和各档负载。 [构建与测量入口](docs/linux-6.18.md#cpu-dvfs)
+
 ## USB 上位机与 Dashboard
 
 核对日期 2026-11-24。
@@ -40,12 +48,3 @@
 - **模拟**。Rust 102 项、Mock 79 项、网页 179 项通过。原生和 ARM Linux 来宾中的 `kvmd --sim` 经 HTTP 覆盖全部 22 个工具，包括可写介质确认和强关途中急停。MCP Inspector 验证了截图、点击、开机守护和进 BIOS。无屏副屏验证了横幅和停止，Unix panel socket 联调取消了正在长按的模拟按键。Windows 验证了 `info`、`clipboard`、`eject` 和默认关闭。
 - **人工输入优先更新**。设置页和 `host_status.control` 提供优先开关及 1–60 秒交还等待，默认开启及两秒。原生 Rust 104 项、HTTP 全部 22 个工具、Mock 80 项、网页构建和 181 项测试通过。验证了默认拦截与到期放行、关闭后输入交错和急停。上面的 ARM、Windows、Inspector 和副屏记录适用于 MCP 首版。 [管理接口](software/app/api/README.md#mcp)
 - **实板待测**。接手从 [设计 §13](docs/superpowers/specs/2026-11-23-mcp-design.md#13-验证) 开始，核对人工和 MCP 键鼠交错、USB 双向吞吐、真实 LUN 2 弹出、绝对坐标、GPIO 急停、BIOS 连按、启动时间线、WS2812 和实际触摸。物理 FUNC 急停已通过原生模拟，实板待测。
-
-## T113 接口驱动强度
-
-核对日期 2026-11-23。
-
-- SDC0 从 SD 启动的 SPL 起设 Level 3（典型 45 Ω），U-Boot 和 Linux 写入同一档。Linux 的 RGMII PG 引脚设 `drive-strength = <40>`。DDR3 颗粒用 `MR1=0x40` 配置 40 Ω 输出和 120 Ω RTT_NOM，T113 DDR PHY 读端 ODT 已开启。 [启动配置](software/os/u-boot/README.md) · [板级设备树](docs/linux-6.18.md#触摸sd-和-gpio)
-- SD/FEL U-Boot 和三份 Linux 板级 DTB 已构建，核对了 SPL 写入 SDC0 档位与 MR1 的指令及 DTB 属性。产物在 WSL 的 `~/work/KVMPanel/build/` 下，目录为 `u-boot-kvmpanel-drive-sd`、`u-boot-kvmpanel-drive-fel` 和 `linux-kvmpanel-drive`。旧镜像使用旧设置。有板后先用 FEL 复测 DDR 训练、容量和读写，再测 SD 冷启动、UHS 和 RGMII 千兆收发。 [首次上板](docs/development.md#首次上板)
-- 已反汇编 T113、V853 Tina SPL 和 T113-i DevKit 的 SD/NAND Boot0、FES1，确认 DDR3 参考 `0x7b7bfb` 的低 24 位直写 PHY `0x03103140`。已核对 H3 的六个半字节与三个 ZQDR 的对应关系，以及 T113-i 原厂 DX0、DX1 引脚分组。待同型号寄存器资料或实板电气测量确认两者的对应、输出驱动字段和 Ω 编码后，再选主控 48 Ω、40 Ω 或最强档。 [ZQ 查证与源码位置](software/os/vendor/tina/README.md#主控-zq-编码查证)
-- R528 和 D1 的 Tina SPL 走相同 ZQCR 写入路径。D1-H 哪吒配置及 Centauri DDR3 Boot0 用 `0x7b7bfb`，D1s DDR2 配置用 `0x7b7bf9`。R528 V1.8、D1-H V1.0 公开了 240 Ω 参考电阻修调寄存器，ZQCR 引脚映射及档位待确认。 [R528 与 D1 资料](software/os/vendor/tina/README.md#r528-与-d1-的板级配置和寄存器)

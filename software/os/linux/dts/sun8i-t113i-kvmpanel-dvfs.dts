@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+#include "sun8i-t113i-kvmpanel-drivers.dts"
+
+/ {
+	model = "KVMPanel T113-i DVFS";
+	compatible = "kvmpanel,t113-i-dvfs", "kvmpanel,t113-i",
+		     "allwinner,sun8i-t113s";
+
+	vdd_cpu: regulator-vdd-cpu {
+		compatible = "pwm-regulator";
+		regulator-name = "vdd-cpu";
+		regulator-min-microvolt = <900000>;
+		regulator-max-microvolt = <1100000>;
+		regulator-boot-on;
+		regulator-always-on;
+
+		/* Take over the 1008 MHz boot supply at a nominal 1.05 V. */
+		pwm-initial-microvolt = <1050000>;
+		pinctrl-names = "init", "default";
+		pinctrl-0 = <&dvfs_pwm_init_pin>;
+		pinctrl-1 = <&dvfs_pwm_pin>;
+
+		/*
+		 * R8=15k, R9=13k, R44=20k, R36=100k and a 3.3 V pad.
+		 * Nominal VDD_CPUFB = 1.185 V - 0.3575 V * high duty.
+		 * Calibrate VDD_CPU under load before enabling this DTB on a board.
+		 */
+		pwms = <&pwm 7 5000 0>;
+		pwm-dutycycle-unit = <1000000>;
+		pwm-dutycycle-range = <797203 237762>;
+
+		/* R44 || R36 with C59=100 nF takes about 7.7 ms to reach 99%. */
+		regulator-settling-time-us = <8000>;
+	};
+
+	cpu_opp_table: opp-table {
+		compatible = "allwinner,sun8i-t113-operating-points";
+		nvmem-cells = <&cpu_speed_efuse>, <&cpu_bin_efuse>;
+		nvmem-cell-names = "speed", "bin";
+		opp-shared;
+
+		/* Tina sun8iw20p1: speed0=a0, speed1=a1/a2, speed2=b0. */
+		opp-480000000 {
+			opp-hz = /bits/ 64 <480000000>;
+			opp-microvolt-speed0 = <900000>;
+			opp-microvolt-speed1 = <900000>;
+			opp-microvolt-speed2 = <950000>;
+			opp-supported-hw = <0x7>;
+			clock-latency-ns = <244144>;
+		};
+
+		opp-720000000 {
+			opp-hz = /bits/ 64 <720000000>;
+			opp-microvolt-speed0 = <900000>;
+			opp-microvolt-speed1 = <900000>;
+			opp-microvolt-speed2 = <950000>;
+			opp-supported-hw = <0x7>;
+			clock-latency-ns = <244144>;
+		};
+
+		opp-912000000 {
+			opp-hz = /bits/ 64 <912000000>;
+			opp-microvolt-speed0 = <950000>;
+			opp-microvolt-speed1 = <900000>;
+			opp-microvolt-speed2 = <950000>;
+			opp-supported-hw = <0x7>;
+			clock-latency-ns = <244144>;
+		};
+
+		opp-1008000000 {
+			opp-hz = /bits/ 64 <1008000000>;
+			opp-microvolt-speed0 = <1000000>;
+			opp-microvolt-speed1 = <900000>;
+			opp-microvolt-speed2 = <950000>;
+			opp-supported-hw = <0x7>;
+			clock-latency-ns = <244144>;
+		};
+
+		opp-1104000000 {
+			opp-hz = /bits/ 64 <1104000000>;
+			opp-microvolt-speed0 = <1050000>;
+			opp-microvolt-speed1 = <950000>;
+			opp-microvolt-speed2 = <950000>;
+			opp-supported-hw = <0x7>;
+			clock-latency-ns = <244144>;
+		};
+
+		opp-1200000000 {
+			opp-hz = /bits/ 64 <1200000000>;
+			opp-microvolt-speed0 = <1100000>;
+			opp-microvolt-speed1 = <1000000>;
+			opp-supported-hw = <0x3>;
+			clock-latency-ns = <244144>;
+		};
+	};
+};
+
+&cpu0 {
+	cpu-supply = <&vdd_cpu>;
+	operating-points-v2 = <&cpu_opp_table>;
+};
+
+&cpu1 {
+	cpu-supply = <&vdd_cpu>;
+	operating-points-v2 = <&cpu_opp_table>;
+};
+
+&pio {
+	dvfs_pwm_init_pin: dvfs-pwm-init-pin {
+		pins = "PE16";
+		function = "gpio_in";
+		bias-disable;
+	};
+
+	dvfs_pwm_pin: dvfs-pwm-pin {
+		pins = "PE16";
+		function = "pwm7";
+		bias-disable;
+	};
+};
+
+&pwm {
+	status = "okay";
+};
+
+&sid {
+	nvmem-layout {
+		compatible = "fixed-layout";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		cpu_speed_efuse: speed@0 {
+			reg = <0x0 0x4>;
+		};
+
+		cpu_bin_efuse: bin@28 {
+			reg = <0x28 0x4>;
+		};
+	};
+};

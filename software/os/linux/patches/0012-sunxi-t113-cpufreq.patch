@@ -1,0 +1,220 @@
+Subject: [PATCH] cpufreq: Select T113 OPPs using the Tina SID fields
+
+Use the existing Allwinner NVMEM driver for the optional KVMPanel DVFS
+device tree. Preserve the recognized sun8iw20 VF choices and refuse an
+unknown package marker. Configure the OPP table before cpufreq-dt probes.
+
+Source: https://github.com/iLotusK9/linux_kernel_aw_t113/blob/master/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+---
+diff --git a/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml b/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
+index 75ab552f6..0f96fc255 100644
+--- a/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
++++ b/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
+@@ -18,10 +18,31 @@ description: |
+ 
+ allOf:
+   - $ref: opp-v2-base.yaml#
++  - if:
++      properties:
++        compatible:
++          const: allwinner,sun8i-t113-operating-points
++    then:
++      properties:
++        nvmem-cells:
++          items:
++            - description: Speed and package marker at SID offset 0x00
++            - description: CPU voltage bin at SID offset 0x28
++        nvmem-cell-names:
++          items:
++            - const: speed
++            - const: bin
++      required:
++        - nvmem-cell-names
++    else:
++      properties:
++        nvmem-cells:
++          maxItems: 1
+ 
+ properties:
+   compatible:
+     enum:
++      - allwinner,sun8i-t113-operating-points
+       - allwinner,sun50i-a100-operating-points
+       - allwinner,sun50i-h6-operating-points
+       - allwinner,sun50i-h616-operating-points
+@@ -35,6 +56,8 @@ properties:
+       Documentation/devicetree/bindings/nvmem/nvmem.yaml and also the
+       examples below.
+ 
++  nvmem-cell-names: true
++
+   opp-shared: true
+ 
+ required:
+diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
+index 47dd76acd..9c515ea3b 100644
+--- a/drivers/cpufreq/cpufreq-dt-platdev.c
++++ b/drivers/cpufreq/cpufreq-dt-platdev.c
+@@ -104,6 +104,8 @@ static const struct of_device_id allowlist[] __initconst = {
+  * platforms using "operating-points-v2" property.
+  */
+ static const struct of_device_id blocklist[] __initconst = {
++	/* Configure the eFuse-selected OPPs before starting cpufreq-dt. */
++	{ .compatible = "kvmpanel,t113-i-dvfs", },
+ 	{ .compatible = "airoha,an7583", },
+ 	{ .compatible = "airoha,en7581", },
+ 
+diff --git a/drivers/cpufreq/sun50i-cpufreq-nvmem.c b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+index 744312a44..7f406daa5 100644
+--- a/drivers/cpufreq/sun50i-cpufreq-nvmem.c
++++ b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+@@ -11,6 +11,7 @@
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
+ #include <linux/arm-smccc.h>
++#include <linux/bitfield.h>
+ #include <linux/cpu.h>
+ #include <linux/module.h>
+ #include <linux/nvmem-consumer.h>
+@@ -29,6 +30,7 @@ static struct platform_device *cpufreq_dt_pdev, *sun50i_cpufreq_pdev;
+ 
+ struct sunxi_cpufreq_data {
+ 	u32 (*efuse_xlate)(u32 speedbin);
++	int (*read_speed)(struct device_node *np, u32 speedbin);
+ };
+ 
+ static u32 sun50i_h6_efuse_xlate(u32 speedbin)
+@@ -136,7 +138,74 @@ static struct sunxi_cpufreq_data sun50i_h616_cpufreq_data = {
+ 	.efuse_xlate = sun50i_h616_efuse_xlate,
+ };
+ 
++static int sunxi_cpufreq_read_cell(struct device_node *np, const char *name,
++				   u32 *word)
++{
++	struct nvmem_cell *cell;
++	void *data;
++	__le32 raw = 0;
++	size_t len;
++	int ret = 0;
++
++	cell = of_nvmem_cell_get(np, name);
++	if (IS_ERR(cell))
++		return PTR_ERR(cell);
++
++	data = nvmem_cell_read(cell, &len);
++	nvmem_cell_put(cell);
++	if (IS_ERR(data))
++		return PTR_ERR(data);
++
++	if (len > sizeof(raw)) {
++		ret = -EINVAL;
++	} else {
++		memcpy(&raw, data, len);
++		*word = le32_to_cpu(raw);
++	}
++
++	kfree(data);
++	return ret;
++}
++
++/**
++ * sun8i_t113_cpufreq_read_speed() - Select the matching Tina VF column.
++ * @np: CPU OPP table holding the SID cells.
++ * @speedbin: Full SID word at offset 0x00, used as the package marker.
++ *
++ * Returns a Linux OPP index for the a0, a1 or b0 voltage column, or an
++ * error when an unrecognized marker or an unreadable fuse prevents selection.
++ */
++static int sun8i_t113_cpufreq_read_speed(struct device_node *np, u32 speedbin)
++{
++	u32 bin;
++	int ret;
++
++	ret = sunxi_cpufreq_read_cell(np, "bin", &bin);
++	if (ret)
++		return ret;
++
++	switch (speedbin) {
++	case 0x6000:
++		return 2; /* Tina b0, QFN frequency subset */
++	case 0x6400:
++	case 0x7000:
++	case 0x7c00:
++		/* BGA: bin field is SID offset 0x28 bits 15:12. */
++		return FIELD_GET(GENMASK(15, 12), bin) <= 1 ? 1 : 0;
++	default:
++		pr_warn("T113: unsupported CPU speed marker %#x\n", speedbin);
++		return -EINVAL;
++	}
++}
++
++static const struct sunxi_cpufreq_data sun8i_t113_cpufreq_data = {
++	.read_speed = sun8i_t113_cpufreq_read_speed,
++};
++
+ static const struct of_device_id cpu_opp_match_list[] = {
++	{ .compatible = "allwinner,sun8i-t113-operating-points",
++	  .data = &sun8i_t113_cpufreq_data,
++	},
+ 	{ .compatible = "allwinner,sun50i-h6-operating-points",
+ 	  .data = &sun50i_h6_cpufreq_data,
+ 	},
+@@ -191,12 +260,9 @@ static bool dt_has_supported_hw(void)
+ static int sun50i_cpufreq_get_efuse(void)
+ {
+ 	const struct sunxi_cpufreq_data *opp_data;
+-	struct nvmem_cell *speedbin_nvmem;
+ 	const struct of_device_id *match;
+ 	struct device *cpu_dev;
+-	void *speedbin_ptr;
+-	u32 speedbin = 0;
+-	size_t len;
++	u32 speedbin;
+ 	int ret;
+ 
+ 	cpu_dev = get_cpu_device(0);
+@@ -214,25 +280,20 @@ static int sun50i_cpufreq_get_efuse(void)
+ 
+ 	opp_data = match->data;
+ 
+-	speedbin_nvmem = of_nvmem_cell_get(np, NULL);
+-	if (IS_ERR(speedbin_nvmem))
+-		return dev_err_probe(cpu_dev, PTR_ERR(speedbin_nvmem),
+-				     "Could not get nvmem cell\n");
+-
+-	speedbin_ptr = nvmem_cell_read(speedbin_nvmem, &len);
+-	nvmem_cell_put(speedbin_nvmem);
+-	if (IS_ERR(speedbin_ptr))
+-		return PTR_ERR(speedbin_ptr);
++	ret = sunxi_cpufreq_read_cell(np, NULL, &speedbin);
++	if (ret)
++		return dev_err_probe(cpu_dev, ret, "Could not read nvmem speed cell\n");
+ 
+-	if (len <= 4)
+-		memcpy(&speedbin, speedbin_ptr, len);
+-	speedbin = le32_to_cpu(speedbin);
+-
+-	ret = opp_data->efuse_xlate(speedbin);
++	if (opp_data->read_speed) {
++		ret = opp_data->read_speed(np, speedbin);
++		if (ret < 0)
++			return dev_err_probe(cpu_dev, ret, "Could not select the CPU VF table\n");
+ 
+-	kfree(speedbin_ptr);
++		dev_info(cpu_dev, "T113 CPU VF table: speed%d\n", ret);
++		return ret;
++	}
+ 
+-	return ret;
++	return opp_data->efuse_xlate(speedbin);
+ };
+ 
+ static int sun50i_cpufreq_nvmem_probe(struct platform_device *pdev)
+@@ -323,6 +384,7 @@ static struct platform_driver sun50i_cpufreq_driver = {
+ };
+ 
+ static const struct of_device_id sun50i_cpufreq_match_list[] = {
++	{ .compatible = "kvmpanel,t113-i-dvfs" },
+ 	{ .compatible = "allwinner,sun50i-h6" },
+ 	{ .compatible = "allwinner,sun50i-a100" },
+ 	{ .compatible = "allwinner,sun50i-h616" },

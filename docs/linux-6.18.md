@@ -24,6 +24,21 @@
 | 自身关机 | STC8 的 UART2 协议、内核最终断电帧和 Debian systemd 关机钩子已实现。模拟 UART 已验证存储清理后的准备和待断电命令 | 实测最终断电帧、文件系统状态、主轨掉电和恢复时序 |
 | C906 / HiFi4 | remoteproc、mailbox、RPMsg 和两份回环固件已构建并打包 | 两核的时钟、复位、共享内存可见性、独立及同时回环 |
 | 双麦克风 / USB Audio | DATA1 通道映射、24 位 HiFi4 直通、UAC2 与 USB 预算已接入 | PDM 时钟及两路实际声道、RPMsg 持续吞吐、Windows 枚举和录音 |
+| CPU DVFS | 独立 DTB 接入厂商 OPP、SID 分档和 PE16 PWM7 调压。ARM 内核和 DTB 已构建 | 上电至 Linux 接管前的电压、PWM 波形、换档与负载稳定性 |
+
+## CPU DVFS
+
+DVFS 使用单独的 `sun8i-t113i-kvmpanel-dvfs.dtb` 和 `kvmpanel-dvfs.fragment`。常规三份 DTB 的 PWM 控制器保持禁用。测试配置以 `userspace` governor 启动，在读到的启动频点上做初测。逐档验证后可切换到 `schedutil`，由 Linux 随负载选档。 [测试设备树](../software/os/linux/dts/sun8i-t113i-kvmpanel-dvfs.dts) · [配置片段](../software/os/linux/configs/kvmpanel-dvfs.fragment)
+
+六个频点与电压来自 T113-i Tina 5.4 的 OPP 表。驱动读取 SID 偏移 `0x00` 的封装标记和 `0x28[15:12]` 的电压分档。已知 BGA 标记 `0x6400/0x7000/0x7c00` 按 Tina 规则选择 `a0` 或 `a1`，`a2` 的各档电压与 `a1` 相同。QFN 标记 `0x6000` 走 `b0`，最高频点 1104 MHz。未知标记或 SID 读失败时保持启动频点，SID 尚未就绪时由内核延期探测。 [Tina OPP](https://github.com/DongshanPI/T113i_DevKitF_Tina5SDK/blob/72afcd3/kernel/linux-5.4/arch/arm/boot/dts/sun8iw20p1.dtsi#L137-L207) · [Tina 分档逻辑参考](https://github.com/iLotusK9/linux_kernel_aw_t113/blob/master/drivers/cpufreq/sun50i-cpufreq-nvmem.c#L251-L291)
+
+PE16 先保持无上下拉输入。驱动以 **200 kHz** 配好 PWM7，按标注值映射到 **1.05 V** 的启动目标，再切换引脚复用并等待 **8 ms** 后注册 regulator。这个目标用于现有 1008 MHz U-Boot 启动配置。后续电压切换也使用 8 ms 的等待值，按 C59 的一阶响应估算，到目标阶跃的 99% 约需 7.7 ms。PWM 提供者选择 HOSC 和 APB0 中较快的时钟，若 PWM6 已运行则沿用配对时钟配置。若有效计数时钟为 24 MHz，每个 PWM 计数约 2.98 mV，实际分辨率取决于实板时钟和分频。 [PWM 驱动来源](https://lore.kernel.org/linux-pwm/20260221183609.95403-1-privatesub2@gmail.com/)
+
+占空比只依照图纸标注的 R8 15 kΩ、R9 13 kΩ、R36 100 kΩ、R44 20 kΩ 和 C59 100 nF。按 0.600 V 的 FB 基准和 3.3 V PWM 高电平，`VDD_CPUFB ≈ 1.185 − 0.3575 × D`，`D` 为高电平占比。0.90、0.95、1.00、1.05、1.10 V 对应约 79.720%、65.734%、51.748%、37.762%、23.776%。实板以负载下的 `VDD_CPU` 校准，取样点与供电点之间还有标注 47–220 Ω 的 R29。 [正式版网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet)
+
+构建沿用[组合内核](development.md#构建应用所需的内核模块和组合-dtb)的配置，追加应用补丁 0011–0013，最后叠加 `kvmpanel-dvfs.fragment`，编译 `sun8i-t113i-kvmpanel-dvfs.dts`。产物在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-dvfs/`，内核为 `arch/arm/boot/zImage`。通过 ARM 内核和模块构建、四个相关驱动对象的 `W=1` 检查、相关 DT 绑定检查和四份 DTB 交叉检查。离线测试对照了六档 OPP 和三列电压，并以替代 SID 数据覆盖 81 个分档和错误用例。
+
+上板前先核对 PE16 接管前的冷启动电压。按标注值计算，高阻时 `VDD_CPUFB` 约 **1.120 V**，高于 T113-i 的 **1.10 V** 推荐上限。Linux 接管发生在这段时间之后。供电确认后，从 UART0 查看 `T113 CPU VF table` 日志与 `/sys/devices/system/cpu/cpufreq/policy0/scaling_available_frequencies`。在 `userspace` 下逐档改变 `scaling_setspeed`，同步测 PE16 与 `VDD_CPU` 的启动、换档、纹波和负载波形，再验证自动调频。 [芯片电源规格](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Datasheet_V1.4.pdf#page=62)
 
 ## C906、HiFi4 与 GPADC
 

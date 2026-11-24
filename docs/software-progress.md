@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **T113-i CPU DVFS 离线实现**。独立 DTB 接入 Tina 六个 OPP、SID 分档、PE16 PWM7 和调压接管，按标注阻值配置 200 kHz、1.05 V 启动目标和 8 ms 调压等待。ARM 内核、模块、四份 DTB、相关绑定和 81 个分档逻辑用例通过。常规 DTB 的 PWM 控制器继续禁用。 [DVFS 配置与验证](linux-6.18.md#cpu-dvfs)
+
 - **Windows 上位机卡片数据**。通过共用 USB HID 发布 Codex 和 Claude Code 配额、应用资源、系统媒体及封面，处理副屏播放操作。Windows x64 全量构建和主机通道自测通过，配额和媒体使用合成样本验证，应用资源用本机进程夹具验证。实板 USB、订阅账户与播放器待联调。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片)
 
 - **Dashboard 滑页与卡片**。主页显示本地时间和 PC 状态，新增 AI 配额、应用占用、媒体页及顺序固定在末尾的设置入口。原生和 ARM 构建以及无屏手势和卡片模拟通过。板端接收 USB 卡片快照并向 Windows 发送媒体操作。 [Dashboard](../software/app/dashboard/README.md)
@@ -45,6 +47,8 @@
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
+
+- **CPU DVFS 实板验证**。待有可用板卡时核对 PE16 接管前的 `VDD_CPU`，确认 eFuse 分档，再测 PWM 波形、调压稳定时间和各档负载稳定性。 [DVFS 实测入口](linux-6.18.md#cpu-dvfs)
 
 - **MCP OCR**。待 T113 上实测轻量 PP-OCR 的局部与整帧延迟、峰值内存及对 MJPEG 的影响，再确定接入方案。 [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
