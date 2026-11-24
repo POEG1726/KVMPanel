@@ -183,7 +183,7 @@ python3 "$project/software/os/linux/qemu-smoke.py" --diagnostics \
 
 ## 单独验证本板网口
 
-当前软件按用户确认的 RTL8211F-CG 无源 25 MHz 晶体方案配置。晶体跨接 U17.36 `XTAL_IN` 和 U17.37 `XTAL_OUT`。2026-11-22 归档仍是 PG11 经 R235 驱动 `EXT_CLK`、`XTAL_IN` 接地的旧接法，新接法待核对新版导出。`3V3_MAIN` 为 PHY 主电源及 RGMII I/O，芯片开关稳压器通过 L100 产生 `PHY_1V0`。 [旧版网表](../hardware/exports/2026-11-22/Netlist_Schematic2_2026-11-22.enet) · [无源晶体参考原理图](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Industrial-DevKit_V12_PLUS.pdf#page=4)
+2026-11-24 Core 网表确认 X4 是跨接 U17.36 `XTAL_IN` 和 U17.37 `XTAL_OUT` 的 25 MHz 无源晶体。PG11 已改作 `UPDATE_HOLD`。`3V3_MAIN` 为 PHY 主电源及 RGMII I/O，芯片开关稳压器通过 L100 产生 `PHY_1V0`。 [Core 正式网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet) · [无源晶体参考原理图](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Industrial-DevKit_V12_PLUS.pdf#page=4)
 
 - **开机和复位**。按 Rev. 1.7 核对 `3V3_MAIN` 的上升时间，常规范围为 0.5–100 ms。PC1 拉低 `PHYRSTB` 至少 10 ms，释放后留 200 ms 给 `PHY_1V0` 上升、72 ms 内部稳定时间和 Note 6 所述的保留窗口，再访问地址 1 的 MDIO。 [Realtek Rev. 1.7 §7.17、§9.3](https://www.ic-golden.com/wp-content/uploads/2024/08/rtl8211fi-cg-datasheet.pdf)
 - **关机和重上电**。连续断电重开时，确认 `3V3_MAIN` 和 `PHY_1V0` 都降到 0 V，断电间隔超过 100 ms。首次上板核对上电、重启和断电波形，以及 PHY 起振、MDIO 和 PC7 低电平中断。 [Realtek Rev. 1.7 §9.3](https://www.ic-golden.com/wp-content/uploads/2024/08/rtl8211fi-cg-datasheet.pdf)
@@ -206,7 +206,7 @@ export ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 # 仅在新目录执行 clone 和 apply。
 git clone --shared --branch v6.18.64 "$work/upstream/linux" "$linux"
-for patch in "$files"/patches/000{1,2,3,4,5,6,7,8,9}-*.patch; do
+for patch in "$files"/patches/00{01,02,03,04,05,06,07,08,09,10}-*.patch; do
     git -C "$linux" apply "$patch"
 done
 mkdir -p "$out"
@@ -241,7 +241,7 @@ find "$mout/drivers" -name 'lt8619c.ko' -o -name 'sun20i-csi.ko' -o -name 'panel
 
 ## C906 和 HiFi4
 
-组合 DTB 注册 C906、HiFi4 和它们的 mailbox。默认在 root shell 手动启动各核，固件由 Linux 从 `/lib/firmware/kvmpanel/` 加载。固件只提供 RPMsg 回环服务。Buildroot 选择 `BR2_PACKAGE_KVMPANEL_AMP=y` 后一起编译并安装两份 ELF 和 `kvmpanel-amp-ping`。普通 Buildroot 配置可以继续单独生成基础系统镜像。
+组合 DTB 注册 C906、HiFi4 和它们的 mailbox。默认在 root shell 手动启动各核，固件由 Linux 从 `/lib/firmware/kvmpanel/` 加载。C906 固件提供 RPMsg 回环。HiFi4 另外提供 USB 麦克风 PCM 桥接口，启用 USB 麦克风时由 kvmd 启动。Buildroot 选择 `BR2_PACKAGE_KVMPANEL_AMP=y` 后一起编译并安装两份 ELF 和 `kvmpanel-amp-ping`。普通 Buildroot 配置可以继续单独生成基础系统镜像。
 
 在 WSL 准备 RISC‑V bare-metal GCC 和 HiFi4 GCC 10.3，把实际编译器前缀传给 Buildroot。本次 RISC‑V 用 Ubuntu 24.04 的 `gcc-riscv64-unknown-elf` 和 `binutils-riscv64-unknown-elf`。 [HiFi4 GCC 10.3](https://github.com/YuzukiHD/FreeRTOS-HIFI4-DSP/releases/tag/Toolchains)
 
@@ -255,7 +255,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export RISCV_CROSS_COMPILE="$work/upstream/riscv64-elf-cross/usr/bin/riscv64-unknown-elf-"
 export XTENSA_CROSS_COMPILE="$work/upstream/xtensa-hifi4-cross/bin/xtensa-hifi4-elf-"
 make -C "$br" O="$bout" BR2_EXTERNAL="$ext" menuconfig
-# 选 KVMPanel packages 下的 C906 and HiFi4 echo firmware，然后保存。
+# 选 KVMPanel packages 下的 C906 loopback and HiFi4 USB audio firmware，然后保存。
 make -C "$br" O="$bout" BR2_EXTERNAL="$ext" -j12
 ```
 

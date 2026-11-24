@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { THRESHOLD_DELETE } from '../../api/client';
-import { Button, Select, Slider, Switch } from '../../ui';
+import { Button, Select, Slider } from '../../ui';
 import { Group, Row, TextField } from '../fields';
 import { METRIC_GROUPS } from '../registry';
 import { useConfigSection } from '../useConfigSection';
@@ -51,14 +51,9 @@ export function PanelPage() {
             options={ORIENTATIONS.map((value) => ({ value, label: t(`settings.panel.rotation.${value}`) }))}
             onChange={(orientation) => void patch({ orientation: orientation as typeof panel.orientation })} />
         </Row>
-        <Row label={t('settings.panel.autoBrightness')}>
-          <Switch label={t('settings.panel.autoBrightness')} checked={panel.auto_brightness} onChange={(auto_brightness) => void patch({ auto_brightness })} />
+        <Row label={t('settings.panel.brightness')}>
+          <Slider label={t('settings.panel.brightness')} min={0} max={100} step={10} value={panel.brightness} onCommit={(brightness) => void patch({ brightness })} />
         </Row>
-        {!panel.auto_brightness && (
-          <Row label={t('settings.panel.brightness')}>
-            <Slider label={t('settings.panel.brightness')} min={0} max={100} value={panel.brightness} onCommit={(brightness) => void patch({ brightness })} />
-          </Row>
-        )}
         <Row label={t('settings.panel.offlineSleep')} hint={t('settings.panel.offlineSleepHint')}>
           <Select
             label={t('settings.panel.offlineSleep')}

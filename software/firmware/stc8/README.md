@@ -50,14 +50,14 @@ Buildroot 正常 `poweroff` 时由 BusyBox PID 1 先请求 STC 等待，清理�
 
 ## 在线升级
 
-PB10/F17 是计划中的 UPDATE_HOLD，输出只接 3.3 V HOLD。完整的外部电路必须同时保持 EN_MAIN、保持 PD 和屏蔽 STC 的 Q3 对 T113 RESET 的作用，并提供释放时的确定电平。当前 PCB 的保持电路尚待加回。首次烧录和坏固件救砖通过外部串口。
+正式版 UPDATE_HOLD 接 PG11/D4，由工具输出 3.3 V。PB10 接 DMIC DATA1。完整的外部电路必须同时保持 EN_MAIN、保持 PD 和屏蔽 STC 的 Q3 对 T113 RESET 的作用，并提供释放时的确定电平。Core 网表中该网络接 D4、D7、Q5 和 R57。使用前在板上验证三条保持路径。首次烧录和坏固件救砖通过外部串口。
 
 ```bash
 # 仅在确认三个 HOLD 路径可用之后，在 T113 上执行
 kvmpanel-stc-power update --hold-wired /path/to/kvmpanel-stc8.bin
 ```
 
-工具会先提示升级期间暂停 10 s 强关，然后持续持有 PB10 的 GPIO 文件描述符和同一个独占 UART。它协商约 1500 ms 后进入原厂 ISP，在 2400 8E1 等握手，再用 57600 8E1 写入。下载器复用 [IOsetting/stc8prog](https://github.com/IOsetting/stc8prog/tree/5151cba878b99024a8b4080d9a115ff03f09b74b) 的原厂 ISP 传输实现，检查 08A 型号、EEPROM 保留选项、P5.4 普通 IO 和 IRC 频率，使用仅擦除程序区的命令，保留 Data Flash 与原有选项。升级程序与关机握手共享串口锁。Buildroot 由 BusyBox PID 1 保护普通关机和重启。Debian 的升级入口使用 systemd 关机阻止锁，正常关机与重启遵循该锁。
+工具会先提示升级期间暂停 10 s 强关，然后持续持有 PG11 的 GPIO 文件描述符和同一个独占 UART。它协商约 1500 ms 后进入原厂 ISP，在 2400 8E1 等握手，再用 57600 8E1 写入。下载器复用 [IOsetting/stc8prog](https://github.com/IOsetting/stc8prog/tree/5151cba878b99024a8b4080d9a115ff03f09b74b) 的原厂 ISP 传输实现，检查 08A 型号、EEPROM 保留选项、P5.4 普通 IO 和 IRC 频率，使用仅擦除程序区的命令，保留 Data Flash 与原有选项。升级程序与关机握手共享串口锁。Buildroot 由 BusyBox PID 1 保护普通关机和重启。Debian 的升级入口使用 systemd 关机阻止锁，正常关机与重启遵循该锁。
 
 ROM 退出后，工具切回 9600 8N1，用新的请求确认镜像版本、持久化标志仍为 1、STC 已驱动主轨和 PD 并释放复位，随后才拉低 HOLD。出错时原进程继续持有 HOLD，可按提示向该 PID 发 `SIGUSR1` 重试同一镜像。进程被强制杀死、T113 崩溃或掉电时，GPIO 控制权随内核释放，恢复依赖外部接线和原厂下载入口。
 
@@ -66,7 +66,7 @@ ROM 退出后，工具切回 9600 8N1，用新的请求确认镜像版本、持�
 - SDCC 4.2.0 的 1.3 默认镜像使用 6035 B 程序 Flash，较固件 1.2 增加 1 B。栈从内部 RAM `0x66` 开始，链接后有 154 B 栈空间，XRAM 用量为 0。编译生成的汇编已核对三个锁存值先于模式寄存器写入，以及看门狗启动时机和喂狗位置。栈空间来自链接报告。
 - `make test` 使用正式窗口，覆盖电阻容差下单键和其他组合均不误触发、双键短按、一次长按强关后松手保持关闭、再次短按、强关时无 Linux ACK、上电顺序、正常关机、ISP 请求后暂停计时，以及 Data Flash 0/1 恢复、每个提交步骤中断和部分擦除测试。
 - T113 的完整 Buildroot `rootfs.cpio.gz` 已构建，归档内包含修改后的 BusyBox 和静态 ARM 升级程序，QEMU ARM 验证了 CLI 入口。伪终端验证了应用串口命令、旧 nonce 和坏 CRC 丢弃及接收超时。主机端以模拟 ROM 运行实际更新程序和复用的 ISP 传输代码，覆盖代码区擦除、写入 ACK 丢失、擦除选项冲突、版本错误、输出未接管及成功释放 HOLD。模拟中 Data Flash 保持原值，物理保留效果需要按目标 boot ROM 版本实测。
-- Linux 6.18.64 的 `zImage` 已构建并核对了串口关机回调、GPADC 和 `adc-keys` 的链接符号。基础、DSI、组合设备树已编译并核对 UART2 和 GPADC0。实板仍需核对 ADC 量程与窗口、UART 电平与频差、上电和断电时序、PB10 的 HOLD 接线，以及真实 ISP 下的标志保留和输出接管。
+- Linux 6.18.64 的 `zImage` 已构建并核对了串口关机回调、GPADC 和 `adc-keys` 的链接符号。基础、DSI、组合设备树已编译并核对 UART2 和 GPADC0。实板仍需核对 ADC 量程与窗口、UART 电平与频差、上电和断电时序、PG11 的 HOLD 时序，以及真实 ISP 下的标志保留和输出接管。
 
 Buildroot 解包并应用 ISP 补丁后，可在主机复跑模拟升级。以下命令在仓库根目录执行，`$bout` 是上面的 Buildroot 输出目录。
 

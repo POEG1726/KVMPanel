@@ -57,7 +57,6 @@ export function DevicePage() {
           <Row label={t('settings.device.temp')}>{d.soc_temp_c === null ? '-' : `${d.soc_temp_c} °C`}</Row>
           <Row label={t('settings.device.memory')}>{`${bytes(d.mem.used)} / ${bytes(d.mem.total)}`}</Row>
           <Row label={t('settings.device.data')}>{`${bytes(d.data.used)} / ${bytes(d.data.total)}`}</Row>
-          <Row label={t('settings.device.lux')}>{d.lux === null ? '-' : `${d.lux} lx`}</Row>
         </Group>
       )}
       {device && (

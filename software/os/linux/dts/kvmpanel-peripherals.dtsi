@@ -134,12 +134,6 @@
 	clock-frequency = <100000>;
 	status = "okay";
 
-	light-sensor@23 {
-		compatible = "rohm,bh1750";
-		/* U6.2 (ADDR) is grounded. */
-		reg = <0x23>;
-	};
-
 	touchscreen@20 {
 		compatible = "syna,rmi4-i2c";
 		reg = <0x20>;
@@ -147,7 +141,7 @@
 		vio-supply = <&reg_1v8>;
 		#address-cells = <1>;
 		#size-cells = <0>;
-		/* CN2.35 (IRQ) and CN2.5 (reset) reach PD14 and PD19. */
+		/* MIPI1.35 (IRQ) and MIPI1.5 (reset) reach PD14 and PD19. */
 		status = "disabled";
 
 		rmi4-f12@12 {

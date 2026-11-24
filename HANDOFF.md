@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 正式版归档、手动背光和数字麦克风
+
+核对日期 2026-11-24。
+
+- **归档**。Core 和 Aux 的 PDF、ENET 共四份，与用户提供的文件逐字节一致。已移除 2026-11-22 导出。Core 网表确认 PB12/PB10 接 DMIC，PG11 接 UPDATE_HOLD，RTL8211F-CG 使用 X4 的 25 MHz 无源晶体。 [正式归档](hardware/README.md)
+- **代码**。关闭 BH1750，移除自动亮度及光照字段。旧配置保留手动亮度。网页以 10 个百分点步进，FUNC 循环 10% 到 100%，离线息屏仍可配置。DMIC 以 48 kHz 采样双路 PCM，HiFi4 取 Aux 通道送给 UAC2。USB 麦克风默认关闭，默认组合开启后占 5 IN / 1 OUT。STC 工具按正式网表使用 PG11。
+- **构建**。Linux 6.18.64 ARM zImage、三份 DTB、ARM 静态 kvmd、Dashboard、STC 工具、C906/HiFi4 ELF 和网页已构建。内核和两份 ELF 在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-mic` 与 `~/work/KVMPanel/build/t113-amp-mic`。DTB 已核对 BH1750 节点不存在，组合 DTB 保留触摸节点并启用 DATA1。
+- **模拟**。Rust 111 项（含 gadget 脚本全部 512 种端点组合）、Mock 82 项、网页 182 项及可写 GPADC 文件的 FUNC 步进测试通过。STC ISP 模拟通过。
+- **实板待测**。测 PDM 时钟和左右通道、HiFi4 吞吐、Windows 枚举和录音、手动背光及息屏恢复。实板复测 FUNC 亮度步进。验证 PG11 的供电与复位保持时序后再尝试 STC 在线升级。 [音频验证入口](docs/linux-6.18.md#双麦克风与-usb-音频) · [STC 更新入口](software/firmware/stc8/README.md#在线升级)
+
 ## 机箱物理按键
 
 核对日期 2026-11-23。
@@ -25,7 +35,7 @@
 
 核对日期 2026-11-23。
 
-- SDC0 从 SD 启动的 SPL 起设 Level 3（典型 45 Ω），U-Boot 和 Linux 写入同一档。Linux 的 RGMII PG 引脚设 `drive-strength = <40>`。DDR3 颗粒用 `MR1=0x40` 配置 40 Ω 输出和 120 Ω RTT_NOM，T113 DDR PHY 读端 ODT 已开启。 [启动配置](software/os/u-boot/README.md) · [板级设备树](docs/linux-6.18.md#触摸光照sd-和-gpio)
+- SDC0 从 SD 启动的 SPL 起设 Level 3（典型 45 Ω），U-Boot 和 Linux 写入同一档。Linux 的 RGMII PG 引脚设 `drive-strength = <40>`。DDR3 颗粒用 `MR1=0x40` 配置 40 Ω 输出和 120 Ω RTT_NOM，T113 DDR PHY 读端 ODT 已开启。 [启动配置](software/os/u-boot/README.md) · [板级设备树](docs/linux-6.18.md#触摸sd-和-gpio)
 - SD/FEL U-Boot 和三份 Linux 板级 DTB 已构建，核对了 SPL 写入 SDC0 档位与 MR1 的指令及 DTB 属性。产物在 WSL 的 `~/work/KVMPanel/build/` 下，目录为 `u-boot-kvmpanel-drive-sd`、`u-boot-kvmpanel-drive-fel` 和 `linux-kvmpanel-drive`。旧镜像使用旧设置。有板后先用 FEL 复测 DDR 训练、容量和读写，再测 SD 冷启动、UHS 和 RGMII 千兆收发。 [首次上板](docs/development.md#首次上板)
 - 已反汇编 T113、V853 Tina SPL 和 T113-i DevKit 的 SD/NAND Boot0、FES1，确认 DDR3 参考 `0x7b7bfb` 的低 24 位直写 PHY `0x03103140`。已核对 H3 的六个半字节与三个 ZQDR 的对应关系，以及 T113-i 原厂 DX0、DX1 引脚分组。待同型号寄存器资料或实板电气测量确认两者的对应、输出驱动字段和 Ω 编码后，再选主控 48 Ω、40 Ω 或最强档。 [ZQ 查证与源码位置](software/os/vendor/tina/README.md#主控-zq-编码查证)
 - R528 和 D1 的 Tina SPL 走相同 ZQCR 写入路径。D1-H 哪吒配置及 Centauri DDR3 Boot0 用 `0x7b7bfb`，D1s DDR2 配置用 `0x7b7bf9`。R528 V1.8、D1-H V1.0 公开了 240 Ω 参考电阻修调寄存器，ZQCR 引脚映射及档位待确认。 [R528 与 D1 资料](software/os/vendor/tina/README.md#r528-与-d1-的板级配置和寄存器)
@@ -37,10 +47,3 @@
 - 原生 C/Win32 采集器带设置窗口和托盘。Windows x64 构建通过，本机验证 CPU、内存、磁盘、逐网卡和 GPU 基础指标。RTX 5090 管理员探测同时取得核心温度 29 °C、核心热点 31.1875 °C 和显存结温 40 °C。普通权限访问 PawnIO 被拒时仍可采集核心温度及显存结温。 [采集器与只读探测](software/app/pc-telemetry/README.md)
 - 本机验证 Ryzen 时钟域、供电读数、倍频、功耗限值和两条 DDR5 的 SPD 温度、PMIC 告警、功率及六路电压，另已加锁核对 ADC 恢复。内部 PLL BCLK 实测 100 MHz，SMU DRAM 带宽已通过顺序读写负载区分两个方向。接手用 `--once` 核对其他主板、非默认 BCLK、9800X3D 和 5600X 的带宽，再测实板 USB。Intel GPU 深度读取待实现。 [CPU 和 DIMM 采集](software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
 - 已知指标缺测时通过 HID 上报 `null`，副屏保留指标并显示 `—`。本机 `--once` 验证 BCLK 和 DRAM 读写的数值与缺值，模拟验证 HID 编码、动态设备清理和 Panel 数值恢复。实板待测 USB 上报和副屏显示。 [USB 遥测](software/app/pc-telemetry/README.md#usb-与-panel)
-
-## 板端 Dashboard 与指标选择
-
-核对日期 2026-11-23。
-
-- `kvmd` 每秒上报 `board`，通过 `metric_catalogue` 提供包含隐藏项的清单，检查 PE12 后才处理 `pc_power_on`。板端 Dashboard 用 LVGL framebuffer 逐项显隐、四方向旋转，主机离线时显示板子状态并可息屏唤醒。Rust、Mock、网页、ARM 静态构建及原生和 ARM/QEMU 无屏冒烟均通过。 [Dashboard](software/app/dashboard/README.md) · [协议](software/app/api/README.md#副屏-panel-socket)
-- `build/debian/kvmpanel-debian13-armhf-dashboard.img.xz` 包含副屏、`kvmd`、WS2812 和 MJPEG 内核，已离线检查文件系统、服务及组合 DTB。接手先核对实际屏、触摸设备和 /dev/fb0，再测试 USB 实板数据、开机按钮、息屏和方向。当前主屏用分组指标列表，原型的横屏方案 B 及曲线排版尚待移植。 [镜像构建](software/os/debian/README.md)

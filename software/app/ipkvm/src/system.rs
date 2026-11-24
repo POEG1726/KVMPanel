@@ -167,7 +167,7 @@ pub fn device_info(app: &App) -> Value {
     if app.sim {
         return json!({"hostname":hostname,"version":VERSION,"kernel":"Linux 6.18.64",
         "uptime_s":273600+app.started.elapsed().as_secs(),"ip":"192.168.1.50","mac":"02:1a:7c:3e:51:9d","link_mbps":1000,
-        "soc_temp_c":48,"mem":{"used":138000000,"total":512000000},"data":{"used":1200000000,"total":3400000000u64},"lux":212});
+        "soc_temp_c":48,"mem":{"used":138000000,"total":512000000},"data":{"used":1200000000,"total":3400000000u64}});
     }
     let read = |path: &str| {
         fs::read_to_string(path)
@@ -194,7 +194,7 @@ pub fn device_info(app: &App) -> Value {
         "uptime_s":read("/proc/uptime").split('.').next().and_then(|s|s.parse::<u64>().ok()).unwrap_or_default(),
         "ip":network::eth_ip(),"mac":read("/sys/class/net/eth0/address"),
         "link_mbps":read("/sys/class/net/eth0/speed").parse::<u32>().unwrap_or_default(),
-        "soc_temp_c":app.hw.temperature().ok(),"lux":app.hw.lux().ok(),
+        "soc_temp_c":app.hw.temperature().ok(),
         "mem":{"used":total.saturating_sub(mem_bytes("MemAvailable:")),"total":total},"data":{"used":used,"total":space}})
 }
 

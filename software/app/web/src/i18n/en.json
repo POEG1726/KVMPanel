@@ -306,7 +306,6 @@
     },
     "panel": {
       "display": "Display",
-      "autoBrightness": "Auto brightness",
       "orientation": "Rotation",
       "rotation": { "normal": "Normal", "right": "90° right", "inverted": "180°", "left": "90° left" },
       "brightness": "Brightness",
@@ -332,6 +331,7 @@
     },
     "usb": {
       "feature": {
+        "microphone": "USB microphone",
         "keyboard": "Keyboard",
         "mouse_rel": "Relative mouse",
         "mouse_abs": "Absolute mouse",
@@ -341,7 +341,9 @@
         "acm": "USB serial (ACM)",
         "telemetry": "PC data"
       },
+      "microphoneStatus": {"starting": "Starting", "ready": "Ready", "unavailable": "Unavailable"},
       "featureHint": {
+        "microphone": "Use KVMPanel as an audio input on the connected Windows PC",
         "keyboard": "Boot protocol; works in the BIOS",
         "mouse_rel": "Works in the BIOS",
         "mouse_abs": "",
@@ -536,7 +538,6 @@
       "temp": "SoC temperature",
       "memory": "Memory",
       "data": "Data storage",
-      "lux": "Ambient light",
       "settings": "Settings",
       "hostname": "Hostname",
       "watchdog": "Watchdog",

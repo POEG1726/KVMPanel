@@ -150,11 +150,12 @@ def simulate(kvmd, gain, offset, *, full):
                 assert log_after().count("FUNC Short") == log_after().count("FUNC Long") == 1
 
                 panel.request("patch_config", patch={"function_key": {"short": "cycle_brightness"}})
-                press_short()
-                msg = panel.until(lambda m: m["t"] == "function_key")
-                assert msg["action"] == "cycle_brightness", msg
-                settings = panel.request("get_config")["panel"]
-                assert settings["auto_brightness"] is False and settings["brightness"] == 20, settings
+                for level in (80, 90, 100, 10, 20):
+                    press_short()
+                    msg = panel.until(lambda m: m["t"] == "function_key")
+                    assert msg["action"] == "cycle_brightness", msg
+                    settings = panel.request("get_config")["panel"]
+                    assert settings["brightness"] == level, settings
 
                 panel.request("patch_config", patch={"function_key": {"short": "stop_mcp"}})
                 client = Client(port)

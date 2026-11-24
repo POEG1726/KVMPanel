@@ -88,7 +88,7 @@ fn sample_status(app: &App, pc: bool, info: &Value) -> Value {
         _ => "partial",
     };
     json!({"t":"status","eth":{"state":link,"mbps":speed,"ip":ip},"pc":{"state":pc_state},"usb_a":{"device":usb_a},
-        "kvm":{"enabled":app.config()["kvm"]["enabled"],"sessions":app.console.session_count()},"lux":info["lux"]})
+        "kvm":{"enabled":app.config()["kvm"]["enabled"],"sessions":app.console.session_count()}})
 }
 
 #[derive(Clone, Default)]
@@ -246,16 +246,11 @@ pub(crate) async fn function_key(app: &App, action: &str) -> Result<(), ApiError
             let config = app.config();
             let panel = &config["panel"];
             let current = panel["brightness"].as_u64().unwrap_or(70);
-            let level = if panel["auto_brightness"] == true {
-                Some(20)
-            } else {
-                [20, 50, 100].into_iter().find(|level| *level > current)
-            };
-            let patch = match level {
-                Some(level) => json!({"auto_brightness":false,"brightness":level}),
-                None => json!({"auto_brightness":true}),
-            };
-            app.patch_config(&json!({"panel":patch}), None)
+            let level = (10..=100)
+                .step_by(10)
+                .find(|level| *level > current)
+                .unwrap_or(10);
+            app.patch_config(&json!({"panel":{"brightness":level}}), None)
         })
         .await
         .map_err(io::Error::other)??;
@@ -276,21 +271,12 @@ pub(crate) async fn function_key(app: &App, action: &str) -> Result<(), ApiError
     Ok(())
 }
 
-fn brightness(config: &Value, lux: Option<f64>, offline: Option<Duration>) -> u64 {
+fn brightness(config: &Value, offline: Option<Duration>) -> u64 {
     let sleep = config["offline_sleep_min"].as_u64().unwrap_or(5);
     if sleep > 0 && offline.is_some_and(|elapsed| elapsed >= Duration::from_secs(sleep * 60)) {
         return 0;
     }
-    let manual = config["brightness"].as_u64().unwrap_or(70);
-    if config["auto_brightness"] == true {
-        if let Some(lux) = lux.filter(|v| v.is_finite() && *v >= 0.) {
-            // A logarithmic curve gives dim indoor environments the most adjustment range.
-            return (10. + 90. * lux.ln_1p() / 1000f64.ln_1p())
-                .round()
-                .clamp(10., 100.) as u64;
-        }
-    }
-    manual
+    config["brightness"].as_u64().unwrap_or(70)
 }
 
 struct Stop(tokio::task::JoinHandle<()>);
@@ -366,7 +352,7 @@ async fn sampler(app: App, tx: broadcast::Sender<Value>, pc: watch::Sender<bool>
             if display.asleep {
                 0
             } else {
-                brightness(panel, state["lux"].as_f64(), idle)
+                brightness(panel, idle)
             }
         };
         if !app.sim && previous_brightness != Some(level) {
@@ -781,24 +767,12 @@ mod tests {
         assert_eq!(h.last_seen.unwrap().1, 5000);
     }
     #[test]
-    fn backlight_tracks_lux_manual_override_timeout_and_reconnection() {
-        let mut cfg = json!({"auto_brightness":true,"brightness":63,"offline_sleep_min":5});
-        assert_eq!(brightness(&cfg, Some(0.), None), 10);
-        let office = brightness(&cfg, Some(100.), None);
-        assert!((10..100).contains(&office));
-        assert_eq!(brightness(&cfg, Some(2000.), None), 100);
-        assert_eq!(brightness(&cfg, None, None), 63);
-        cfg["auto_brightness"] = false.into();
-        assert_eq!(
-            brightness(&cfg, Some(100.), Some(Duration::from_secs(299))),
-            63
-        );
-        assert_eq!(
-            brightness(&cfg, Some(100.), Some(Duration::from_secs(300))),
-            0
-        );
-        assert_eq!(brightness(&cfg, Some(100.), None), 63);
+    fn backlight_restores_manual_brightness_after_offline_sleep() {
+        let mut cfg = json!({"brightness":63,"offline_sleep_min":5});
+        assert_eq!(brightness(&cfg, Some(Duration::from_secs(299))), 63);
+        assert_eq!(brightness(&cfg, Some(Duration::from_secs(300))), 0);
+        assert_eq!(brightness(&cfg, None), 63);
         cfg["offline_sleep_min"] = 0.into();
-        assert_eq!(brightness(&cfg, None, Some(Duration::from_secs(1000))), 63);
+        assert_eq!(brightness(&cfg, Some(Duration::from_secs(1000))), 63);
     }
 }

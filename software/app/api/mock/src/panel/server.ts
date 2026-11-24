@@ -20,11 +20,10 @@ function statusMessage(state: State) {
     pc: { state: state.pc.connected ? ('ok' as const) : state.power.on ? ('partial' as const) : ('off' as const) },
     usb_a: { device: 'USB Flash Disk' },
     kvm: { enabled: Boolean(state.config.kvm.enabled), sessions: state.consoleSessions },
-    lux: 212,
   };
 }
 
-const USB_FUNCTIONS = ['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'net', 'acm', 'telemetry'] as const;
+const USB_FUNCTIONS = ['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'net', 'acm', 'telemetry', 'microphone'] as const;
 
 /** The board's own state for the PC-offline page (panel.schema.json Board). */
 export function boardMessage(state: State, tick: number) {
@@ -60,6 +59,7 @@ export function boardMessage(state: State, tick: number) {
       stream: streaming ? { state: 'streaming' as const, fps } : { state: 'idle' as const, fps: null },
       media: { mounted: mounted ? mounted.split('/').pop()! : null, mode: state.media.mode },
       usb_functions: USB_FUNCTIONS.filter((f) => state.usbApplied[f] === true),
+      microphone_status: state.usbApplied.microphone === true ? 'ready' : 'off',
     },
   };
 }
@@ -80,10 +80,9 @@ export function simulateFunctionKey(state: State, press: 'short' | 'long') {
       break;
     case 'cycle_brightness': {
       const panel = state.config.panel;
-      const level = panel.auto_brightness === true ? 20 : [20, 50, 100].find((v) => v > Number(panel.brightness));
-      applyConfigPatch(state, { panel: level === undefined
-        ? { auto_brightness: true }
-        : { auto_brightness: false, brightness: level } }, null);
+      const next = (Math.floor(Number(panel.brightness) / 10) + 1) * 10;
+      const brightness = next > 100 ? 10 : next;
+      applyConfigPatch(state, { panel: { brightness } }, null);
       break;
     }
     default:

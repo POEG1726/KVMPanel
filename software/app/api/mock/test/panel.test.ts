@@ -109,10 +109,9 @@ describe('panel socket', () => {
     expect((await p.next((m) => m.t === 'board' && !m.display_asleep)).display_asleep).toBe(false);
     p.send({ t: 'patch_config', id: 5, patch: { function_key: { short: 'cycle_brightness' } } });
     expect((await p.next((m) => m.t === 'result' && m.id === 5)).ok).toBe(true);
-    for (const [auto, level] of [[false, 20], [false, 50], [false, 100], [true, 100]]) {
+    for (const level of [80, 90, 100, 10, 20]) {
       simulateFunctionKey(app.kvm, 'short');
-      const cfg = await p.next((m) => m.t === 'config' && m.config.panel.brightness === level
-        && m.config.panel.auto_brightness === auto);
+      const cfg = await p.next((m) => m.t === 'config' && m.config.panel.brightness === level);
       expect(validToPanel(cfg)).toBe(true);
       expect(await p.next((m) => m.t === 'function_key')).toMatchObject({ action: 'cycle_brightness' });
     }
@@ -186,7 +185,8 @@ describe('panel socket', () => {
     p.send({ t: 'device_info', id: 3 });
     const info = await p.next((m) => m.t === 'result' && m.id === 3);
     expect(info.ok).toBe(true);
-    expect(info.data).toMatchObject({ hostname: 'kvmpanel', lux: 212 });
+    expect(info.data).toMatchObject({ hostname: 'kvmpanel' });
+    expect(info.data).not.toHaveProperty('lux');
     p.send({ t: 'action', id: 4, action: 'usb_apply' });
     expect(await p.next((m) => m.t === 'result' && m.id === 4)).toEqual({ t: 'result', id: 4, ok: true });
   });

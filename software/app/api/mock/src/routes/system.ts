@@ -23,7 +23,6 @@ export function deviceInfo(state: State) {
     soc_temp_c: 48,
     mem: { used: 138e6, total: 512e6 },
     data: { used: 1.2e9, total: 3.4e9 },
-    lux: 212,
   };
 }
 

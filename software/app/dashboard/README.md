@@ -1,6 +1,8 @@
 # Dashboard
 
-板端使用 LVGL 9 和 Linux framebuffer。CPU、GPU、内存和系统页显示 `kvmd` 实际收到的指标。`Display` 页可旋转屏幕或逐项选择指标，配置与 KVM 网页共享。电脑遥测离线时显示板子自身状态，读取到关机的电源灯状态时可短按开机。离线或 FUNC 息屏后，第一下触摸只唤醒屏幕。默认 FUNC 短按切换 `Display` 页，长按开关屏幕。在 `Display` 页用 `Remote KVM` 恢复被 FUNC 暂停的远程服务。亮度档由 `kvmd` 设置背光并同步配置。 [物理功能键消息](../api/README.md#副屏-panel-socket)
+板端使用 LVGL 9 和 Linux framebuffer。CPU、GPU、内存和系统页显示 `kvmd` 实际收到的指标。`Display` 页可旋转屏幕或逐项选择指标，配置与 KVM 网页共享。电脑遥测离线时显示板子自身状态，读取到关机的电源灯状态时可短按开机。离线或 FUNC 息屏后，第一下触摸只唤醒屏幕。默认 FUNC 短按切换 `Display` 页，长按开关屏幕。在 `Display` 页用 `Remote KVM` 恢复被 FUNC 暂停的远程服务。手动亮度由 `kvmd` 设置背光并同步配置，FUNC 每次提高到下一档，按 10% 到 100% 循环。 [物理功能键消息](../api/README.md#副屏-panel-socket)
+
+在 KVM 网页应用 USB 麦克风后，副屏顶部显示音频桥正在启动、已就绪或不可用。PC 遥测离线时也会显示。 [USB 音频](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
 
 ## 构建与启动
 

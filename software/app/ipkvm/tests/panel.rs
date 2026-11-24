@@ -95,7 +95,7 @@ async fn greetings_metrics_filter_threshold_and_pc_lifetime() {
     let status = p.read().await.unwrap();
     assert_eq!(status["eth"]["mbps"], 1000);
     assert_eq!(status["kvm"]["sessions"], 0);
-    assert_eq!(status["lux"], 212);
+    assert!(status.get("lux").is_none());
     let first = p.next(|v| v["t"] == "telemetry").await;
     let metrics = first["metrics"].as_array().unwrap();
     assert_eq!(
@@ -195,6 +195,18 @@ async fn board_status_continues_offline_and_power_on_is_idempotent() {
     let mut p = Panel::new(&s).await;
     let board = p.next(|m| m["t"] == "board").await;
     assert_eq!(board["pc_power"], "off");
+    assert_eq!(board["kvm"]["microphone_status"], "off");
+    s.app
+        .patch_config(&json!({"usb":{"microphone":true}}), None)
+        .unwrap();
+    s.app.apply_usb().unwrap();
+    let audio = p
+        .next(|m| m["t"] == "board" && m["kvm"]["microphone_status"] == "ready")
+        .await;
+    assert!(audio["kvm"]["usb_functions"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("microphone")));
     let status = p
         .request(json!({"t":"action","id":1,"action":"pc_power_on"}))
         .await;
@@ -260,7 +272,7 @@ async fn shared_config_bad_lines_actions_and_restart() {
     let info = p.request(json!({"t":"device_info","id":3})).await;
     assert_eq!(info["ok"], true);
     assert_eq!(info["data"]["hostname"], "kvmpanel");
-    assert_eq!(info["data"]["lux"], 212);
+    assert!(info["data"].get("lux").is_none());
     for action in [
         "usb_apply",
         "reset_hid",

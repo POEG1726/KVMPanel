@@ -1,4 +1,5 @@
 use super::{
+    audio::Audio,
     hid::Hid,
     video::{hdmi_device, Video},
     Hardware,
@@ -43,15 +44,6 @@ fn number(p: &Path) -> io::Result<f64> {
         .filter(|v| v.is_finite())
         .ok_or(io::ErrorKind::InvalidData.into())
 }
-fn illuminance(p: &Path) -> io::Result<f64> {
-    match number(&p.join("in_illuminance_input")) {
-        Ok(v) => Ok(v),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            Ok(number(&p.join("in_illuminance_raw"))? * number(&p.join("in_illuminance_scale"))?)
-        }
-        Err(e) => Err(e),
-    }
-}
 fn backlight(p: &Path, percent: u64) -> io::Result<()> {
     let max = number(&p.join("max_brightness"))?;
     fs::write(
@@ -72,6 +64,7 @@ fn usb_args(usb: &Value) -> Vec<(&'static str, String)> {
         ("telemetry", "TELEMETRY"),
         ("storage", "STORAGE"),
         ("acm", "ACM"),
+        ("microphone", "MICROPHONE"),
     ] {
         args.push((key, if usb[field] == true { "1" } else { "0" }.into()));
     }
@@ -114,12 +107,17 @@ fn indicator(field: &str) -> io::Result<bool> {
 
 #[derive(Default)]
 pub(super) struct Board {
+    audio: Mutex<Audio>,
     hid: Mutex<Hid>,
     enumeration: Mutex<()>,
     video: Mutex<Video>,
     pulse: Mutex<()>,
 }
 impl Hardware for Board {
+    fn microphone_status(&self) -> &'static str {
+        self.audio.lock().unwrap().status()
+    }
+
     fn usb_bound(&self) -> io::Result<bool> {
         match fs::read_to_string("/sys/kernel/config/usb_gadget/kvmpanel/UDC") {
             Ok(name) => Ok(!name.trim().is_empty()),
@@ -135,6 +133,8 @@ impl Hardware for Board {
     }
     fn apply_usb(&self, usb: &Value, media: &[(OsString, OsString)]) -> io::Result<()> {
         let _enumeration = self.enumeration.lock().unwrap();
+        let mut audio = self.audio.lock().unwrap();
+        audio.stop();
         // Release old device file descriptions before configfs unbind. Input during
         // re-enumeration observes absent ports without waiting on the external script.
         *self.hid.lock().unwrap() = Hid::default();
@@ -147,6 +147,9 @@ impl Hardware for Board {
                 .envs(media.iter().map(|(k, v)| (k, v))))?;
             let fresh = Hid::enumerate()?;
             *self.hid.lock().unwrap() = fresh;
+            if usb["microphone"] == true {
+                audio.start();
+            }
         }
         Ok(())
     }
@@ -290,9 +293,6 @@ impl Hardware for Board {
     fn power(&self) -> io::Result<Value> {
         Ok(json!({"on":indicator("POWER_LED")?}))
     }
-    fn lux(&self) -> io::Result<f64> {
-        illuminance(&named(Path::new("/sys/bus/iio/devices"), "name", "bh1750")?)
-    }
     fn temperature(&self) -> io::Result<f64> {
         Ok(
             number(&named(Path::new("/sys/class/thermal"), "type", "cpu-thermal")?.join("temp"))?
@@ -319,17 +319,9 @@ mod tests {
     #[test]
     fn sysfs_scaling() {
         let dir = tempfile::tempdir().unwrap();
-        let p = dir.path().join("iio:device3");
-        fs::create_dir(&p).unwrap();
-        fs::write(p.join("name"), "bh1750\n").unwrap();
-        fs::write(p.join("in_illuminance_raw"), "600").unwrap();
-        fs::write(p.join("in_illuminance_scale"), "0.5").unwrap();
-        assert_eq!(
-            illuminance(&named(dir.path(), "name", "bh1750").unwrap()).unwrap(),
-            300.0
-        );
+        let p = dir.path();
         fs::write(p.join("max_brightness"), "255").unwrap();
-        backlight(&p, 70).unwrap();
+        backlight(p, 70).unwrap();
         assert_eq!(fs::read_to_string(p.join("brightness")).unwrap(), "179\n");
     }
     #[test]

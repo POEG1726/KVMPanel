@@ -1,5 +1,7 @@
 # kvmd
 
+在「USB 功能」应用麦克风设置后，板上 kvmd 启动 HiFi4 PCM 桥。Windows 通过 USB Audio 2.0 接收外侧麦克风的 48 kHz、24 位单声道。麦克风默认关闭，启用占一个等时 IN 端点。 [接线、模式和端点预算](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
+
 在 Linux/WSL 中使用 Rust stable。初始账号为 `admin`，密码为 `admin`，首次登录返回 `must_change_password`。在仓库根目录运行以下命令，HTTP 监听 127.0.0.1:8800。
 
 ```sh
@@ -24,7 +26,7 @@ sim 同时监听 TCP `127.0.0.1:7701`，板上监听 Unix socket `/run/kvmd/pane
 
 临时上位机协议使用 HID 厂商 Output report（EP0 SET_REPORT）。每份报告恰好 64 字节。首字节为报告 ID `0x03`，余下 63 字节为 ASCII `指标ID=值`，尾部补零。例如 `cpu.tctl=64.25` 或 `mem.dimm.a1=null`。指标 ID、单位与量程沿用副屏契约，数值必须有限。未知 ID、坏包、非零填充会被丢弃。每份有效报告更新一项，副屏每秒收到一次汇总，只含上位机报告过的指标。本秒没有更新的已知指标取 null。槽位名取自 `mem.dimm.<槽位>`，临时解码器每次连接最多保留 256 个不同槽位名。模拟器仅报告 A2、B2。三秒没有有效报告即判定上位机离线，恢复后从新收到的样本开始。正式上位机协议确定后可替换 `panel::metrics::ReportDecoder`。PC 模拟器直接生成指标。
 
-真机约每 8 ms 轮询非阻塞 hidg。Linux f_hid 的 EP0 SET_REPORT 只保留最新的一份，临时上位机应将连续报告错开（例如每 25 ms 发送一项，循环刷新完整一组）。最终吞吐量和丢包率待实板确认。背光每秒根据 BH1750 的 lux 计算，0–1000 lux 以对数曲线映射到 10–100%，读不到传感器时使用手动亮度。关闭自动调节后直接应用手动百分比。上位机离线超过 `offline_sleep_min` 后写 0，设为 0 分钟可禁止自动息屏。恢复通信后恢复当前亮度，仅亮度变化时写 sysfs。
+真机约每 8 ms 轮询非阻塞 hidg。Linux f_hid 的 EP0 SET_REPORT 只保留最新的一份，临时上位机应将连续报告错开（例如每 25 ms 发送一项，循环刷新完整一组）。最终吞吐量和丢包率待实板确认。背光使用 `panel.brightness` 设置的手动百分比。旧配置迁移时保留手动亮度，移除自动亮度字段。上位机离线超过 `offline_sleep_min` 后写 0，设为 0 分钟可禁止自动息屏。恢复通信后恢复当前亮度，仅亮度变化时写 sysfs。
 
 ## 板端接口
 
@@ -33,7 +35,7 @@ sim 同时监听 TCP `127.0.0.1:7701`，板上监听 Unix socket `/run/kvmd/pane
 | 视频 | `kvmd` 查询 LT8619C 时序并通过 CSI 采集 YU12。发现 `cedrus-enc` 时将 YU12 整理成 NV12，交给 T113 VE 编码。节点缺失、格式不支持或编码失败时用 libjpeg-turbo。编码复用输入和输出 mmap 缓冲，画质变化时重新配置。EDID reset 恢复板级默认值，首选 1080p30，并提供 720p60 和 VGA。最后一个订阅者离开后释放采集和编码。 |
 | USB | 枚举时从 configfs 读取设备号，打开并复用 hidg 描述符，重建或显式重置时刷新。键盘灯和上位机遥测使用 HID Output report。应用 USB 设置时调用镜像内的 `/usr/sbin/kvmpanel-gadget`。开机恢复最近一次 apply 的组合。 |
 | 主板控制 | 使用 libgpiod 1.x 的 `gpioget`、`gpioset`。板级部署用 `KVMD_GPIO_CHIP` 选择主 PIO（默认 gpiochip0）。按新版接线，`KVMD_GPIO_POWER=141`（PE13）、`KVMD_GPIO_RESET=131`（PE3）、`KVMD_GPIO_POWER_LED=140`（PE12）均为高有效。电源状态接口读取 PE12，返回 `{"on":true}` 或 `{"on":false}`。HDD 灯在 H1/H3 间直通。 |
-| 显示和传感器 | 自动查找 bh1750 IIO 和 cpu-thermal 区。背光从 max_brightness 换算，存在多个设备时用 `KVMD_BACKLIGHT` 指定 sysfs 目录。 |
+| 显示和传感器 | 自动查找 cpu-thermal 区。背光从 max_brightness 换算，存在多个设备时用 `KVMD_BACKLIGHT` 指定 sysfs 目录。 |
 | 文件和介质 | `KVMD_SD_ROOT=/mnt/sd`、`KVMD_SHARE_ROOT=/mnt/share`、`KVMD_SYSTEM_ROOT=/`。共享盘需要事先将 `KVMD_SHARE_IMAGE`（默认 SD 根目录的 share.img）挂成独立 loop 文件系统。导出时将冻结的镜像复制到同一文件系统，板端挂载这份只读快照，主机通过 LUN2 读写原镜像。导出需要约一份镜像大小的额外空间。主机刷新写缓存并卸载后，可收回共享盘。本地重新挂载原盘，主机写入的内容此时可见。存在活跃写入时切换返回 409 `share_busy`。 |
 | HTTP/HTTPS | 板端读取已保存的 bind、端口和证书。首次开启 HTTPS 且未指定证书时在数据目录 tls/ 下生成证书对。显式 `--listen` 选择固定 HTTP 地址。关闭 KVM 后通过 panel socket 重新启用。 |
 

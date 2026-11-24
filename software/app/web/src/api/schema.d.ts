@@ -1023,6 +1023,11 @@ export interface components {
             in_missing: number;
             out_missing: number;
         };
+        /**
+         * @description Ready means the board PCM bridge is feeding the gadget.
+         * @enum {string}
+         */
+        UsbMicrophoneStatus: "off" | "starting" | "ready" | "unavailable";
         Config: {
             host: {
                 /** @default Delete */
@@ -1045,8 +1050,6 @@ export interface components {
                  * @enum {string}
                  */
                 orientation: "normal" | "right" | "inverted" | "left";
-                /** @default true */
-                auto_brightness: boolean;
                 /** @default 70 */
                 brightness: number;
                 /**
@@ -1071,6 +1074,7 @@ export interface components {
                  */
                 hidden_metrics: string[];
             };
+            /** @description A confirmed single FUNC press of at least 700 ms runs long once. A shorter press runs short on full release. A confirmed chord or invalid state cancels a pending press. */
             function_key: {
                 /** @default toggle_settings */
                 short: components["schemas"]["FunctionKeyAction"];
@@ -1086,6 +1090,11 @@ export interface components {
                 mouse_abs: boolean;
                 /** @default false */
                 mouse_merge: boolean;
+                /**
+                 * @description USB microphone on the connected PC
+                 * @default false
+                 */
+                microphone: boolean;
                 /** @default true */
                 storage: boolean;
                 /** @default false */
@@ -1277,8 +1286,6 @@ export interface components {
             soc_temp_c: number | null;
             mem: components["schemas"]["UsedTotal"];
             data: components["schemas"]["UsedTotal"];
-            /** @description BH1750 reading */
-            lux: number | null;
         };
         NetworkConfig: {
             /** @enum {string} */
@@ -4592,6 +4599,7 @@ export interface operations {
                     "application/json": {
                         usb: components["schemas"]["Config"]["usb"];
                         pending: boolean;
+                        microphone_status: components["schemas"]["UsbMicrophoneStatus"];
                     };
                 };
             };

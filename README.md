@@ -11,7 +11,7 @@ It also presses the motherboard's front-panel buttons (power, reset, BCLK+/−, 
 
 The IP KVM is built mainly for AI control: agents connect to its MCP server and operate the PC through screenshots, keyboard and mouse. The T113-i has no H.264 or H.265 encoder, so video is MJPEG. That is not a real drawback here: agents look at single frames, and every MJPEG frame is already a JPEG screenshot.
 
-Hardware revision 2026-11-22. The software builds and passes simulator and QEMU tests; bring-up on a real board has not started yet.
+The first formal hardware revision is dated 2026-11-24. The software builds and passes simulator and QEMU tests; bring-up on a real board has not started yet.
 
 ## Features
 
@@ -22,7 +22,7 @@ Hardware revision 2026-11-22. The software builds and passes simulator and QEMU 
 | Board tools | Web terminal, serial console, network, HTTPS, users and permissions, app updates with automatic rollback |
 | PC control | Power and reset through photo-MOS relays, power LED sensing, Wake-on-LAN, BIOS and boot-menu key tapping |
 | AI access | MCP over Streamable HTTP with scoped API keys, two-step confirmation for destructive actions, audit log and emergency stop |
-| Dashboard | 1080×1920 touchscreen with LVGL UI, automatic backlight, four orientations, settings shared with the web UI |
+| Dashboard | 1080×1920 touchscreen with LVGL UI, manual brightness, four orientations, settings shared with the web UI |
 | PC agent | Windows tray app that collects telemetry and offers an optional host channel (window info, clipboard, eject) over USB HID |
 | Case keys | FUNC, BCLK+ and BCLK− keys on one resistor ladder, read by both the power MCU and the T113 |
 
@@ -56,7 +56,8 @@ flowchart LR
 | Memory and storage | One DDR3 chip, 512 MB; microSD for the system, data and images |
 | HDMI capture | LT8619C converts HDMI to 8-bit parallel video into the T113 CSI; 1080p30 maximum |
 | USB | USB0 is the gadget to the PC (Type-C and an internal header): keyboard, mouse, storage, network, serial and the telemetry HID. The controller has five IN and five OUT endpoints in total, so the USB functions share that budget. USB1 is a USB-A host port. |
-| Display | MIPI DSI panel (TD4322 driver) with touch and SGM3851A bias supply; BH1750 ambient light sensor for backlight control |
+| Display | MIPI DSI panel (TD4322 driver) with touch and SGM3851A bias supply |
+| Microphone | ICS-41351 PDM on the T113 DMIC interface with optional USB Audio 2.0 input for the PC |
 | Network | RTL8211F Gigabit Ethernet over RGMII |
 | Power | TPS2116 picks the motherboard 5 V or an auxiliary 5 V. The STC8G1K08A MCU switches the main rail and the PD domain, holds the T113 in reset, and powers the board on or off with a two-key gesture. It talks to the T113 over UART2. |
 | PC front panel | GAQY212GSX photo-MOS relays for power, reset, BCLK+, BCLK− and safe boot; power LED input; HDD LED passed through |

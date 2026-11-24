@@ -19,7 +19,7 @@
 #include "protocol.h"
 #include "stc-power.h"
 
-#define HOLD_OFFSET 42  /* T113 PB10/F17, bank B starts at offset 32. */
+#define HOLD_OFFSET 203  /* T113 PG11/D4: bank G starts at 192. */
 #define PIO_LABEL "2000000.pinctrl"
 #define IMAGE_SIZE (STC_IMAGE_END + 6)
 
@@ -31,7 +31,7 @@ static int claim_uart(int fd)
     return stc_serial_mode(fd, B9600, 0);
 }
 
-/** @brief Request PB10 high atomically and return its line handle. */
+/** @brief Request UPDATE_HOLD high atomically and return its line handle. */
 static int hold_high(void)
 {
     struct gpiochip_info info;
@@ -185,7 +185,7 @@ static int late_poweroff(int fd)
     return -1;
 }
 
-/** @brief Validate the local firmware image and hold PB10 across every ISP attempt. */
+/** @brief Validate the local firmware image and hold PG11 across every ISP attempt. */
 static int update(int fd, const char *path)
 {
     uint8_t image[IMAGE_SIZE];

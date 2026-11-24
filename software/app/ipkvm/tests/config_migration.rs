@@ -9,6 +9,10 @@ async fn old_files_boot_with_valid_values_and_section_defaults() {
     let defaults = (*clean.app.config()).clone();
     for (old, expected_brightness) in [
         (json!({"panel":{"brightness":36},"obsolete":{}}), 36),
+        (
+            json!({"panel":{"brightness":48,"auto_brightness":true}}),
+            48,
+        ),
         (json!({"panel":{"brightness":36,"removed_field":true}}), 70),
         (json!({"panel":{"brightness":"old"}}), 70),
         (json!({"panel":null}), 70),

@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+mod audio;
 mod board;
 pub(crate) mod hid;
 pub(crate) mod layout;
@@ -22,7 +23,15 @@ pub(crate) fn key_adc_path() -> Option<std::path::PathBuf> {
     .map(|dev| dev.join("in_voltage0_raw"))
 }
 
+#[doc(hidden)]
+pub fn usb_audio_worker(parent: u32) -> io::Result<()> {
+    audio::worker(parent)
+}
+
 pub trait Hardware: Send + Sync {
+    fn microphone_status(&self) -> &'static str {
+        "ready"
+    }
     fn stop_video(&self) {}
     fn usb_bound(&self) -> io::Result<bool>;
     fn apply_usb(&self, usb: &Value, media: &[(OsString, OsString)]) -> io::Result<()>;
@@ -82,7 +91,6 @@ pub trait Hardware: Send + Sync {
     }
     fn edid(&self, data: &[u8]) -> io::Result<()>;
     fn telemetry(&self) -> io::Result<Option<Vec<u8>>>;
-    fn lux(&self) -> io::Result<f64>;
     fn temperature(&self) -> io::Result<f64>;
     fn brightness(&self, percent: u64) -> io::Result<()>;
 }
@@ -161,9 +169,6 @@ impl Hardware for Sim {
     }
     fn telemetry(&self) -> io::Result<Option<Vec<u8>>> {
         Ok(None)
-    }
-    fn lux(&self) -> io::Result<f64> {
-        Ok(212.)
     }
     fn temperature(&self) -> io::Result<f64> {
         Ok(48.)

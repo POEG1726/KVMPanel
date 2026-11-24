@@ -4,13 +4,13 @@ import { check, login, userWith } from './helpers.js';
 
 const DEFAULTS = {
   panel: {
-    language: 'en', orientation: 'normal', auto_brightness: true, brightness: 70, offline_sleep_min: 5,
+    language: 'en', orientation: 'normal', brightness: 70, offline_sleep_min: 5,
     thresholds: { 'cpu.tctl': 85, 'gpu.mem_junction': 95, 'mem.dimm.*': 60 },
     hidden_metrics: [],
   },
   function_key: { short: 'toggle_settings', long: 'toggle_screen' },
   usb: {
-    keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true,
+    keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: false,
     net: false, net_mode: 'ncm', acm: false, telemetry: true,
   },
   web: { language: 'auto', workspace_open: 'float', remember_float: true, menubar: 'auto_hide', title: 'KVMPanel' },

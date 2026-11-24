@@ -2,7 +2,7 @@
 
 日期：2026-11-20。检查基线：v6.18 与 v6.18.64。
 
-板级接线已按 2026-11-22 导出复核。以下构建与 QEMU 结果记录软件验证，板上接口状态以新版接线为准。 [硬件说明与引脚分配](../hardware/README.md)
+板上接口以 2026-11-24 的 Core 与 Aux 首个正式版归档为准。以下构建与 QEMU 结果记录软件验证。 [硬件说明与引脚分配](../hardware/README.md)
 
 2026-11-23 在 Ubuntu WSL 的 Linux 6.18.64 上合并构建了 RTL8211F-CG、SGM3851A 和 LT8619C 的改动，生成板级 `zImage` 和三份 DTB。三个驱动对象通过 `W=1` 编译，LT8619C 和 SGM3851A 也单独链接为 ARM 模块。组合 DTB 通过四个相关绑定的 `dt-validate`。构建记录位于 WSL 的 `~/work/KVMPanel/build/linux-phy-display-integration/`。既有 QEMU virt 记录覆盖用户态、USB 枚举和先前版本的 LT8619C、CSIC、TD4322 模块装卸。本次改动待实板验证。 [构建与测试命令](development.md#构建应用所需的内核模块和组合-dtb)
 
@@ -18,11 +18,12 @@
 | LT8619C / CSI | PC3 复位、I²C 配置、PE17 全局中断和 GPIO13 的 HDMI 5 V 读取已编译。保留标准 V4L2 子设备和独立 CSIC 驱动 | 复位和中断波形、5 V 检测、HPD/EDID、DMA、持续采集与换模式 |
 | JPEG / MJPEG | 已移植 Cedrus JPEG 编码并接入 `kvmd`，ARM 内核、DTB 和应用已构建 | 实板节点、真实吞吐、CPU 占用和采集并发 |
 | TD4322 / DSI / 背光 | 参考初始化、TE 和 DCS 亮度已编译，面板节点禁用。SGM3851A 默认开启三路输出，SWIRE 电压接口已实现并通过编码测试 | 测三路输出和 CTRL 波形，确认面板型号、电平、极性与时序 |
-| S3508 / BH1750 | I²C2 节点与内核驱动就绪；新版触摸 IRQ 接 PD14，S3508 节点禁用 | 确认触摸型号与 IRQ 极性，验证 F12 坐标和光照读数 |
+| S3508 | I²C2 节点与内核驱动就绪；触摸 IRQ 接 PD14，节点暂时禁用 | 确认触摸型号与 IRQ 极性，验证 F12 坐标 |
 | 主板控制 / 实体键 | 已核对光继电器 GPIO 和 H7 的 KEY_ADC 线路，板级 DT 已启用 GPADC0，`kvmd` 运行时读取 IIO | 核对 GPIO、GPADC 原始读数与窗口余量、实际 FUNC 响应和 STC 双键手势 |
 | 温度 / 看门狗 | D1 THS、SID 校准、thermal zone、系统 WDT 节点已编译 | 校准读数、固件所有权、喂狗与受控复位 |
 | 自身关机 | STC8 的 UART2 协议、内核最终断电帧和 Debian systemd 关机钩子已实现。模拟 UART 已验证存储清理后的准备和待断电命令 | 实测最终断电帧、文件系统状态、主轨掉电和恢复时序 |
 | C906 / HiFi4 | remoteproc、mailbox、RPMsg 和两份回环固件已构建并打包 | 两核的时钟、复位、共享内存可见性、独立及同时回环 |
+| 双麦克风 / USB Audio | DATA1 通道映射、24 位 HiFi4 直通、UAC2 与 USB 预算已接入 | PDM 时钟及两路实际声道、RPMsg 持续吞吐、Windows 枚举和录音 |
 
 ## C906、HiFi4 与 GPADC
 
@@ -30,7 +31,7 @@ C906 和 HiFi4 由 A7 上的 Linux remoteproc 加载。板级 DT 使用 CPUX mai
 
 三个驱动通过 ARMv7 `W=1` 编译，最终内核和板级 DTB 已生成。已核对两份 ELF 的加载段、RPMsg resource table 与 DT 的地址和大小，预留区和本次 FEL 镜像互不重叠。QEMU 的板外测试通过，覆盖 Buildroot 镜像启动、固件目录、诊断程序和既有基础服务。两个核的复位、时钟和 RPMsg 收发待在实板验证。
 
-H7.1 的 `KEY_ADC` 直连 STC 的 P3.2，经 Q1 连到 T113-i 的 `GPADC0`（`T113_ADC`），`GPADC1` 悬空。板级 DT 和内核配置开放 GPADC0 供 Linux 读取。GPADC0 的 IIO 设备名为 `sun20i-gpadc`。驱动每次读取 `in_voltage0_raw` 时发起一次转换，用数据就绪中断等待结果。驱动的 scale 为 1800 mV / 4096 计数。运行中的 `kvmd` 以 20 ms 周期读取，同全松开基准作比分类，设备树沿用现有 GPADC0 定义。首次接入时重编译了基础、DSI 和组合 DTB，产物与接入前逐字节一致。FUNC 单按才派发动作，双键开关机仍由 STC 独立处理。 [新版网表](../hardware/exports/2026-11-22/Netlist_Schematic2_2026-11-22.enet) · [路径覆盖与窗口](../software/app/ipkvm/README.md#机箱物理按键)
+H7.1 的 `KEY_ADC` 直连 STC 的 P3.2，经 Q1 连到 T113-i 的 `GPADC0`（`T113_ADC`），`GPADC1` 悬空。板级 DT 和内核配置开放 GPADC0 供 Linux 读取。GPADC0 的 IIO 设备名为 `sun20i-gpadc`。驱动每次读取 `in_voltage0_raw` 时发起一次转换，用数据就绪中断等待结果。驱动的 scale 为 1800 mV / 4096 计数。运行中的 `kvmd` 以 20 ms 周期读取，同全松开基准作比分类，设备树沿用现有 GPADC0 定义。首次接入时重编译了基础、DSI 和组合 DTB，产物与接入前逐字节一致。FUNC 单按才派发动作，双键开关机仍由 STC 独立处理。 [Core 正式网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet) · [路径覆盖与窗口](../software/app/ipkvm/README.md#机箱物理按键)
 
 2026-11-23 E12 版按键使用三路 2.2 kΩ 上拉，BCLK+、BCLK−、FUNC 加权分别为 33 kΩ、15 kΩ、6.8 kΩ，R46 仍为 2.49 kΩ，全部 1%。`STC_5V=5.25 V` 时全松开最高为 1.75493 V，距 AVCC 推荐下限 1.782 V 约 27.07 mV。GPADC 的输入量程为 0 至 AVCC，推荐 AVCC 为 1.782–1.818 V。更高的 `STC_5V` 可能使松开读数截幅，`kvmd` 将 4095 作为全松开样本并保留基准。 [T113-i 数据手册 §2.11.10、表 5-2](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) · [按键电阻和标称电压](../hardware/T113_signal_allocation.csv)
 
@@ -74,6 +75,16 @@ printf '%s\n' '4600000 -2500000 6100000' > /sys/bus/platform/devices/pmic/voltag
 
 T113-i 手册 USB2.0 OTG 一节给出 EP1–EP5 各一个 IN、一个 OUT，FIFO 共 8 KiB + 64 B。默认组合实测用 4 IN / 1 OUT。6.18.64 的 sunxi MUSB 五端点表按每方向 512 B 单缓冲配置。脚本在绑定前计算预算，dummy_hcd 无法测出 T113-i 的端点上限或 FIFO 行为。MUSB、冷启动 BIOS、Windows hidapi 和实际多 LUN 主机兼容性待实板验证。
 
+## 双麦克风与 USB 音频
+
+板级驱动支持两颗 ICS-41351 共用 PB12（DMIC_CLK）和 PB10（DMIC_DATA1）。外侧 SELECT 接 3.3 V，按左声道进入 PCM 通道 0，内侧 SELECT 接 GND，按右声道进入通道 1。麦克风手册中的 DATA1/DATA2 是同一根 PDM 数据线上的两个时隙。T113-i 的 DATA1 是物理引脚。板级 DTS 选择 lane 1，驱动使能 DMIC_EN 的 bit 2/3，并把物理时隙 2/3 映射到两个 FIFO 输出。板级内核配置禁用 GPIO 和 PWM 蜂鸣器驱动。正式网表确认 Core U13 的 SELECT 为 GND、Aux U13 为 3.3 V，CLK 和 DATA1 由 Core H6 接往 Aux H1。STC 工具的 UPDATE_HOLD 按正式版使用 PG11。实板待确认麦克风及 PCM 声道。 [麦克风手册](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf) · [DMIC 驱动补丁](../software/os/linux/patches/0010-sunxi-dmic-data-lane.patch)
+
+音频桥以 48 kHz 让 T113-i DMIC 使用 64× 硬件抽取，PB12 的目标 PDM 时钟是 3.072 MHz。这是 T113-i 标准采样档位的最高 PDM 时钟，也是在麦克风 2.97–3.3 MHz 高性能模式内的典型值。麦克风由时钟选模式，SELECT 用来选声道。Linux 输出 48 kHz 双声道 S24_LE，经 RPMsg 送到 HiFi4，当前取外侧通道并打包成 48 kHz 单声道 S24_3LE，再送入 UAC2。沿用 DMIC 驱动的硬件高通设置。软件抽取和滤波待定。 [T113-i 用户手册 §8.2.5.3](https://www.scribd.com/document/995591368/T113-i-Series-User-Manual-V2-2) · [麦克风手册表 2、6](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf)
+
+在 KVM 的「USB 功能」启用麦克风并应用后，Windows 10 1703 及以上可用内置 USB Audio 2.0 驱动识别 KVMPanel 麦克风。麦克风默认关闭，启用默认组合后合计 **5 IN / 1 OUT**。麦克风功能占一个等时 IN，USB 音频 OUT 和控制中断端点均关闭。合并鼠标后，麦克风与 NCM、RNDIS 或 ACM 同开仍需 6 个 IN，须再释放一个 IN。Dashboard 显示音频桥的启动、就绪和不可用状态。「就绪」表示桥已向 USB 音频播放进程送出 PCM。 [Windows USB Audio 2.0 驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers)
+
+使用包含本次 HiFi4 固件和 ALSA 工具的镜像。首次上板先测 PB12 并分别对着两个声孔录音，核对 PCM 声道顺序、纯风扇和说话时的电平。随后在 Windows 选择 KVMPanel 输入，验证录音、停止重开、USB 重枚举和默认组合的键鼠、遥测、虚拟介质。HiFi4 降噪候选是带语音保护的 NLMS。用内侧通道估计与主通道相关的风扇噪声，人声出现时冻结自适应并降低抵消量。装好外壳后，用两路实录和外侧原声比较，再定参数。 [镜像准备](../software/os/debian/README.md)
+
 ## LT8619C 和并行 CSI
 
 U26 的 D8–D15 接到 CSI_D0–7，控制 I²C 使用 PE14/PE15、七位地址 0x32。Linux 探测时保持 PC3（LT_RESET_N）为低 100 ms，释放后等待至少 50 ms，再通过 I²C 识别芯片、初始化接收器、写入 EDID，并控制 HPD 和 BT.656 输出。默认 EDID 1.3 首选 1080p30，另含 720p60 和 VGA。寄存器 0x6089 选择内部参考，REXT 接 1.8 V。配置随驱动启动写入芯片寄存器和 EDID RAM。 [Rockchip 源码](https://github.com/rockchip-linux/kernel/blob/develop-6.1/drivers/media/i2c/lt8619c.c) · [Lontium 产品资料](https://www.lontiumsemi.com/uploadfile/202410/9301611728be52d.pdf)
@@ -101,9 +112,9 @@ T113-i VE 的 JPEG/MJPEG 编码规格为最高 1080p60。本板 HDMI 输入受 L
 
 实板先在 `/sys/class/video4linux/video*/name` 找到 `cedrus-enc`，确认该节点的输出队列列出 NV12，采集队列列出 JPEG。用低分辨率测试帧核对 JPEG 尺寸、颜色和 VE 完成中断，再走 HDMI → CSI → `kvmd` → KVM 网页。验证 720p60 和 1080p30 的稳定帧率、CPU 占用、无信号重连和质量切换，用 `KVMD_MJPEG_DEVICE=off` 对照软件编码。QEMU 无 T113 VE 模型，硬件 JPEG、IOMMU DMA 和实际吞吐待实板验证。
 
-## 触摸、光照、SD 和 GPIO
+## 触摸、SD 和 GPIO
 
-I²C2 的 PD20/PD21 分别通过 U18.W18/V18 接 SCL/SDA。总线经 R19/R18 上拉到 Q10 切换后的 `VCC_PD_1V8`。BH1750 U6.2 的 ADDR 接地，7 位地址为 0x23。S3508 卖家参考地址为 0x20，采用 RMI4 I²C/F12。CN2.35 TOUCH_IT 接 PD14，CN2.5 TOUCH_RST 接 PD19，触摸节点暂时禁用。待实板核对 S3508 型号、IRQ 电平、触点方向与 BH1750 的 IIO 读数。
+I²C2 的 PD20/PD21 分别通过 U18.W18/V18 接 SCL/SDA。总线经 R19/R18 上拉到 Q10 切换后的 `VCC_PD_1V8`。软件已关闭 BH1750 驱动并移除 0x23 节点。S3508 卖家参考地址为 0x20，采用 RMI4 I²C/F12。MIPI1.35 TOUCH_IT 接 PD14，MIPI1.5 TOUCH_RST 接 PD19，触摸节点暂时禁用。待实板核对 S3508 型号、IRQ 电平、触点方向。
 
 CARD1 的数据、时钟和命令接 PF0–PF5，CD 接 PF6。组合 DTB 启用 `mmc0`，用轮询检测插拔，待确认 CD 极性后可改用 PF6。卡电源 `vmmc` 固定为 `3V3_MAIN`，U18.F4（VCC-PF）接 `1V8`。板级 pinctrl 的 `pf-vqmmc` 选择 PF 信号电压，由 MMC 栈在卡时钟停止后请求。
 
