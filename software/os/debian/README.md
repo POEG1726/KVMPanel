@@ -5,7 +5,7 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 ## 从 SD 启动
 
 1. 使用 `kvmpanel-debian13-armhf.img`，若拿到的是 `.img.xz` 就先解压。选一张至少 4 GB 的 microSD，将镜像写入整张卡。写入会覆盖分区表和卡上数据。
-2. 将卡插入 CARD1，接 USB2 串口看 UART0，参数为 115200 8N1。默认启动项为 3.3 V 的 SD High Speed。UHS 是独立菜单项，先在实板验证 PF 电平、调谐及读写，再切换。
+2. 将卡插入 CARD1，接 USB2 串口看 UART0，参数为 4,000,000 8N1、无流控。默认启动项为 3.3 V 的 SD High Speed。UHS 是独立菜单项，先在实板验证 PF 电平、调谐及读写，再切换。
 3. 第一次启动按串口提示设置 root 密码，然后用 `root` 登录。用 `vim --version`、`findmnt /data`、`ip -4 addr show eth0` 和 `systemctl status kvmd` 检查系统。网口默认通过 DHCP 获取地址，`kvmd` 按既有流程初始化账号。
 
 镜像大小为 2 GiB。MBR 后的第 16 扇区放 Allwinner SPL/U-Boot，第一分区是包含 `/boot/extlinux/extlinux.conf` 的 ext4 根分区，第二分区挂到 `/data`。KVM 持久配置位于 `/data/kvmd`，SD 文件通过 `/mnt/sd` 访问 `/data/sd`。更换已有镜像时先备份第二分区。需要存放大于 508 MiB 的介质文件时，写卡后可将第二分区及其 ext4 扩至卡的剩余空间。 [U-Boot Allwinner 启动](https://docs.u-boot.org/en/latest/board/allwinner/sunxi.html) · [extlinux](https://docs.u-boot.org/en/latest/develop/bootstd/extlinux.html)
@@ -16,7 +16,7 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 
 ### AUX-PWR / DBG 串口速率
 
-UART0 通过 CH343K 接电脑，启动控制台使用 115200 8N1。全志 T113-i 数据手册 §2.11.4 给出两档上限：APB 为 24 MHz 时 1.5 Mbaud，为 64 MHz 时 4 Mbaud。当前 SD 用的 SPL 在 `clock_init_uart()` 中将 CCU 的 `0x524` 写为 0，选择 24 MHz 晶振、分频 1。实板启动后可在 debugfs 的 `/sys/kernel/debug/clk/clk_summary` 核对 `apb1` 和 `bus-uart0` 的实际频率。UART0 只有 TX/RX，高速连续收发待实测。 [T113-i 数据手册](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Datasheet_V1.4.pdf) · [CH343K 型号参数](https://www.wch-ic.com/products/productsCenter/mcuInterface?categoryId=1)
+UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 控制台和串口数据使用 4 Mbaud。SPL 将共享 APB1 设为 64 MHz，已完成离线构建。上板时核对实际时钟及高速双向连续收发。115200 的恢复镜像走独立 FEL 配置。 [时钟与实测](../../../docs/linux-6.18.md#t113-i-时钟与-uart0) · [FEL 恢复](../u-boot/README.md#构建)
 
 ### KVM 与断电
 
@@ -39,10 +39,11 @@ work="$HOME/work/KVMPanel"
 ubsrc="$work/upstream/u-boot"
 ubout="$work/build/u-boot-kvmpanel-sd"
 stage="$ubsrc/dts/upstream/src/arm/allwinner"
-patch="$project/software/os/u-boot/patches/0001-sunxi-configure-sdc0-drive-and-dram-mr1.patch"
 
-git -C "$ubsrc" apply --reverse --check "$patch" 2>/dev/null ||
-    git -C "$ubsrc" apply "$patch"
+for patch in "$project/software/os/u-boot/patches/"*.patch; do
+    git -C "$ubsrc" apply --reverse --check "$patch" 2>/dev/null ||
+        git -C "$ubsrc" apply "$patch"
+done
 for file in sun8i-t113i-kvmpanel.dts kvmpanel-stc-power.dtsi; do
     source="$project/software/os/linux/dts/$file"
     test -e "$stage/$file" || ln -s "$source" "$stage/$file"
@@ -53,10 +54,13 @@ source="$project/software/os/u-boot/$file"
 test -e "$stage/$file" || ln -s "$source" "$stage/$file"
 cmp "$source" "$stage/$file"
 mkdir -p "$ubout"
-cp "$project/software/os/u-boot/configs/kvmpanel_fel_defconfig" "$ubout/.config"
+"$ubsrc/scripts/kconfig/merge_config.sh" -m -O "$ubout" \
+    "$project/software/os/u-boot/configs/kvmpanel_fel_defconfig" \
+    "$project/software/os/u-boot/configs/kvmpanel_sd_ab.fragment"
 "$ubsrc/scripts/config" --file "$ubout/.config" --set-str DEFAULT_DEVICE_TREE allwinner/sun8i-t113i-kvmpanel-sd
 make -C "$ubsrc" O="$ubout" CROSS_COMPILE=arm-linux-gnueabihf- olddefconfig
 make -C "$ubsrc" O="$ubout" CROSS_COMPILE=arm-linux-gnueabihf- -j"$(nproc)"
+make -C "$ubsrc" O="$ubout" CROSS_COMPILE=arm-linux-gnueabihf- u-boot-initial-env
 ```
 
 用 [现有应用交叉构建](../../../docs/development.md#构建-kvmd-与验证镜像) 准备 Buildroot 的 `target/` 目录，使用当前代码重新构建 `kvmd` 和 `kvmpanel-stc-power`。这里只取静态应用和 USB 脚本。若启用了 `BR2_PACKAGE_KVMPANEL_AMP`，也会带上 C906 和 HiFi4 的回环固件及调试程序。固件若由另一份 Buildroot 构建提供，可通过 `BUILDROOT_AMP_TARGET` 指定其 `target/`。网页按 [网页构建说明](../../app/web/README.md) 生成 `dist/`。下例可将 `kout` 和 `bout` 改为已有构建目录。使用 WSL 时，把输出目录放在 Linux 文件系统，以保留根文件系统的所有权和权限。

@@ -2,6 +2,12 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## UART0 4 Mbaud 与 SoC 时钟
+
+核对日期 2026-11-25。
+
+- 已构建 SD/FEL U-Boot、115200 恢复配置和四份 Linux DTB，检查了 64 MHz APB1 和 UART 除数。待实板测量 UART、USB、SD 和共享 PLL 外设。 [时钟树与测点](docs/linux-6.18.md#t113-i-时钟与-uart0)
+
 ## Windows AUX 串口升级
 
 核对日期 2026-11-25。
@@ -31,13 +37,3 @@
 - **Dashboard**。Home、AI、Apps、Media、Settings 横向滑动，FUNC 可切换到设置和返回。原生和 ARM 静态构建通过。同一无屏夹具在原生和 ARM QEMU 覆盖触摸横滑、四方向、离线主页、USB 设置、配额、应用排行及媒体。Rust 114 项和 Mock 82 项通过。 [Dashboard](software/app/dashboard/README.md)
 - **Windows 卡片**。Codex App Server 与 Claude Code status line、应用 CPU/内存/I/O/GPU 和 Windows 媒体均接入。Windows x64 全量构建与主机通道自测通过。离线验证配额解析、真零和缺值、同应用进程归组、封面压缩及控制去重。 [Windows 接入](software/app/pc-telemetry/README.md#usb-dashboard-卡片)
 - **剩余**。实板测试管理登录、USB 重新枚举、触摸、真实账号和播放器。OCR 等 T113 性能验证后确定实现。 [进度](docs/software-progress.md)
-
-## 正式版归档、手动背光和数字麦克风
-
-核对日期 2026-11-24。
-
-- **归档**。Core 和 Aux 的 PDF、ENET 共四份，与用户提供的文件逐字节一致。已移除 2026-11-22 导出。Core 网表确认 PB12/PB10 接 DMIC，PG11 接 UPDATE_HOLD，RTL8211F-CG 使用 X4 的 25 MHz 无源晶体。 [正式归档](hardware/README.md)
-- **代码**。关闭 BH1750，移除自动亮度及光照字段。旧配置保留手动亮度。网页以 10 个百分点步进，FUNC 循环 10% 到 100%，离线息屏仍可配置。DMIC 以 48 kHz 采样双路 PCM，HiFi4 取 Aux 通道送给 UAC2。USB 麦克风默认关闭，默认组合开启后占 5 IN / 1 OUT。STC 工具按正式网表使用 PG11。
-- **构建**。Linux 6.18.64 ARM zImage、三份 DTB、ARM 静态 kvmd、Dashboard、STC 工具、C906/HiFi4 ELF 和网页已构建。内核和两份 ELF 在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-mic` 与 `~/work/KVMPanel/build/t113-amp-mic`。DTB 已核对 BH1750 节点不存在，组合 DTB 保留触摸节点并启用 DATA1。
-- **模拟**。Rust 111 项（含 gadget 脚本全部 512 种端点组合）、Mock 82 项、网页 182 项及可写 GPADC 文件的 FUNC 步进测试通过。STC ISP 模拟通过。
-- **实板待测**。测 PDM 时钟和左右通道、HiFi4 吞吐、Windows 枚举和录音、手动背光及息屏恢复。实板复测 FUNC 亮度步进。验证 PG11 的供电与复位保持时序后再尝试 STC 在线升级。 [音频验证入口](docs/linux-6.18.md#双麦克风与-usb-音频) · [STC 更新入口](software/firmware/stc8/README.md#在线升级)

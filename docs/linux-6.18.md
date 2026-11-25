@@ -26,6 +26,31 @@
 | 双麦克风 / USB Audio | DATA1 通道映射、24 位 HiFi4 直通、UAC2 与 USB 预算已接入 | PDM 时钟及两路实际声道、RPMsg 持续吞吐、Windows 枚举和录音 |
 | CPU DVFS | 独立 DTB 接入厂商 OPP、SID 分档和 PE16 PWM7 调压。ARM 内核和 DTB 已构建 | 上电至 Linux 接管前的电压、PWM 波形、换档与负载稳定性 |
 
+## T113-i 时钟与 UART0
+
+USB2（AUX-PWR / DBG）的 CH343K 连到 T113-i 的 UART0 PB8/PB9。新版 KVMPanel 的 SD 和 FEL SPL、U-Boot 及 Linux 控制台默认用 **4,000,000、8N1、无流控**。`ttyS0` 的调试和数据共用这对 TX/RX。CH343K 手册支持 4 Mbaud，芯片上限为 6 Mbaud。UART2 与 STC8 的应用协议仍设为 9600 8N1，ISP 继续使用协议原有速率。 [正式版接线](../hardware/README.md) · [CH343 数据手册](https://www.wch.cn/downloads/CH343DS1.PDF.html?type=en)
+
+APB1（CCU `0x02001524`）供给 UART0–5 和 TWI0–3。它从 HOSC、32 kHz、PSI 或 PLL_PERI(1X) 取时钟，只支持整数分频。原来用 24 MHz HOSC，UART 的 16 倍过采样限制到 1.5 Mbaud。手册列出的 4 Mbaud 配置需要 64 MHz 和 `DLL=1、DLH=0`。用原 600 MHz 外设 PLL 分频得到的最接近频点为 `600/9=66.667 MHz`，对应 4.167 Mbaud，有约 +4.17% 的误差。T113-i 手册的 UART 寄存器表没有定义 DesignWare 小数分频寄存器，4 Mbaud 配置使用整数分频。 [全志 T113-i 用户手册 V1.5，CCU 与 UART](https://whycan.com/files/202304/T113-I/T113-i_User_Manual_V1.5.pdf) · [全志数据手册 §2.11.4](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf)
+
+新版 SPL 以 24 MHz 晶振和 `N=96、P0=2、P1=3` 产生 576 / 1152 / 768 MHz 三路 PLL_PERI 输出，再将 APB1 切到 `576/9=64 MHz`。U-Boot 配置的 NS16550 输入为 64 MHz，Linux 的 8250_dw 从 CCU 的 `bus-uart0` gate 读取 64 MHz。FEL 的显式 earlycon 沿用 SPL 的分频。115200 恢复镜像回到 600 MHz 外设 PLL 和 24 MHz APB1。 [U-Boot 补丁](../software/os/u-boot/patches/0002-sunxi-r528-uart-4m.patch) · [FEL 与恢复构建](../software/os/u-boot/README.md)
+
+| 时钟域 | 新版默认配置或推算值 | 可确认的上限或参考 |
+| --- | --- | --- |
+| 板上参考 | X1 HOSC 24 MHz；X2 LOSC 32.768 kHz；RTL8211F X4 25 MHz | 固定晶振 |
+| 两核 Cortex-A7 | SPL 初始化 408 MHz，DRAM 初始化后 1008 MHz。CPU AXI 和 CPU APB 在 1008 MHz 时分别为 504、252 MHz | Tina OPP 对 BGA 最高 1200 MHz，QFN 分档最高 1104 MHz。普通 DTB 固定在启动配置，另有 DVFS 测试 DTB |
+| DDR3、MBUS | PLL_DDR 1584 MHz，DDR3 CK 792 MHz，即 1584 MT/s。MBUS 为 396 MHz | 芯片手册 DDR3 CK 800 MHz。MBUS 随 DRAM 时钟分频 |
+| PLL_PERI | 1X 576 MHz、2X 1152 MHz、800M 分支 768 MHz | 手册推荐 600 / 1200 / 800 MHz，建议保持 2X 为 1200 MHz |
+| PSI/AHB、APB0 | PLL_PERI(1X) 除以 3 和 6，分别为 192、96 MHz。恢复配置为 200、100 MHz | 200、100 MHz 是原实现工作点。现有资料未列各自的独立额定上限 |
+| APB1、UART0 | 64 MHz，4 Mbaud。恢复配置 24 MHz、115200 baud | 手册给出 24 MHz 时 1.5 Mbaud、64 MHz 时 4 Mbaud |
+| C906 / HiFi4 | 板级配置请求 800 / 600 MHz。按所选 PLL 父时钟分别为 768 / 576 MHz，远端核启动后核对 | 创龙的 T113-i 核心板列出 1008 / 600 MHz。KVMPanel 实板频率上限待验证 |
+| SMHC0 | Linux High Speed 请求 50 MHz，从新版 PLL 分频推算 48 MHz。UHS 菜单的 SDR50 请求 100 MHz，推算 96 MHz | SoC 手册的 1.8 V SDR 上限为 150 MHz，板级速率还取决于卡、模式与调谐 |
+| USB0 / USB1 | OHCI 的 12 MHz 改从 HOSC ÷ 2，两个时钟保持 12 MHz | USB 2.0，高速线路 480 Mbit/s。USB PHY、BROM FEL 及 SPL 返回 FEL 后的通信待测 |
+| RTL8211F / RGMII | PHY 使用 X4 25 MHz，在 1 Gbit/s 模式 RGMII TX/RX 时钟各为 125 MHz | PHY 独立晶振，实际速率由协商决定。片内从 PLL_PERI 分出的 25 MHz 输出未用于 PHY |
+| CSI、VE、DSI | CSI 内部请求 300 MHz，共用 PLL 路径变为 288 MHz。VE 请求 600 MHz，有独立 PLL_VE。DSI 面板参考像素时钟 140.640 MHz，启用面板后核对 | 手册列出 PLL_VE 最高 600 MHz、PLL_VIDEO 1X 最高 297 MHz。CSI 引脚像素时钟随视频模式变化 |
+| DMIC、LEDC、触摸 I²C | DMIC 48 kHz，PDM 3.072 MHz。LEDC 取 HOSC 24 MHz，WS2812 采用 800 kbit/s。触摸 I²C 目标 100 kHz | DMIC 最高采样率 48 kHz，TWI 支持 400 kbit/s 高速模式 |
+
+以上值来自网表、寄存器和构建配置。全志建议 PLL_PERI(2X) 保持 1200 MHz，因此新配置需要整板复测。已编译 4 Mbaud SD 和 FEL、115200 FEL 恢复版及四份板级 DTB。上板时读取 `/sys/kernel/debug/clk/clk_summary` 的 `pll-periph0`、`psi-ahb`、`apb0`、`apb1` 和 `bus-uart0`，测 UART0 的 250 ns 位宽及连续双向流量。再核对 USB FEL 传输、USB gadget 和 Host、SD 冷启动和速率、RGMII、远端核和 CSI。 [T113-i 芯片规格](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) · [创龙核心板参数](https://www.tronlong.com/productinfo188.html) · [Linux CCU](https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/clk/sunxi-ng/ccu-sun20i-d1.c?h=v6.18.64)
+
 ## CPU DVFS
 
 DVFS 使用单独的 `sun8i-t113i-kvmpanel-dvfs.dtb` 和 `kvmpanel-dvfs.fragment`。常规三份 DTB 的 PWM 控制器保持禁用。测试配置以 `userspace` governor 启动，在读到的启动频点上做初测。逐档验证后可切换到 `schedutil`，由 Linux 随负载选档。 [测试设备树](../software/os/linux/dts/sun8i-t113i-kvmpanel-dvfs.dts) · [配置片段](../software/os/linux/configs/kvmpanel-dvfs.fragment)

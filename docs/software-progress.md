@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **UART0 4 Mbaud 启动配置**。核对 SPL 分频、SD/FEL U-Boot、四份 DTB 和 Buildroot 串口配置，另建 115200 恢复配置。共享 PLL 和整板外设待实板复测。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
+
 - **Windows AUX 串口升级入口**。托盘可选 CH343K 串口与本地包，使用 4 Mbaud 和分块 CRC32，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
 
 - **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端，ARM QEMU 已验证宿主密码登录与来宾客户端密钥登录。 [入口](../software/os/debian/README.md#ssh-登录)

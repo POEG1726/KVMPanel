@@ -174,7 +174,7 @@ python3 "$project/software/os/linux/qemu-smoke.py" --diagnostics \
 
 ## 首次上板
 
-1. 用 USB1 进 FEL，USB2 看 115200 8N1 串口。按 [FEL 加载步骤](../software/os/u-boot/README.md) 从 RAM 进 SPL 和 U-Boot，用 `bdinfo` 核对是否探测到 512 MiB。使用诊断镜像时，把加载步骤里的 `initramfs` 指向 `$dout/images/rootfs.cpio.gz` 并按实际文件重新计算 `rdsize`。
+1. 用 USB1 进 FEL，USB2 用 4,000,000 8N1、无流控查看串口。保留 115200 8N1 的恢复镜像。按 [FEL 加载步骤](../software/os/u-boot/README.md) 从 RAM 进 SPL 和 U-Boot，用 `bdinfo` 核对是否探测到 512 MiB。使用诊断镜像时，把加载步骤里的 `initramfs` 指向 `$dout/images/rootfs.cpio.gz` 并按实际文件重新计算 `rdsize`。
 2. 进入 Linux 后确认 root 登录、`cat /sys/devices/system/cpu/online` 为 `0-1`，并用 `cat /proc/meminfo` 和 `memtester 128M 1` 检查内存。记录可用内存和串口输出。
 3. 插入测试 U 盘，检查 `lsusb`、`dmesg` 和新出现的块设备，再做只读读取。检查 `/sys/class/udc` 是否有 MUSB 控制器，USB0 的 Linux 枚举需要配置 gadget 功能。
 4. 网口和 microSD 分开验证。网口用 `ip link set eth0 up`、`ethtool eth0` 检查链路，再用 `udhcpc -n -q -i eth0` 获取地址并测试收发。CARD1 用组合 DTB 验证。先测 PF 识别时的 3.3 V 和 UHS 协商后的 1.8 V，再用 `dmesg` 和 `/sys/kernel/debug/mmc0/ios` 核对模式、实际频率、容量与只读读取。

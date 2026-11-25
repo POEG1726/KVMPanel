@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+#include "sun8i-t113i-kvmpanel.dts"
+
+&{/chosen} {
+	stdout-path = "serial0:115200n8";
+};

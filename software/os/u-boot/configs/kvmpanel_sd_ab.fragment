@@ -1,0 +1,9 @@
+# CONFIG_ENV_IS_NOWHERE is not set
+CONFIG_ENV_IS_IN_MMC=y
+CONFIG_ENV_REDUNDANT=y
+CONFIG_ENV_SIZE=0x10000
+CONFIG_ENV_OFFSET=0x200000
+CONFIG_ENV_OFFSET_REDUND=0x220000
+CONFIG_CMD_WDT=y
+CONFIG_USE_BOOTCOMMAND=y
+CONFIG_BOOTCOMMAND="if test \"${kv_active}\" != 2; then setenv kv_active 1; fi; setenv kv_slot ${kv_active}; if test \"${kv_try}\" = 1 || test \"${kv_try}\" = 2; then setenv kv_next ${kv_try}; setenv kv_try; if saveenv && wdt dev watchdog@20500a0 && wdt start 16000; then setenv kv_slot ${kv_next}; fi; fi; if part uuid mmc 0:${kv_slot} kv_root; then sysboot mmc 0:${kv_slot} any ${scriptaddr} /boot/extlinux/extlinux.conf; fi; reset"

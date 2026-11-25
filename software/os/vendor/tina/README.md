@@ -44,7 +44,7 @@ STM32MP1 表 9 给出低半字节 `0x9` = 48 Ω、`0xb` = 40 Ω、`0xf` = 30 Ω�
 
 ## 先从 RAM 加载 Linux
 
-本项目使用主线 U-Boot 的 R528 DDR3 实现及上述板级值，用 USB FEL 在 RAM 中运行 SPL 和 U-Boot，再传入 `zImage`、本板 DTB、Buildroot `rootfs.cpio.gz`。网表确认 USB1 直连 SoC USB0，USB2 经 CH343K 接 UART0 PB8/PB9。上板后检查 SPL 训练、内存容量、内存读写和内核的 CPU 上线数。 [FEL 启动配置](../../u-boot/README.md)
+本项目使用主线 U-Boot 的 R528 DDR3 实现及上述板级值，用 USB FEL 在 RAM 中运行 SPL 和 U-Boot，再传入 `zImage`、本板 DTB、Buildroot `rootfs.cpio.gz`。网表确认 USB1 直连 SoC USB0，USB2 经 CH343K 接 UART0 PB8/PB9。本项目的 SPL 从 4 Mbaud 打印，保留 115200 恢复编译选项。Tina 的原厂 Boot0 和预编译镜像沿用其自身配置。上板后检查 SPL 训练、内存容量、内存读写和内核的 CPU 上线数。 [FEL 启动配置](../../u-boot/README.md)
 
 ## microSD 冷启动
 
