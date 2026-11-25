@@ -88,6 +88,7 @@ void ddr5_close(Ddr5 *ddr5);
 
 /** Discover and update the KVMPanel HID collection. */
 Usb *usb_open(void);
+DEVINST usb_parent(const Usb *usb);
 UsbResult usb_send(Usb *usb, const Sample *sample, BOOL send_labels, HANDLE interrupt);
 HANDLE usb_input_event(const Usb *usb);
 void usb_configure(Usb *usb, uint64_t session, unsigned interval, BOOL clipboard);

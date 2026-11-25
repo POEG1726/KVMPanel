@@ -653,6 +653,167 @@ static UsbResult exchange(Usb *usb, cJSON *json, cJSON **response, HANDLE cancel
     return result;
 }
 
+typedef UsbResult (*UpdateExchange)(void *context, cJSON *message, cJSON **answer, HANDLE cancel);
+
+static UsbResult update_exchange(void *context, cJSON *message, cJSON **answer, HANDLE cancel)
+{
+    return exchange(context, message, answer, cancel, HOST_TRANSFER_MS);
+}
+
+static const wchar_t *update_login_error(const cJSON *answer)
+{
+    const char *error = string_item(answer, "error");
+    if (error && strcmp(error, "invalid_credentials") == 0)
+        return L"KVMPanel 用户名或密码错误。";
+    if (error && (strcmp(error, "rate_limited") == 0 || strcmp(error, "locked") == 0))
+        return L"KVMPanel 暂时限制登录，请稍后重试。";
+    return L"无法通过 HID 登录 KVMPanel，请检查连接。";
+}
+
+static const wchar_t *update_request_error(const cJSON *answer)
+{
+    const char *error = string_item(answer, "error");
+    if (error && (strcmp(error, "in_use") == 0 || strcmp(error, "share_busy") == 0))
+        return L"虚拟介质或共享盘仍在使用。请先在电脑上安全弹出，再从 KVMPanel 收回介质后重试。";
+    if (error && (strcmp(error, "forbidden") == 0 || strcmp(error, "unauthenticated") == 0))
+        return L"当前 KVMPanel 账号没有更新权限，或需要重新登录。";
+    if (error && strcmp(error, "busy") == 0)
+        return L"KVMPanel 正在处理另一项升级或 USB 切换。";
+    if (error && strcmp(error, "unknown_method") == 0)
+        return L"当前板端软件不支持 WinUSB 升级模式。";
+    return L"KVMPanel 未确认切换至 USB 升级模式。";
+}
+
+/** Keep the HID account token independent of the settings window and hand off only the ticket. */
+static UsbResult update_enroll(UpdateExchange rpc, void *context, const char *username,
+                               char password[UPDATE_PASSWORD_BYTES], HANDLE cancel,
+                               UpdateAccess *access, UpdateResult *result)
+{
+    cJSON *message = method("auth.login");
+    const BOOL encoded = cJSON_AddStringToObject(message, "username", username) &&
+                         cJSON_AddStringToObject(message, "password", password);
+    SecureZeroMemory(password, UPDATE_PASSWORD_BYTES);
+    cJSON *answer = NULL;
+    UsbResult state = encoded ? rpc(context, message, &answer, cancel) : USB_INTERRUPTED;
+    free_message(message);
+    const wchar_t *detail = update_login_error(answer);
+    if (state != USB_OK || !successful(answer))
+        goto done;
+
+    const cJSON *data = cJSON_GetObjectItemCaseSensitive(answer, "data");
+    char *session = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(data, "token"));
+    message = method("update.bulk");
+    const BOOL first_login = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(data, "must_change_password"));
+    const BOOL authorized = session && *session && !first_login &&
+                             cJSON_AddStringToObject(message, "token", session);
+    if (session)
+        SecureZeroMemory(session, strlen(session));
+    if (!authorized) {
+        free_message(message);
+        detail = first_login ? L"请先在 KVMPanel USB 设置或网页中修改出厂密码。" :
+            L"KVMPanel 未返回有效的 HID 登录会话。";
+        goto done;
+    }
+    cJSON_Delete(answer);
+    answer = NULL;
+    access->may_switch = TRUE;
+    state = rpc(context, message, &answer, cancel);
+    free_message(message);
+    detail = update_request_error(answer);
+    if (state == USB_OK && answer && !successful(answer))
+        access->may_switch = FALSE;
+    if (state != USB_OK || !successful(answer))
+        goto done;
+
+    data = cJSON_GetObjectItemCaseSensitive(answer, "data");
+    char *ticket = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(data, "ticket"));
+    if (ticket) {
+        if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(data, "accepted")) &&
+            strlen(ticket) == UPDATE_TICKET_BYTES - 1 &&
+            strspn(ticket, "0123456789abcdef") == UPDATE_TICKET_BYTES - 1) {
+            strcpy_s(access->ticket, sizeof(access->ticket), ticket);
+            detail = NULL;
+        }
+        SecureZeroMemory(ticket, strlen(ticket));
+    }
+    if (detail)
+        detail = L"板端返回了无效的 USB 升级凭证。";
+done:
+    cJSON_Delete(answer);
+    if (WaitForSingleObject(cancel, 0) == WAIT_OBJECT_0 && !access->ticket[0])
+        detail = L"已取消 USB 升级。";
+    if (detail)
+        wcscpy_s(result->message, _countof(result->message), detail);
+    return state;
+}
+
+UsbResult companion_update_enroll(Usb *usb, const char *username, char password[UPDATE_PASSWORD_BYTES],
+                                  HANDLE cancel, UpdateAccess *access, UpdateResult *result)
+{
+    return update_enroll(update_exchange, usb, username, password, cancel, access, result);
+}
+
+typedef struct {
+    unsigned requests;
+    BOOL first_login;
+    const char *error;
+} EnrollFixture;
+
+static UsbResult test_enroll_exchange(void *context, cJSON *message, cJSON **answer, HANDLE cancel)
+{
+    (void)cancel;
+    EnrollFixture *fixture = context;
+    const char *name = string_item(message, "method");
+    if (fixture->requests++ == 0) {
+        const char *user = string_item(message, "username"), *pass = string_item(message, "password");
+        if (!name || !user || !pass || strcmp(name, "auth.login") || strcmp(user, "tester") ||
+            strcmp(pass, "sample-password"))
+            return USB_INTERRUPTED;
+        *answer = cJSON_Parse(fixture->first_login
+            ? "{\"ok\":true,\"data\":{\"token\":\"test-session\",\"must_change_password\":true}}"
+            : "{\"ok\":true,\"data\":{\"token\":\"test-session\",\"must_change_password\":false}}");
+    } else {
+        const char *session = string_item(message, "token");
+        if (!name || !session || strcmp(name, "update.bulk") || strcmp(session, "test-session"))
+            return USB_INTERRUPTED;
+        if (fixture->error) {
+            *answer = error_reply(fixture->error);
+        } else {
+            *answer = cJSON_Parse("{\"ok\":true,\"data\":{\"accepted\":true,"
+                "\"ticket\":\"0123456789abcdef0123456789abcdef\"}}");
+        }
+    }
+    return *answer ? USB_OK : USB_INTERRUPTED;
+}
+
+/** Verify exactly two HID exchanges, safe media refusal and first-login behavior. */
+int companion_update_test(void)
+{
+    const HANDLE cancel = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!cancel)
+        return 10;
+    static const EnrollFixture cases[] = {{0}, {.error = "in_use"}, {.first_login = TRUE}};
+    int code = 0;
+    for (unsigned i = 0; i < _countof(cases); ++i) {
+        EnrollFixture fixture = cases[i];
+        UpdateAccess access = {0};
+        UpdateResult result = {0};
+        char password[UPDATE_PASSWORD_BYTES] = "sample-password";
+        const UsbResult state = update_enroll(test_enroll_exchange, &fixture, "tester",
+                                              password, cancel, &access, &result);
+        if (state != USB_OK || password[0] || fixture.requests != (i == 2 ? 1u : 2u) ||
+            access.may_switch != (i == 0) ||
+            (i == 0 && (strcmp(access.ticket, "0123456789abcdef0123456789abcdef") || result.message[0])) ||
+            (i == 1 && (access.ticket[0] || !wcsstr(result.message, L"安全弹出"))) ||
+            (i == 2 && (access.ticket[0] || !wcsstr(result.message, L"出厂密码")))) {
+            code = 11 + (int)i;
+            break;
+        }
+    }
+    CloseHandle(cancel);
+    return code;
+}
+
 static UsbResult authorized_get(Usb *usb, cJSON **result, HANDLE cancel)
 {
     cJSON *query = method("config.get");

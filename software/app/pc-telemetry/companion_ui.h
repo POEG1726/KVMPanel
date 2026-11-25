@@ -8,6 +8,7 @@
 #define _COMPANION_UI_H_
 
 #include "telemetry.h"
+#include "usb_update.h"
 
 enum { WM_COMPANION_REPLY = WM_APP + 4 };
 
@@ -24,5 +25,10 @@ void companion_ui_detach(void);
 ULONGLONG companion_ui_deadline(void);
 BOOL companion_ui_peer(void);
 BOOL companion_ui_pending(void);
+
+/** Authenticate and request temporary WinUSB mode on the single HID worker. */
+UsbResult companion_update_enroll(Usb *usb, const char *username, char password[UPDATE_PASSWORD_BYTES],
+                                  HANDLE cancel, UpdateAccess *access, UpdateResult *result);
+int companion_update_test(void);
 
 #endif // _COMPANION_UI_H_

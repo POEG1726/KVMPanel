@@ -120,6 +120,12 @@ Usb *usb_open(void)
     return usb;
 }
 
+/** Return the HID gadget's physical USB parent for matching after re-enumeration. */
+DEVINST usb_parent(const Usb *usb)
+{
+    return usb ? usb->parent : 0;
+}
+
 static BOOL report(Usb *usb, const char *payload, size_t length)
 {
     unsigned char packet[REPORT_SIZE] = {REPORT_ID};

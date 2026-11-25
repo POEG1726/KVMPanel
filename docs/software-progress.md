@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
+
 - **标准外设 PLL 与 DDR3-1600**。改用 600/1200/800 MHz 外设 PLL、200/100 MHz AHB/APB0、1.5 Mbaud UART0，普通组合 DTB 的 C906/HiFi4 目标 1008/600 MHz。SD/FEL、独立 792 MHz 恢复 SPL、Linux zImage 与四份 DTB 已构建；ARM QEMU 中新镜像服务和默认 USB 配置通过。时钟、训练和物理远端核吞吐待实板。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
 - **USB 麦克风默认开启**。首次启动用 5 IN / 1 OUT；迁移保留既有 USB 设置。ARM 镜像、Rust 129 项、Mock 83 项、网页 186 项通过，QEMU 核对首次配置和已应用配置。实际录音待测。 [音频入口](../software/app/ipkvm/README.md)
@@ -14,7 +16,7 @@
 
 - **原 UART0 4 Mbaud 启动配置（已被标准 PLL 方案取代）**。核对 SPL 分频、SD/FEL U-Boot、四份 DTB 和 Buildroot 串口配置，另建 115200 恢复配置。共享 PLL 和整板外设待实板复测。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
-- **Windows AUX 串口升级入口**。托盘可选 CH343K 串口与本地包，初版使用 4 Mbaud 和分块 CRC32，现行调试配置为 1.5 Mbaud，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
+- **原 Windows AUX 串口升级入口（已由 WinUSB 取代）**。托盘可选 CH343K 串口与本地包，初版使用 4 Mbaud 和分块 CRC32，现行调试配置为 1.5 Mbaud，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
 
 - **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端，ARM QEMU 已验证宿主密码登录与来宾客户端密钥登录。 [入口](../software/os/debian/README.md#ssh-登录)
 
@@ -52,6 +54,8 @@
 - **`kvmd` 后端**。模拟模式、板端服务、Buildroot 打包和新版应用启动失败后的回滚逻辑已实现。已有 ARM 镜像在 QEMU 的 `/api/health` 与 dummy_hcd 冒烟记录。 [后端说明](../software/app/ipkvm/README.md) · [镜像验证](development.md#构建-kvmd-与验证镜像)
 
 ## In Progress
+
+- **USB HS Bulk 升级**。实现 USB0 独占维护模式、Windows WinUSB 传输和独立恢复；网络安装时解绑 USB0，完成后恢复已应用的 USB 配置。
 
 - **AUX 串口与升级实板联调**。用 CH343K 测 1.5 Mbaud 误码及持续吞吐；在实体 SD 上验证试启动、断电和看门狗复位后回退，以及 UART2 的真实 STC 版本。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
