@@ -2,11 +2,12 @@
 Description=KVMPanel local dashboard
 After=kvmd.service
 Requires=kvmd.service
+PartOf=kvmd.service
 ConditionPathExists=/dev/fb0
 
 [Service]
 EnvironmentFile=-/etc/default/kvmpanel-dashboard
-ExecStart=/usr/bin/kvmpanel-dashboard
+ExecStart=/usr/libexec/kvmpanel/dashboard
 Restart=on-failure
 RestartSec=2s
 

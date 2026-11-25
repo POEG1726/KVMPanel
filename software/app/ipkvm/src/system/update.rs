@@ -1,6 +1,9 @@
+mod check;
+mod serial;
+mod stc;
 mod trial;
-use super::{bad_body, missing, VERSION};
-use crate::{validate, ApiError, App, JsonBody};
+use super::{bad_body, missing};
+use crate::{ApiError, App};
 use axum::{
     body::Body,
     extract::{Path as Param, State},
@@ -8,16 +11,18 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
+pub(super) use check::{check, check_periodically, settings, status, CheckSettings, CheckState};
+use check::{client, release};
 use futures_util::{Stream, StreamExt};
-use serde::Deserialize;
 use serde_json::{json, Value};
+pub use serial::{receive_serial_update, restore_serial_console};
 use sha2::{Digest, Sha256};
+pub use stc::check_system_stc;
 use std::{
     fs,
     io::{self, Seek},
     os::unix::fs::PermissionsExt,
     path::{Component, Path, PathBuf},
-    time::Duration,
 };
 use tempfile::NamedTempFile;
 use tokio::io::AsyncWriteExt;
@@ -33,7 +38,18 @@ pub(super) fn recover_jobs(
     }
     let mut changed = trial::settle_jobs(data, jobs)?;
     let pending = trial::pending_job(data)?;
+    let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok();
     for (id, job) in jobs.iter_mut() {
+        if job["reboot_required"] == true
+            && boot.is_some()
+            && job["_staged_boot"].as_str() != boot.as_deref()
+        {
+            if let Some(fields) = job.as_object_mut() {
+                fields.remove("reboot_required");
+                fields.remove("_staged_boot");
+                changed = true;
+            }
+        }
         if job["state"] == "running" && pending.as_ref() != Some(id) {
             job["state"] = json!("failed");
             changed = true;
@@ -51,108 +67,28 @@ pub(super) fn routes() -> Router<App> {
         .route("/api/update/offline", put(offline))
         .route("/api/update/jobs/{id}", get(job))
 }
-fn versions(app: &App) -> Value {
-    let mut v = json!({"current":VERSION});
-    if app.sim {
-        v["latest"] = json!("0.1.1");
-    } else if let Some(latest) = app.system.latest.lock().unwrap().as_ref() {
-        v["latest"] = json!(latest);
-    }
-    v
-}
-async fn status(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
-    app.require(&h, "updates")?;
-    let mut full = app.system.snapshot().update.clone();
-    full.as_object_mut()
-        .unwrap()
-        .extend(versions(&app).as_object().unwrap().clone());
-    Ok(Json(full))
-}
-async fn settings(
-    State(app): State<App>,
-    h: HeaderMap,
-    JsonBody(body): JsonBody,
-) -> Result<Json<Value>, ApiError> {
-    app.require(&h, "updates")?;
-    validate("putUpdateSettings", &body)?;
-    if reqwest::Url::parse(body["server"].as_str().unwrap())
-        .ok()
-        .and_then(|u| u.host_str().map(str::to_owned))
-        .is_none()
-    {
-        return Err(bad_body("/server"));
-    }
-    let saved = body.clone();
-    app.system
-        .change(move |s| {
-            s.update = saved;
-            Ok(())
-        })
-        .await?;
-    *app.system.latest.lock().unwrap() = None;
-    Ok(Json(body))
-}
-#[derive(Deserialize)]
-struct Release {
-    version: String,
-    package: String,
-    sha256: String,
-}
-fn client() -> io::Result<reqwest::Client> {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(io::Error::other)
-}
-async fn release(app: &App) -> io::Result<(Release, reqwest::Url)> {
-    let settings = app.system.snapshot().update.clone();
-    let url = format!(
-        "{}/{}.json",
-        settings["server"].as_str().unwrap().trim_end_matches('/'),
-        settings["channel"].as_str().unwrap()
-    );
-    let r = client()?
-        .get(&url)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(io::Error::other)?
-        .error_for_status()
-        .map_err(io::Error::other)?;
-    let base = r.url().clone();
-    let mut bytes = Vec::new();
-    let mut stream = r.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(io::Error::other)?;
-        if bytes.len() + chunk.len() > 64 * 1024 {
-            return Err(io::Error::other("manifest too large"));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let m: Release = serde_json::from_slice(&bytes)?;
-    let package = base.join(&m.package).map_err(io::Error::other)?;
-    if !valid_digest(&m.sha256)
-        || m.version.is_empty()
-        || !matches!(package.scheme(), "https" | "http")
-    {
-        return Err(io::Error::other("invalid release metadata"));
-    }
-    Ok((m, package))
-}
-async fn check(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, ApiError> {
-    app.require(&h, "updates")?;
-    if !app.sim {
-        let latest = release(&app).await.ok().map(|(v, _)| v.version);
-        *app.system.latest.lock().unwrap() = latest;
-    }
-    Ok(Json(versions(&app)))
-}
-
 fn valid_digest(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit())
 }
 const MAX_PACKAGE: u64 = 256 * 1024 * 1024;
+const MAX_SYSTEM_PACKAGE: u64 = 1536 * 1024 * 1024;
+
+pub fn stc_reports(data: &Path) -> io::Result<Value> {
+    let mut reports = json!({});
+    if let Some(report) = trial::stc_report(data)? {
+        reports["app"] = serde_json::to_value(report)?;
+    }
+    if let Some(report) = stc::system_report(data)? {
+        reports["system"] = serde_json::to_value(report)?;
+    }
+    Ok(reports)
+}
+
+fn is_system_bundle(file: &mut fs::File) -> io::Result<bool> {
+    use std::os::unix::fs::FileExt;
+    let mut name = [0u8; 19];
+    Ok(file.read_at(&mut name, 0)? == name.len() && &name == b"kvmpanel-system-v1\0")
+}
 pub(super) async fn save_stream<S, E>(
     dir: &Path,
     mut stream: S,
@@ -162,20 +98,23 @@ where
     S: Stream<Item = Result<axum::body::Bytes, E>> + Unpin,
     E: std::fmt::Display,
 {
-    let tmp = NamedTempFile::new_in(dir)?;
+    let mut tmp = NamedTempFile::new_in(dir)?;
     let mut f = tokio::fs::File::from_std(tmp.reopen()?);
     let mut hash = Sha256::new();
     let mut size = 0u64;
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|_| ApiError::new(400, "invalid_body"))?;
         size += chunk.len() as u64;
-        if size > MAX_PACKAGE {
+        if size > MAX_SYSTEM_PACKAGE {
             return Err(ApiError::new(413, "too_large"));
         }
         f.write_all(&chunk).await?;
         hash.update(&chunk);
     }
     f.flush().await?;
+    if size > MAX_PACKAGE && !is_system_bundle(tmp.as_file_mut())? {
+        return Err(ApiError::new(413, "too_large"));
+    }
     if !hex::encode(hash.finalize()).eq_ignore_ascii_case(expected) {
         return Err(ApiError::new(422, "checksum_mismatch"));
     }
@@ -223,6 +162,9 @@ async fn job(
     if let Some(done) = outcome {
         job = done;
     }
+    if let Some(fields) = job.as_object_mut() {
+        fields.remove("_staged_boot");
+    }
     Ok(Json(json!({"job":job})))
 }
 
@@ -257,7 +199,7 @@ async fn queue_and_launch(
         .await?;
     tokio::spawn(async move {
         let result = if app.sim {
-            Ok(())
+            Ok(file.is_some_and(|mut f| is_system_bundle(f.as_file_mut()).unwrap_or(false)))
         } else {
             install(&app, file, &id).await
         };
@@ -265,7 +207,7 @@ async fn queue_and_launch(
             eprintln!("app update {id}: {e}");
         }
         let succeeded = result.is_ok();
-        if succeeded && !app.sim {
+        if matches!(result, Ok(false)) && !app.sim {
             // The immutable init helper completes the job after checking the running release.
             let _ = super::device_action(&app, "restart_kvm");
             return;
@@ -277,6 +219,11 @@ async fn queue_and_launch(
                 state["state"] = json!(if succeeded { "done" } else { "failed" });
                 if succeeded {
                     state["progress"] = json!(100);
+                    if matches!(result, Ok(true)) {
+                        state["reboot_required"] = json!(true);
+                        state["_staged_boot"] =
+                            json!(fs::read_to_string("/proc/sys/kernel/random/boot_id").ok());
+                    }
                 }
                 Ok(())
             })
@@ -284,8 +231,9 @@ async fn queue_and_launch(
     });
     Ok((StatusCode::ACCEPTED, Json(json!({"job":job}))))
 }
-async fn install(app: &App, file: Option<NamedTempFile>, id: &str) -> io::Result<()> {
-    let file = match file {
+// A completed system write needs a reboot. An application trial restarts only kvmd.
+async fn install(app: &App, file: Option<NamedTempFile>, id: &str) -> io::Result<bool> {
+    let mut file = match file {
         Some(f) => f,
         None => {
             let (m, url) = release(app).await?;
@@ -301,17 +249,38 @@ async fn install(app: &App, file: Option<NamedTempFile>, id: &str) -> io::Result
                 .map_err(|e| io::Error::other(e.code))?
         }
     };
+    if is_system_bundle(file.as_file_mut())? {
+        let status = tokio::process::Command::new("/usr/sbin/kvmpanel-system-update")
+            .arg(file.path())
+            .status()
+            .await?;
+        if !status.success() {
+            return Err(io::Error::other(format!(
+                "system installer exited with {status}"
+            )));
+        }
+        return Ok(true);
+    }
     let apps = app.data_dir.join("apps");
     let job = id.to_owned();
     tokio::task::spawn_blocking(move || activate(&apps, file, &job))
         .await
-        .map_err(io::Error::other)?
+        .map_err(io::Error::other)??;
+    Ok(false)
 }
 
 fn activate(apps: &Path, mut file: NamedTempFile, id: &str) -> io::Result<()> {
     fs::create_dir_all(apps)?;
     let directory = fs::File::open(apps)?;
-    directory.lock()?;
+    directory.try_lock()?;
+    if Path::new("/etc/kvmpanel-system-id").exists()
+        && !std::process::Command::new("/usr/sbin/kvmpanel-system-update")
+            .arg("check-app")
+            .status()?
+            .success()
+    {
+        return Err(io::Error::other("a system update is pending"));
+    }
     let stage = tempfile::Builder::new()
         .prefix(".incoming-")
         .tempdir_in(apps)?;

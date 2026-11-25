@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **板端更新与 SD 双槽**。串口分块 CRC32、硬件错误计数与坏块重传，网络和串口共用整包 SHA-256；系统写入备用槽后完整读回。ARM QEMU 验证扩容、SSH、错误摘要拒收、系统包网络安装和试启动状态，另通过真实串口登录、模拟坏块和应用试运行。STC 配套版本随系统记录，固件按发布需要选装。 [升级包与验证](../software/os/debian/README.md#升级包与回滚)
+
 - **UART0 4 Mbaud 启动配置**。核对 SPL 分频、SD/FEL U-Boot、四份 DTB 和 Buildroot 串口配置，另建 115200 恢复配置。共享 PLL 和整板外设待实板复测。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
 - **Windows AUX 串口升级入口**。托盘可选 CH343K 串口与本地包，使用 4 Mbaud 和分块 CRC32，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
@@ -45,7 +47,7 @@
 
 ## In Progress
 
-- **AUX 串口与网络更新**。实现 4 Mbaud 控制台与升级传输、Windows 入口、SD 双槽安装及回滚，验证传输和写盘完整性。
+- **AUX 串口与升级实板联调**。用 CH343K 测 4 Mbaud 误码及持续吞吐；在实体 SD 上验证试启动、断电和看门狗复位后回退，以及 UART2 的真实 STC 版本。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 

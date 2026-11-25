@@ -1,0 +1,9 @@
+[Unit]
+Description=Select applications compatible with this system image
+RequiresMountsFor=/data
+Before=kvmd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/kvmpanel-system-update prepare-apps

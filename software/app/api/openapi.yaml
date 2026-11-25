@@ -964,7 +964,7 @@ paths:
   /api/update:
     get:
       operationId: getUpdate
-      summary: App-bundle update state (updates permission). Updates replace kvmd, panel and the web files only.
+      summary: Application and system versions, update source, automatic schedule and most recent check (updates permission).
       responses:
         '200':
           description: Versions
@@ -972,13 +972,24 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [current, channel, server]
+                required: [current, current_system, channel, server, auto_check, check_interval_hours, check_status]
                 additionalProperties: false
                 properties:
                   current: { type: string }
+                  current_system: { type: string }
                   latest: { type: string }
+                  latest_kind: { $ref: '#/components/schemas/UpdateKind' }
                   channel: { type: string, enum: [stable, preview] }
                   server: { type: string }
+                  auto_check: { type: boolean }
+                  check_interval_hours: { type: integer, minimum: 1, maximum: 168 }
+                  check_status: { $ref: '#/components/schemas/UpdateCheckStatus' }
+                  stc:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      app: { $ref: '#/components/schemas/StcVersionCheck' }
+                      system: { $ref: '#/components/schemas/StcVersionCheck' }
         '401': *unauthenticated
         '403': *forbidden
   /api/update/check:
@@ -986,25 +997,28 @@ paths:
       operationId: checkUpdate
       responses:
         '200':
-          description: Checked; latest is filled when the server answered
+          description: Latest check outcome. Latest version and package type are present when the manifest is valid.
           content:
             application/json:
               schema:
                 type: object
-                required: [current]
+                required: [current, current_system, check_status]
                 additionalProperties: false
                 properties:
                   current: { type: string }
+                  current_system: { type: string }
                   latest: { type: string }
+                  latest_kind: { $ref: '#/components/schemas/UpdateKind' }
+                  check_status: { $ref: '#/components/schemas/UpdateCheckStatus' }
         '401': *unauthenticated
         '403': *forbidden
   /api/update/apply:
     post:
       operationId: applyUpdate
-      summary: Install the latest package from the update server (channel JSON manifest → tar ≤ 256 MiB → switch apps/current). 409 busy while another install runs.
+      summary: Download and verify the channel manifest's application or system package. 409 busy while another install runs.
       responses:
         '202':
-          description: Update started; kvmd restarts when done
+          description: Update started. Application installs restart kvmd. Successful system installation requires a board reboot.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UpdateJobEnvelope' }
@@ -1014,7 +1028,7 @@ paths:
   /api/update/offline:
     put:
       operationId: uploadUpdate
-      summary: Upload an app-bundle package (application/octet-stream) with its X-Sha256
+      summary: Upload a .tar application package or a .kvs system package (application/octet-stream) with its SHA-256.
       parameters:
         - { name: X-Sha256, in: header, required: true, schema: { type: string, pattern: '^[0-9a-fA-F]{64}$' } }
       requestBody:
@@ -1037,7 +1051,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
         '413':
-          description: Package larger than 256 MiB (error=too_large)
+          description: Package exceeds 256 MiB for an application or 1536 MiB for a system update (error=too_large).
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -1739,6 +1753,8 @@ components:
             id: { type: string }
             state: { type: string, enum: [running, done, failed] }
             progress: { type: integer, minimum: 0, maximum: 100 }
+            reboot_required: { type: boolean, description: System package staged successfully and needs a board reboot. }
+            stc: { $ref: '#/components/schemas/StcVersionCheck' }
     UpdateSettings:
       type: object
       required: [channel, server]
@@ -1746,6 +1762,25 @@ components:
       properties:
         channel: { type: string, enum: [stable, preview] }
         server: { type: string, format: uri, pattern: "^https?://" }
+        auto_check: { type: boolean, description: Enable board-side checks. Enabled on a new configuration. }
+        check_interval_hours: { type: integer, minimum: 1, maximum: 168, description: Time between automatic checks. Defaults to 24 hours. }
+    UpdateKind:
+      type: string
+      enum: [app, system]
+    UpdateCheckStatus:
+      type: string
+      enum: [unchecked, available, up_to_date, source_unreachable, invalid_manifest]
+    StcVersionCheck:
+      type: object
+      required: [state]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [current, outdated, device_newer, read_failed, no_bundled_firmware, invalid_bundle]
+        expected: { type: string, pattern: '^[0-9a-fA-F]{4}$', description: Expected STC version from the running system as two hexadecimal bytes. }
+        device: { type: string, pattern: '^[0-9a-fA-F]{4}$', description: Device STC firmware version as two hexadecimal bytes. }
+        firmware_available: { type: boolean, description: The running system includes a valid STC firmware binary. }
     McpScope:
       type: string
       enum: [observe, input, power, media, host_private]

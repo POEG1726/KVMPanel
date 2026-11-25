@@ -1,5 +1,6 @@
 //! The immutable kvmd in the rootfs verifies an updated process. The pending
 //! record survives a failed exec or power loss between the two link changes.
+use super::stc;
 use crate::atomic_write;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,8 @@ struct Attempt {
 struct Outcome {
     job: String,
     healthy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stc: Option<stc::Report>,
 }
 
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
@@ -129,8 +132,15 @@ pub(super) fn pending_job(data: &Path) -> io::Result<Option<String>> {
 }
 impl Outcome {
     fn job_state(&self) -> Value {
-        json!({"id":self.job,"state":if self.healthy{"done"}else{"failed"},"progress":if self.healthy{100}else{0}})
+        let mut value = json!({"id":self.job,"state":if self.healthy{"done"}else{"failed"},"progress":if self.healthy{100}else{0}});
+        if let Some(report) = &self.stc {
+            value["stc"] = json!(report);
+        }
+        value
     }
+}
+pub(super) fn stc_report(data: &Path) -> io::Result<Option<stc::Report>> {
+    Ok(read::<Outcome>(&data.join("apps").join(RESULT))?.and_then(|outcome| outcome.stc))
 }
 pub(super) fn settled_job(data: &Path, id: &str) -> io::Result<Option<Value>> {
     Ok(read::<Outcome>(&data.join("apps").join(RESULT))?
@@ -302,6 +312,7 @@ fn finish(apps: &Path, trial: &Trial, passed: bool) -> io::Result<bool> {
         &serde_json::to_vec(&Outcome {
             job: trial.job.clone(),
             healthy: passed,
+            stc: passed.then(stc::check),
         })?,
     )?;
     remove_file(&apps.join(PENDING))?;

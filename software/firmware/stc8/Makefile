@@ -8,7 +8,7 @@ MCU_FLAGS := -mmcs51 --model-small --stack-auto --iram-size 256 --xram-size 1024
 OBJECTS := $(addprefix $(OUT)/,stc8g1k08a.rel power.rel journal.rel)
 
 .PHONY: all test FORCE
-all: $(OUT)/kvmpanel-stc8.ihx $(OUT)/kvmpanel-stc8.bin
+all: $(OUT)/kvmpanel-stc8.ihx $(OUT)/kvmpanel-stc8.bin $(OUT)/kvmpanel-stc8.version
 
 $(OUT):
 	mkdir -p $@
@@ -26,6 +26,13 @@ $(OUT)/kvmpanel-stc8.ihx: $(OBJECTS)
 
 $(OUT)/kvmpanel-stc8.bin: $(OUT)/kvmpanel-stc8.ihx
 	$(MAKEBIN) -p -s 8192 $< $@
+
+$(OUT)/kvmpanel-stc8.version: protocol.h | $(OUT)
+	awk '$$1 == "#define" && $$2 == "STC_APP_VERSION" { \
+		if ($$3 !~ /^0x[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$$/ || seen++) exit 1; \
+		print tolower(substr($$3, 3)) \
+	} END { if (!seen) exit 1 }' "$<" > "$@.tmp"
+	mv "$@.tmp" "$@"
 
 $(OUT)/power-test: test_power.c power.c journal.c board.h protocol.h power.h journal.h | $(OUT)
 	$(HOSTCC) -std=c11 -Wall -Wextra -Werror -O2 \

@@ -24,14 +24,17 @@ use std::{
     sync::{Arc, Mutex, RwLock},
     time::Duration,
 };
-pub use update::{prepare_update, verify_update};
+pub use update::{
+    check_system_stc, prepare_update, receive_serial_update, restore_serial_console, stc_reports,
+    verify_update,
+};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Settings {
     scripts: BTreeMap<String, String>,
     network: Value,
-    update: Value,
+    update: update::CheckSettings,
     key_hash: Option<String>,
     pub(crate) mcp_keys: Vec<crate::mcp::Key>,
     key_hint: Option<String>,
@@ -44,7 +47,7 @@ impl Default for Settings {
         Self {
             scripts: Default::default(),
             network: json!({"mode":"dhcp","dns":{"mode":"dhcp","servers":[]},"https":{"enabled":false,"port":443},"http_port":80,"bind":"0.0.0.0"}),
-            update: json!({"channel":"stable","server":"https://updates.example.invalid/kvmpanel"}),
+            update: Default::default(),
             key_hash: None,
             mcp_keys: Vec::new(),
             key_hint: None,
@@ -64,7 +67,7 @@ pub struct System {
     tail: tokio::sync::Mutex<tailscale::Service>,
     tail_action: Mutex<tailscale::ActionResult>,
     net_apply: tokio::sync::Mutex<()>,
-    latest: Mutex<Option<String>>,
+    check: update::CheckState,
 }
 impl System {
     pub fn new(data_dir: &Path) -> io::Result<Self> {
@@ -87,7 +90,8 @@ impl System {
                 }
             })
             .is_some();
-        if update::recover_jobs(data_dir, &mut settings.jobs)? || migrated {
+        let source_migrated = settings.update.migrate();
+        if update::recover_jobs(data_dir, &mut settings.jobs)? || migrated || source_migrated {
             atomic_write(&path, &serde_json::to_vec(&settings)?)?;
         }
         Ok(Self {
@@ -99,7 +103,7 @@ impl System {
             tail: Default::default(),
             tail_action: Default::default(),
             net_apply: Default::default(),
-            latest: Default::default(),
+            check: Default::default(),
         })
     }
     pub(crate) fn snapshot(&self) -> Arc<Settings> {
@@ -324,6 +328,7 @@ async fn logo(State(app): State<App>) -> Result<Response, ApiError> {
 
 /// Resume services owned by kvmd after the board boots.
 pub fn start_services(app: App) {
+    tokio::spawn(update::check_periodically(app.clone()));
     if !app.sim {
         device_settings::start(app.clone());
         let net = app.clone();

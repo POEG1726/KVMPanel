@@ -117,7 +117,9 @@ async fn immutable_probe_checks_the_serving_candidate_with_or_without_web() {
             assert!(status.success());
             let res: serde_json::Value =
                 serde_json::from_slice(&fs::read(apps.join("last-update.json")).unwrap()).unwrap();
-            assert_eq!(res, json!({"job":enabled.to_string(),"healthy":true}));
+            assert_eq!(res["job"], enabled.to_string());
+            assert_eq!(res["healthy"], true);
+            assert!(res["stc"]["state"].is_string());
         }
     };
     outcome.await;

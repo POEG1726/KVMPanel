@@ -1,0 +1,12 @@
+[Unit]
+Description=Confirm a healthy KVMPanel system update
+RequiresMountsFor=/data
+After=kvmd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/kvmpanel-system-update confirm
+TimeoutStartSec=95s
+
+[Install]
+WantedBy=multi-user.target

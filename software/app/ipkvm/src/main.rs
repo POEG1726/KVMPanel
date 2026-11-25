@@ -3,6 +3,18 @@ use kvmd::{router, App};
 use std::{io, path::PathBuf};
 #[derive(Parser)]
 struct Args {
+    #[arg(long, hide = true, exclusive = true)]
+    serial_update: bool,
+    #[arg(long, hide = true, exclusive = true)]
+    serial_console_reset: bool,
+    #[arg(long, hide = true, exclusive = true)]
+    check_system_stc: bool,
+    #[arg(
+        long,
+        exclusive = true,
+        help = "Show recorded STC8 firmware comparisons"
+    )]
+    stc_update_status: bool,
     #[arg(long, hide = true)]
     usb_audio_worker: Option<u32>,
     #[arg(long)]
@@ -20,12 +32,32 @@ struct Args {
     #[arg(long, env = "KVMPANEL_PANEL_SOCK")]
     panel: Option<String>,
 }
-#[tokio::main]
-async fn main() -> io::Result<()> {
+fn main() -> io::Result<()> {
     let args = Args::parse();
+    if args.serial_update {
+        return kvmd::system::receive_serial_update();
+    }
+    if args.serial_console_reset {
+        return kvmd::system::restore_serial_console();
+    }
+    if args.check_system_stc {
+        return kvmd::system::check_system_stc(std::path::Path::new("/data/kvmd"));
+    }
+    if args.stc_update_status {
+        println!(
+            "{}",
+            kvmd::system::stc_reports(std::path::Path::new("/data/kvmd"))?
+        );
+        return Ok(());
+    }
     if let Some(parent) = args.usb_audio_worker {
         return kvmd::hardware::usb_audio_worker(parent);
     }
+    run(args)
+}
+
+#[tokio::main]
+async fn run(args: Args) -> io::Result<()> {
     let dir = args.data_dir.unwrap_or_else(|| {
         if args.sim {
             "./kvmd-sim".into()

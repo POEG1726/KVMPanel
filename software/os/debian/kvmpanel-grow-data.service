@@ -1,0 +1,11 @@
+[Unit]
+Description=Expand the shared data partition to the available SD capacity
+RequiresMountsFor=/data
+Before=kvmpanel-app-slot.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kvmpanel/grow-data
+
+[Install]
+WantedBy=multi-user.target

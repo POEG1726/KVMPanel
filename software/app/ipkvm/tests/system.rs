@@ -233,7 +233,18 @@ async fn branding_mcp_keys_and_bearer() {
 async fn update_jobs_and_checksums() {
     let s = Server::new().await;
     let c = s.login("admin", "admin").await;
-    let settings = json!({"channel":"preview","server":"https://my.example/kvm"});
+    let source = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = source.local_addr().unwrap();
+    let fixture = tokio::spawn(async move {
+        let app = axum::Router::new().route(
+            "/kvm/preview.json",
+            axum::routing::get(|| async {
+                axum::Json(json!({"version":"0.1.1","package":"app.tar","sha256":"0".repeat(64)}))
+            }),
+        );
+        axum::serve(source, app).await.unwrap();
+    });
+    let settings = json!({"channel":"preview","server":format!("http://{address}/kvm")});
     assert_eq!(
         checked(
             s.call("PUT", "/api/update/settings", &c, Some(settings.clone()))
@@ -242,7 +253,7 @@ async fn update_jobs_and_checksums() {
             200
         )
         .await,
-        settings
+        json!({"channel":"preview","server":settings["server"],"auto_check":true,"check_interval_hours":24})
     );
     let set = checked(
         s.call("GET", "/api/update", &c, None).await,
@@ -252,6 +263,7 @@ async fn update_jobs_and_checksums() {
     .await;
     assert_eq!(set["channel"], "preview");
     assert_eq!(set["server"], settings["server"]);
+    assert_eq!(set["check_status"], "unchecked");
     let data = b"kvmpanel-app-0.1.1.tar";
     let up = |sha: &str| {
         s.client
@@ -276,15 +288,14 @@ async fn update_jobs_and_checksums() {
         202,
     )
     .await;
-    assert_eq!(
-        checked(
-            s.call("POST", "/api/update/check", &c, None).await,
-            "checkUpdate",
-            200
-        )
-        .await["latest"],
-        "0.1.1"
-    );
+    let outcome = checked(
+        s.call("POST", "/api/update/check", &c, None).await,
+        "checkUpdate",
+        200,
+    )
+    .await;
+    assert_eq!(outcome["latest"], "0.1.1");
+    assert_eq!(outcome["check_status"], "available");
     let job = checked(
         s.call("POST", "/api/update/apply", &c, None).await,
         "applyUpdate",
@@ -306,6 +317,7 @@ async fn update_jobs_and_checksums() {
         404,
     )
     .await;
+    fixture.abort();
 }
 
 type Socket = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>;

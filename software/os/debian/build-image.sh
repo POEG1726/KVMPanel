@@ -25,7 +25,8 @@ if (( EUID != 0 )); then
 fi
 
 dtb=sun8i-t113i-kvmpanel-drivers.dtb
-for input in "$base" "$uboot" "$kernel/arch/arm/boot/zImage" "$kernel/$dtb" \
+bootenv=$(dirname "$uboot")/u-boot-initial-env
+for input in "$base" "$uboot" "$bootenv" "$kernel/arch/arm/boot/zImage" "$kernel/$dtb" \
     "$apps/usr/sbin/kvmd" "$apps/usr/sbin/kvmpanel-stc-power" \
     "$apps/usr/sbin/kvmpanel-gadget" "$apps/usr/sbin/mdnsd" \
     "$apps/usr/bin/gpioget" "$apps/usr/bin/gpioset" "$web/index.html"; do
@@ -39,23 +40,26 @@ done
 sector_size=512
 root_start=8192
 root_sectors=$((1536 * 1024 * 1024 / sector_size))
-data_start=$((root_start + root_sectors))
-image_sectors=$((2048 * 1024 * 1024 / sector_size))
+second_start=$((root_start + root_sectors))
+data_start=$((second_start + root_sectors))
+image_sectors=$((3584 * 1024 * 1024 / sector_size))
 data_sectors=$((image_sectors - data_start))
 if [[ $(dd if="$uboot" bs=1 skip=4 count=8 status=none) != eGON.BT0 ]] ||
-    (( $(stat -c %s "$uboot") > (root_start - 16) * sector_size )); then
+    (( $(stat -c %s "$uboot") > 0x200000 - 16 * sector_size )) ||
+    ! grep -q '^bootcmd=.*kv_try.*kv_root' "$bootenv"; then
     echo "Expected a fitting Allwinner u-boot-sunxi-with-spl.bin." >&2
     exit 1
 fi
 
 scratch=$(mktemp -d "$(dirname -- "$output")/.kvmpanel-image.XXXXXX")
+scratch=$(realpath "$scratch")
 trap 'rm -rf -- "$scratch"' EXIT
 root=$scratch/root
 data=$scratch/data
 image=$scratch/sd.img
 mkdir -p "$root" "$data"
 tar --numeric-owner -xf "$base" -C "$root"
-for tool in usr/bin/vim.basic usr/bin/xxd usr/bin/ssh usr/sbin/dropbear; do
+for tool in usr/bin/vim.basic usr/bin/xxd usr/bin/ssh usr/sbin/dropbear usr/bin/fw_setenv usr/sbin/sfdisk; do
     if [[ ! -x $root/$tool ]]; then
         echo "Debian rootfs is missing $tool. Rebuild it with bootstrap.sh." >&2
         exit 1
@@ -64,8 +68,8 @@ done
 
 disk_id=$(od -An -N4 -tx4 /dev/urandom | tr -d '[:space:]')
 cat >"$root/etc/fstab" <<EOF
-PARTUUID=$disk_id-01 / ext4 defaults,noatime 0 1
-PARTUUID=$disk_id-02 /data ext4 defaults,noatime,nodev,nosuid 0 2
+/dev/root / ext4 defaults,noatime 0 1
+LABEL=kvmpanel-data /data ext4 defaults,noatime,nodev,nosuid 0 2
 /data/sd /mnt/sd none bind,x-systemd.requires-mounts-for=/data 0 0
 EOF
 cat >"$root/etc/apt/sources.list" <<'EOF'
@@ -115,11 +119,34 @@ KVMD_GPIO_RESET=131
 KVMD_GPIO_POWER_LED=140
 EOF
 install -Dm0644 "$files/firstboot.conf" "$root/etc/systemd/system/systemd-firstboot.service.d/kvmpanel.conf"
+install -Dm0644 "$files/serial-getty-ttyS0.conf" "$root/etc/systemd/system/serial-getty@ttyS0.service.d/kvmpanel.conf"
+install -Dm0755 "$apps/usr/sbin/kvmpanel-system-update" "$root/usr/sbin/kvmpanel-system-update"
+cat /proc/sys/kernel/random/uuid > "$root/etc/kvmpanel-system-id"
+app_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$files/../../app/ipkvm/Cargo.toml" | head -1)
+printf '%s\n' "${KVMPANEL_SYSTEM_VERSION:-$app_version}" > "$root/etc/kvmpanel-system-version"
+stc_src="$files/../../firmware/stc8"
+make -s -C "$stc_src" OUT="$scratch/stc8" "$scratch/stc8/kvmpanel-stc8.version"
+install -Dm0644 "$scratch/stc8/kvmpanel-stc8.version" "$root/usr/share/kvmpanel/stc8.version"
+case ${KVMPANEL_INCLUDE_STC:-0} in
+    0) ;;
+    1)
+        make -s -C "$stc_src" OUT="$scratch/stc8" all
+        install -m0644 "$scratch/stc8/kvmpanel-stc8.bin" "$root/usr/share/kvmpanel/stc8.bin"
+        ;;
+    *) echo "KVMPANEL_INCLUDE_STC must be 0 or 1" >&2; exit 2 ;;
+esac
+install -Dm0755 "$files/grow-data.sh" "$root/usr/libexec/kvmpanel/grow-data"
+install -Dm0644 "$bootenv" "$root/etc/u-boot-initial-env"
+echo kv_active=1 >> "$root/etc/u-boot-initial-env"
 install -Dm0644 "$files/eth0.network" "$root/etc/systemd/network/20-eth0.network"
 install -m 0644 "$files/"*.service "$root/etc/systemd/system/"
 systemctl --root="$root" enable kvmd.service systemd-networkd.service systemd-resolved.service
+systemctl --root="$root" enable kvmpanel-grow-data.service kvmpanel-confirm-system.service
+install -d "$root/etc/systemd/system/kvmd.service.d"
+printf '[Unit]\nRequires=kvmpanel-app-slot.service\nAfter=kvmpanel-app-slot.service\n' > "$root/etc/systemd/system/kvmd.service.d/app-slot.conf"
 if [[ -n $dashboard ]]; then
     install -Dm0755 "$dashboard" "$root/usr/bin/kvmpanel-dashboard"
+    install -Dm0755 "$files/dashboard-launch.sh" "$root/usr/libexec/kvmpanel/dashboard"
     systemctl --root="$root" enable kvmpanel-dashboard.service
 fi
 
@@ -147,13 +174,13 @@ LABEL debian
   MENU LABEL Debian 13 (SD High Speed, 3.3V)
   LINUX /boot/zImage
   FDT /boot/$hs
-  APPEND root=PARTUUID=$disk_id-01 rootwait ro console=ttyS0,115200 net.ifnames=0
+  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,4000000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
 
 LABEL debian-uhs
   MENU LABEL Debian 13 (UHS, for board testing)
   LINUX /boot/zImage
   FDT /boot/$dtb
-  APPEND root=PARTUUID=$disk_id-01 rootwait ro console=ttyS0,115200 net.ifnames=0
+  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,4000000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
 EOF
 
 # Use separate regular files for formatting. The host needs no loop devices.
@@ -163,6 +190,7 @@ label: dos
 label-id: 0x$disk_id
 unit: sectors
 start=$root_start, size=$root_sectors, type=83, bootable
+start=$second_start, size=$root_sectors, type=83
 start=$data_start, size=$data_sectors, type=83
 EOF
 for name in root data; do
@@ -179,7 +207,13 @@ for name in root data; do
     e2fsck -fn "$part"
     dd if="$part" of="$image" bs=1M seek="$((start / 2048))" conv=sparse,notrunc status=none
 done
+dd if="$scratch/root.ext4" of="$image" bs=1M seek="$((second_start / 2048))" conv=sparse,notrunc status=none
+mkenvimage -r -s 65536 -o "$scratch/boot.env" "$root/etc/u-boot-initial-env"
+dd if="$scratch/boot.env" of="$image" bs=1K seek=2048 conv=notrunc status=none
 dd if="$uboot" of="$image" bs="$sector_size" seek=16 conv=notrunc status=none
 sfdisk --verify "$image"
+if [[ -n ${KVMPANEL_SYSTEM_BUNDLE:-} ]]; then
+    python3 "$files/pack-system.py" "$scratch/root.ext4" "$KVMPANEL_SYSTEM_BUNDLE"
+fi
 chmod 0644 "$image"
 ln -- "$image" "$output"
