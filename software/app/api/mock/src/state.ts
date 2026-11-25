@@ -97,8 +97,9 @@ export interface State {
   mcpEnabled: boolean;
   mcpInputPolicy: { human_input_priority: boolean; human_input_wait_s: number };
   mcpLastHumanInput: number | null;
-  update: { channel: 'stable' | 'preview'; server: string };
-  updateJobs: Map<string, { id: string; state: 'running' | 'done' | 'failed'; progress: number }>;
+  update: { channel: 'stable' | 'preview'; server: string; auto_check: boolean; check_interval_hours: number };
+  updateCheck: 'unchecked' | 'available' | 'up_to_date' | 'source_unreachable' | 'invalid_manifest';
+  updateJobs: Map<string, { id: string; state: 'running' | 'done' | 'failed'; progress: number; reboot_required?: boolean }>;
   /** USB set the gadget is running (config.usb may be ahead until applied). */
   usbApplied: Record<string, unknown>;
 }
@@ -152,7 +153,8 @@ export function createState(opts: { now?: () => number; sleep?: (ms: number) => 
     mcpEnabled: false,
     mcpInputPolicy: { human_input_priority: true, human_input_wait_s: 2 },
     mcpLastHumanInput: null,
-    update: { channel: 'stable', server: 'https://updates.example.invalid/kvmpanel' },
+    update: { channel: 'stable', server: 'https://github.com/POEG1726/KVMPanel', auto_check: true, check_interval_hours: 24 },
+    updateCheck: 'available',
     updateJobs: new Map(),
     usbApplied: structuredClone(config.usb),
   };

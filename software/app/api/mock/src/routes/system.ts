@@ -7,6 +7,9 @@ import type { State } from '../state.js';
 import { bodyGuard, requirePerm, sendError } from './auth.js';
 
 const LOGO_MAX = 256 * 1024;
+const APP_MAX = 256 * 1024 * 1024;
+const SYSTEM_MAX = 1536 * 1024 * 1024;
+const SYSTEM_PREAMBLE = Buffer.from('kvmpanel-system-v1\0');
 const validInput = messageValidator('ws.schema.json', 'ClientMessage');
 const TAILSCALE_ACTIONS = ['install', 'uninstall', 'up', 'down', 'login', 'logout'];
 
@@ -67,17 +70,36 @@ export function registerSystem(app: FastifyInstance, state: State) {
   });
 
   const updates = requirePerm(state, 'updates');
-  const newJob = () => {
-    const job = { id: randomUUID(), state: 'running' as const, progress: 0 };
+  const newJob = (system = false) => {
+    const id = randomUUID();
+    const job = system ? { id, state: 'done' as const, progress: 100, reboot_required: true } :
+      { id, state: 'running' as const, progress: 0 };
     state.updateJobs.set(job.id, job);
     return job;
   };
-  app.get('/api/update', { preHandler: updates }, async () => ({ current: state.version, latest: '0.1.1', ...state.update }));
-  app.put('/api/update/settings', { preHandler: [updates, bodyGuard('putUpdateSettings')] }, async (req) => {
-    state.update = { ...(req.body as State['update']) };
+  const versions = () => ({
+    current: state.version, current_system: state.version, check_status: state.updateCheck,
+    ...(state.updateCheck === 'available' || state.updateCheck === 'up_to_date'
+      ? { latest: '0.1.1', latest_kind: 'app' } : {}),
+  });
+  const checkSource = () => {
+    state.updateCheck = new URL(state.update.server).hostname.endsWith('.invalid') ? 'source_unreachable' : 'available';
+    return versions();
+  };
+  app.get('/api/update', { preHandler: updates }, async () => ({ ...versions(), ...state.update }));
+  app.put('/api/update/settings', { preHandler: [updates, bodyGuard('putUpdateSettings')] }, async (req, reply) => {
+    const next = { ...state.update, ...(req.body as Partial<State['update']>) };
+    const url = new URL(next.server);
+    if (!url.hostname || url.username || url.password || url.search || url.hash) {
+      return sendError(reply, 400, 'invalid_body', { path: '/server' });
+    }
+    const moved = next.channel !== state.update.channel || next.server !== state.update.server;
+    if (moved) state.updateCheck = 'unchecked';
+    state.update = next;
+    if (state.update.auto_check && !url.hostname.endsWith('.invalid')) checkSource();
     return state.update;
   });
-  app.post('/api/update/check', { preHandler: updates }, async () => ({ current: state.version, latest: '0.1.1' }));
+  app.post('/api/update/check', { preHandler: updates }, async () => checkSource());
   app.post('/api/update/apply', { preHandler: updates }, async (_req, reply) => reply.code(202).send({ job: newJob() }));
   app.get('/api/update/jobs/:id', { preHandler: updates }, async (req, reply) => {
     const job = state.updateJobs.get((req.params as { id: string }).id);
@@ -87,9 +109,18 @@ export function registerSystem(app: FastifyInstance, state: State) {
     const expected = req.headers['x-sha256']?.toString().toLowerCase();
     if (!expected || !/^[0-9a-f]{64}$/.test(expected)) return sendError(reply, 400, 'invalid_body', { path: '/x-sha256' });
     const hash = createHash('sha256');
-    for await (const chunk of req.body as Readable) hash.update(chunk as Buffer);
+    let size = 0;
+    const preamble = Buffer.alloc(SYSTEM_PREAMBLE.length);
+    for await (const chunk of req.body as Readable) {
+      const bytes = chunk as Buffer;
+      if (size < preamble.length) bytes.copy(preamble, size, 0, preamble.length - size);
+      size += bytes.length;
+      if (size > (preamble.equals(SYSTEM_PREAMBLE) ? SYSTEM_MAX : APP_MAX))
+        return sendError(reply, 413, 'too_large');
+      hash.update(bytes);
+    }
     if (hash.digest('hex') !== expected) return sendError(reply, 422, 'checksum_mismatch');
-    return reply.code(202).send({ job: newJob() });
+    return reply.code(202).send({ job: newJob(preamble.equals(SYSTEM_PREAMBLE)) });
   });
 
   const mcp = requirePerm(state, 'mcp');

@@ -698,7 +698,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** App-bundle update state (updates permission). Updates replace kvmd, panel and the web files only. */
+        /** Application and system versions, update source, automatic schedule and most recent check (updates permission). */
         get: operations["getUpdate"];
         put?: never;
         post?: never;
@@ -733,7 +733,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Install the latest package from the update server (channel JSON manifest → tar ≤ 256 MiB → switch apps/current). 409 busy while another install runs. */
+        /** Download and verify the channel manifest's application or system package. 409 busy while another install runs. */
         post: operations["applyUpdate"];
         delete?: never;
         options?: never;
@@ -749,7 +749,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Upload an app-bundle package (application/octet-stream) with its X-Sha256 */
+        /** Upload a .tar application package or a .kvs system package (application/octet-stream) with its SHA-256. */
         put: operations["uploadUpdate"];
         post?: never;
         delete?: never;
@@ -1336,6 +1336,9 @@ export interface components {
                 /** @enum {string} */
                 state: "running" | "done" | "failed";
                 progress: number;
+                /** @description System package staged successfully and needs a board reboot. */
+                reboot_required?: boolean;
+                stc?: components["schemas"]["StcVersionCheck"];
             };
         };
         UpdateSettings: {
@@ -1343,6 +1346,24 @@ export interface components {
             channel: "stable" | "preview";
             /** Format: uri */
             server: string;
+            /** @description Enable board-side checks. Enabled on a new configuration. */
+            auto_check?: boolean;
+            /** @description Time between automatic checks. Defaults to 24 hours. */
+            check_interval_hours?: number;
+        };
+        /** @enum {string} */
+        UpdateKind: "app" | "system";
+        /** @enum {string} */
+        UpdateCheckStatus: "unchecked" | "available" | "up_to_date" | "source_unreachable" | "invalid_manifest";
+        StcVersionCheck: {
+            /** @enum {string} */
+            state: "current" | "outdated" | "device_newer" | "read_failed" | "no_bundled_firmware" | "invalid_bundle";
+            /** @description Expected STC version from the running system as two hexadecimal bytes. */
+            expected?: string;
+            /** @description Device STC firmware version as two hexadecimal bytes. */
+            device?: string;
+            /** @description The running system includes a valid STC firmware binary. */
+            firmware_available?: boolean;
         };
         /** @enum {string} */
         McpScope: "observe" | "input" | "power" | "media" | "host_private";
@@ -3810,10 +3831,19 @@ export interface operations {
                 content: {
                     "application/json": {
                         current: string;
+                        current_system: string;
                         latest?: string;
+                        latest_kind?: components["schemas"]["UpdateKind"];
                         /** @enum {string} */
                         channel: "stable" | "preview";
                         server: string;
+                        auto_check: boolean;
+                        check_interval_hours: number;
+                        check_status: components["schemas"]["UpdateCheckStatus"];
+                        stc?: {
+                            app?: components["schemas"]["StcVersionCheck"];
+                            system?: components["schemas"]["StcVersionCheck"];
+                        };
                     };
                 };
             };
@@ -3846,7 +3876,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Checked; latest is filled when the server answered */
+            /** @description Latest check outcome. Latest version and package type are present when the manifest is valid. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3854,7 +3884,10 @@ export interface operations {
                 content: {
                     "application/json": {
                         current: string;
+                        current_system: string;
                         latest?: string;
+                        latest_kind?: components["schemas"]["UpdateKind"];
+                        check_status: components["schemas"]["UpdateCheckStatus"];
                     };
                 };
             };
@@ -3887,7 +3920,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Update started; kvmd restarts when done */
+            /** @description Update started. Application installs restart kvmd. Successful system installation requires a board reboot. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -3985,7 +4018,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Package larger than 256 MiB (error=too_large) */
+            /** @description Package exceeds 256 MiB for an application or 1536 MiB for a system update (error=too_large). */
             413: {
                 headers: {
                     [name: string]: unknown;

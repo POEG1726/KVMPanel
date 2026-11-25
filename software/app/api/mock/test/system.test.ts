@@ -74,6 +74,26 @@ describe('network', () => {
 });
 
 describe('updates, MCP and branding', () => {
+  it('keeps the saved interval for older clients and separates an unchecked source from a failed check', async () => {
+    app = await buildServer();
+    const cookie = await login(app);
+    const get = () => app.inject({ method: 'GET', url: '/api/update', headers: { cookie } });
+    const save = (payload: object) => app.inject({ method: 'PUT', url: '/api/update/settings', headers: { cookie }, payload });
+    const initial = await get();
+    check('getUpdate', initial);
+    expect(initial.json()).toMatchObject({ server: 'https://github.com/POEG1726/KVMPanel', auto_check: true, check_interval_hours: 24 });
+    expect((await save({ channel: 'stable', server: 'https://test.invalid', auto_check: false, check_interval_hours: 0 })).statusCode).toBe(400);
+    expect((await save({ channel: 'stable', server: 'https://test.invalid', auto_check: false, check_interval_hours: 6 })).statusCode).toBe(200);
+    expect((await save({ channel: 'preview', server: 'https://test.invalid' })).json()).toMatchObject({
+      auto_check: false, check_interval_hours: 6,
+    });
+    expect((await get()).json()).toMatchObject({ check_status: 'unchecked' });
+    const outcome = await app.inject({ method: 'POST', url: '/api/update/check', headers: { cookie } });
+    check('checkUpdate', outcome);
+    expect(outcome.json()).toMatchObject({ check_status: 'source_unreachable' });
+    expect(outcome.json()).not.toHaveProperty('latest');
+  });
+
   it('rejects an offline package whose checksum does not match', async () => {
     app = await buildServer();
     const cookie = await login(app);

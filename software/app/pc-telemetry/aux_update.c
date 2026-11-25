@@ -391,6 +391,47 @@ static uint32_t block_crc(const BYTE *bytes, DWORD count)
     return crc ^ UINT32_MAX;
 }
 
+static void stc_version_text(const char *value, wchar_t text[8])
+{
+    if (strlen(value) != 4 || strspn(value, "0123456789abcdefABCDEF") != 4) {
+        wcscpy_s(text, 8, L"—");
+        return;
+    }
+    unsigned version = 0;
+    sscanf_s(value, "%x", &version);
+    swprintf_s(text, 8, L"%u.%u", version >> 8, version & 0xff);
+}
+
+/** Decode the optional post-install STC version comparison from the board. */
+static void stc_status(const char *line, wchar_t *message, size_t capacity)
+{
+    static const struct { const char *state; const wchar_t *label; } statuses[] = {
+        {"current", L"版本一致"}, {"outdated", L"系统预期版本较新"},
+        {"device_newer", L"板端固件较新"}, {"read_failed", L"无法读取板端版本"},
+        {"no_bundled_firmware", L"当前系统未提供 STC 版本信息"},
+        {"invalid_bundle", L"当前系统 STC 版本信息或固件校验失败"},
+    };
+    char state[32], expected[5], device[5], extra[2];
+    if (sscanf_s(line, "STC %31s %4s %4s %1s", state, (unsigned)sizeof(state),
+                 expected, (unsigned)sizeof(expected), device, (unsigned)sizeof(device),
+                 extra, (unsigned)sizeof(extra)) != 3)
+        return;
+    for (unsigned i = 0; i < _countof(statuses); ++i) {
+        if (strcmp(state, statuses[i].state) == 0) {
+            if (strcmp(expected, "-") == 0 && strcmp(device, "-") == 0) {
+                swprintf_s(message, capacity, L"STC · %ls", statuses[i].label);
+            } else {
+                wchar_t bundled_text[8], device_text[8];
+                stc_version_text(expected, bundled_text);
+                stc_version_text(device, device_text);
+                swprintf_s(message, capacity, L"STC · %ls（系统镜像 %ls，板端 %ls）",
+                           statuses[i].label, bundled_text, device_text);
+            }
+            return;
+        }
+    }
+}
+
 /** Stop and wait for each exact cumulative acknowledgement before advancing the file. */
 static BOOL upload(AuxLink *link, const AuxFile *file, AuxProgress progress, void *context,
                    AuxFailure *failure)
@@ -450,6 +491,11 @@ static BOOL upload(AuxLink *link, const AuxFile *file, AuxProgress progress, voi
     const DWORD install_timeout = file->type == AUX_PACKAGE_APP ? AUX_APP_INSTALL_MS : AUX_SYSTEM_INSTALL_MS;
     if (!expect_line(link, reply, install_timeout, failure))
         return FALSE;
+    if (file->type == AUX_PACKAGE_APP && strncmp(reply, "STC ", 4) == 0) {
+        stc_status(reply, failure->stc, _countof(failure->stc));
+        if (!expect_line(link, reply, AUX_FRAME_MS, failure))
+            return FALSE;
+    }
     if (strcmp(reply, "OK") != 0)
         return fail(failure, L"板端返回未知安装结果。");
     failure->uncertain = FALSE;
@@ -457,8 +503,7 @@ static BOOL upload(AuxLink *link, const AuxFile *file, AuxProgress progress, voi
 }
 
 /** Hold one read-only file handle through digest and upload to pin the exact input. */
-static BOOL digest_file(AuxFile *file, const wchar_t *path, HANDLE cancel,
-                        AuxProgress progress, void *context, AuxFailure *failure)
+static BOOL open_package(AuxFile *file, const wchar_t *path, AuxFailure *failure)
 {
     file->type = aux_package_type(path);
     if (file->type == AUX_PACKAGE_UNKNOWN)
@@ -467,14 +512,21 @@ static BOOL digest_file(AuxFile *file, const wchar_t *path, HANDLE cancel,
                             OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, NULL);
     if (file->file == INVALID_HANDLE_VALUE)
         return fail_windows(failure, L"无法打开升级包", GetLastError());
-    LARGE_INTEGER size, start = {0};
+    LARGE_INTEGER size;
     if (!GetFileSizeEx(file->file, &size))
         return fail_windows(failure, L"无法读取升级包大小", GetLastError());
     const LONGLONG limit = (file->type == AUX_PACKAGE_APP ? 256LL : 1536LL) * 1024 * 1024;
     if (size.QuadPart <= 0 || size.QuadPart > limit)
         return fail(failure, L"升级包为空或超出允许大小（应用 256 MiB，系统 1536 MiB）。");
     file->size = (ULONGLONG)size.QuadPart;
+    return TRUE;
+}
 
+/** Stream the complete file through Windows CNG and rewind it for the upload. */
+static BOOL digest_file(AuxFile *file, HANDLE cancel, AuxProgress progress,
+                        void *context, AuxFailure *failure)
+{
+    const LARGE_INTEGER start = {0};
     BCRYPT_ALG_HANDLE algorithm = NULL;
     BCRYPT_HASH_HANDLE hash = NULL;
     BYTE digest[32], bytes[64 * 1024];
@@ -535,7 +587,7 @@ BOOL aux_update(const AuxPort *port, const wchar_t *path, char password[AUX_PASS
     AuxSerial serial = {.port = INVALID_HANDLE_VALUE};
     AuxLink link = {.context = &serial, .read = serial_read, .write = serial_write, .cancel = cancel};
     BOOL success = FALSE;
-    if (digest_file(&file, path, cancel, progress, context, failure)) {
+    if (open_package(&file, path, failure) && digest_file(&file, cancel, progress, context, failure)) {
         progress(context, AUX_CONNECT, 0);
         if (open_serial(&serial, port, failure)) {
             success = authenticate(&link, password, failure);
@@ -610,7 +662,7 @@ static BOOL test_login(AuxLink *link, AuxFixture *fixture)
 static BOOL test_upload(AuxLink *link, AuxFixture *fixture, const AuxFile *file, const BYTE *data)
 {
     static const char header[] = "BEGIN system 4098 "
-        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n";
+        "f95e6898544767356550d92416dd161d62833c96aa5cb90919fa7203f88292fa\n";
     static const BYTE first_crc[] = {0x82, 0x20, 0x91, 0xa2};
     static const BYTE last_frame[] = {0x13, 0x03, 0xd7, 0x02, 0x3f, 0xb9};
     const size_t first = sizeof(header) - 1, retry = first + AUX_CHUNK + 4;
@@ -641,9 +693,17 @@ static BOOL test_upload(AuxLink *link, AuxFixture *fixture, const AuxFile *file,
         return FALSE;
     *fixture = (AuxFixture){.replies = "SEND 4096\nACK 4096\nACK 4098\nINSTALLING\nERR install\n"};
     link->next = link->count = 0;
+    if (!SetFilePointerEx(file->file, start, NULL, FILE_BEGIN) ||
+        upload(link, file, test_progress, fixture, &failure) || failure.uncertain ||
+        !wcsstr(failure.message, L"安装失败"))
+        return FALSE;
+    *fixture = (AuxFixture){.replies = "SEND 4096\nACK 4096\nACK 4098\nINSTALLING\nSTC outdated 0103 0102\nOK\n"};
+    link->next = link->count = 0;
+    AuxFile app = *file;
+    app.type = AUX_PACKAGE_APP;
     return SetFilePointerEx(file->file, start, NULL, FILE_BEGIN) &&
-        !upload(link, file, test_progress, fixture, &failure) && !failure.uncertain &&
-        wcsstr(failure.message, L"安装失败");
+        upload(link, &app, test_progress, fixture, &failure) && !failure.uncertain &&
+        wcsstr(failure.stc, L"系统预期版本较新") && wcsstr(failure.stc, L"系统镜像 1.3，板端 1.2");
 }
 
 /** Exercise the actual login transcript, wire encoding, retry and disconnect paths without COM. */
@@ -671,7 +731,8 @@ int aux_update_test(void)
         return 4;
     }
     AuxFile file = {.file = (HANDLE)_get_osfhandle(_fileno(stream)), .type = AUX_PACKAGE_SYSTEM,
-        .size = AUX_CHUNK + 2, .digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"};
+        .size = AUX_CHUNK + 2};
+    AuxFailure failure = {0};
     BYTE data[AUX_CHUNK + 2];
     for (unsigned i = 0; i < AUX_CHUNK; ++i)
         data[i] = (BYTE)i;
@@ -679,6 +740,8 @@ int aux_update_test(void)
     data[AUX_CHUNK + 1] = 0x03;
     const BOOL ok = fwrite(data, sizeof(data), 1, stream) == 1 &&
         fflush(stream) == 0 && fseek(stream, 0, SEEK_SET) == 0 &&
+        digest_file(&file, cancel, test_progress, &fixture, &failure) &&
+        fixture.stage == AUX_DIGEST && fixture.percent == 100 &&
         test_upload(&link, &fixture, &file, data);
     fclose(stream);
     CloseHandle(cancel);

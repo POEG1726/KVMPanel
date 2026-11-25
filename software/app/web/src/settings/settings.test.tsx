@@ -304,10 +304,11 @@ describe('Network confirm', () => {
 });
 
 describe('Update page offline upload', () => {
-  const pick = async () => {
+  const pick = async (expected = '', name = 'u.tar', contents = 'pkg') => {
     mount('update');
     const input = await screen.findByLabelText(t('settings.update.offlineFile'));
-    fireEvent.change(input, { target: { files: [new File(['pkg'], 'u.tar')] } });
+    if (expected) fireEvent.change(screen.getByLabelText(t('settings.update.expectedSha')), { target: { value: expected } });
+    fireEvent.change(input, { target: { files: [new File([contents], name)] } });
     return screen.findByRole('dialog', { name: t('settings.update.installTitle') });
   };
 
@@ -320,6 +321,67 @@ describe('Update page offline upload', () => {
     fireEvent.click(within(await pick()).getByRole('button', { name: t('settings.update.install') }));
     await screen.findByRole('progressbar');
     expect(requests.find((r) => r.key === 'PUT /api/update/offline')?.sha).toBe('e0ce1a7f3f76d7bfda0ffdae6e0226aa63b3009c4c4a770c321876aecad0a6c1');
+  });
+
+  it('rejects a mismatched expected SHA-256 locally', async () => {
+    fireEvent.click(within(await pick('0'.repeat(64))).getByRole('button', { name: t('settings.update.install') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('error.checksum_mismatch'));
+    expect(requests.some((r) => r.key === 'PUT /api/update/offline')).toBe(false);
+  });
+
+  it('accepts a known checksum in uppercase and shows when a system update needs a reboot', async () => {
+    const contents = 'kvmpanel-system-v1\0fixture';
+    const { createHash } = await import('node:crypto');
+    const sha = createHash('sha256').update(contents).digest('hex');
+    fireEvent.click(within(await pick(sha.toUpperCase(), 'system.kvs', contents)).getByRole('button', { name: t('settings.update.install') }));
+    await screen.findByRole('progressbar');
+    expect(screen.getAllByText(t('settings.update.state.reboot')).length).toBeGreaterThan(0);
+    expect(requests.find((r) => r.key === 'PUT /api/update/offline')?.sha).toBe(sha);
+  });
+});
+
+describe('Update source and schedule', () => {
+  it('shows the STC versions returned after application or system update checks', async () => {
+    configureApi({ fetch: async (input, init) => {
+      const req = new Request(input, init);
+      const response = await jar.fetch(req);
+      if (new URL(req.url).pathname !== '/api/update') return response;
+      return Response.json({
+        ...(await response.json()),
+        stc: { app: { state: 'outdated', expected: '0103', device: '0102' },
+          system: { state: 'read_failed', expected: '0103', firmware_available: true } },
+      });
+    } });
+    mount('update');
+    expect(await screen.findByText(t('settings.update.stc.outdated'))).toBeVisible();
+    expect(screen.getByText(t('settings.update.stc.versions', { expected: '1.3', device: '1.2' }))).toBeVisible();
+    expect(screen.getByText(t('settings.update.stc.read_failed'))).toBeVisible();
+    expect(screen.getByText(new RegExp(t('settings.update.stc.firmwareAvailable')))).toBeVisible();
+  });
+
+  it('persists the interval and shows manual check failures with auto-check disabled', async () => {
+    mount('update');
+    expect(await screen.findByText(t('settings.update.checkStatus.available'))).toBeVisible();
+    const interval = screen.getByLabelText(t('settings.update.checkInterval'));
+    fireEvent.change(interval, { target: { value: '6' } });
+    fireEvent.blur(interval);
+    await waitFor(() => expect(requests.find((r) => r.key === 'PUT /api/update/settings')?.body).toMatchObject({
+      check_interval_hours: 6, auto_check: true,
+    }));
+    const auto = screen.getByRole('switch', { name: t('settings.update.autoCheck') });
+    await waitFor(() => expect(auto).toBeEnabled());
+    fireEvent.click(auto);
+    await waitFor(() => expect(auto).toHaveAttribute('aria-checked', 'false'));
+    const source = screen.getByLabelText(t('settings.update.server'));
+    await waitFor(() => expect(source).toBeEnabled());
+    fireEvent.change(source, { target: { value: 'https://server.invalid/kvmpanel' } });
+    fireEvent.blur(source);
+    expect(await screen.findByText(t('settings.update.checkStatus.unchecked'))).toBeVisible();
+    const check = screen.getByRole('button', { name: t('settings.update.check') });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+    expect(await screen.findByText(t('settings.update.checkStatus.source_unreachable'))).toBeVisible();
+    expect(screen.queryByText(/0\.1\.1/)).toBeNull();
   });
 });
 

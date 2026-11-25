@@ -30,7 +30,7 @@
   - 已挂载介质或共享盘已导出给电脑时，关闭 `storage` 会返回 409 `in_use`。
   - 共享盘导出期间，**电脑一侧可读写**，板子一侧只读（同一时间只有一个写入方）。收回导出前，电脑应该先安全弹出。
   - 有正在写入的上传或下载时，切换共享盘会返回 409 `share_busy`。
-- **升级包**：按频道提供 JSON 清单，包本身是不超过 256 MiB 的 tar，安装完成后切换 `apps/current`。安装进行中再提交返回 409 `busy`，超过大小返回 413 `too_large`。
+- **升级包**。应用 `.tar` 最大 256 MiB，系统 `.kvs` 最大 1536 MiB。网页和在线更新都核对完整包的 SHA-256。应用更新通过试运行后切换版本。系统更新写入备用槽，任务返回 `reboot_required`，重启后切换系统。安装进行中再提交返回 409 `busy`，超过大小返回 413 `too_large`。
 - **WebSocket 关闭码**（`/api/ws`、`/api/stream`、`/api/terminal` 通用）：
 
   | 关闭码 | 含义 | 客户端应该怎么做 |
@@ -182,3 +182,18 @@ MCP 客户端向 `/api/mcp/v1` 发 Streamable HTTP JSON-RPC POST，带 `Authoriz
 `PATCH /api/mcp` 用 `mcp` 权限单独更新人工输入优先策略，可提交一个或两个字段。`human_input_priority` 默认 `true`，`human_input_wait_s` 是 1–60 秒的整数，默认 `2`。`GET /api/mcp` 与 `host_status.control` 返回这两个当前值。优先打开时，有效人工输入可接管正在执行的 MCP 输入。有可写控制台会话时，距离最近人工输入不足等待时间的 MCP 输入返回 `human_active`。关闭优先后，双方可交错输入，急停仍可停止 MCP。
 
 网页状态中的 `status.mcp` 含 `{active,key_name,tool}`。panel socket 发送同一结构并加 `t:mcp`，副屏发 `{t:mcp_stop,id?}` 可急停。主机启动按键用 `config.host` 保存，由 `device` 权限修改。Windows 主机程序使用 [主机端 HID 通道](host-agent.md)。
+
+## 在线更新源
+
+更新页默认使用 [KVMPanel 仓库](https://github.com/POEG1726/KVMPanel)。板端启动后自动检查，在网页关闭时按设定间隔继续检查，默认每 24 小时，支持 1–168 小时。可关闭定期检查，手动检查仍可用。返回结果区分未检查、有新版本、已是最新、更新源不可用和清单格式无效。应用清单与运行中的应用版本比较。系统 `.kvs` 清单与当前系统槽的版本比较。
+
+发布稳定版时，把包和 `stable.json` 上传到同一个标记为 Latest 的 GitHub Release。发布预览版时，使用标签 `preview` 对应的 Release，并上传包和 `preview.json`。清单的 `package` 可以填写同一 Release 的包文件名或完整的 HTTP(S) 下载地址。普通 HTTP(S) 更新源在配置目录内提供 `stable.json` 和 `preview.json`，在同一目录放包即可用相对文件名。 [GitHub Release 下载链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)
+
+下面的命令为已构建版本生成稳定版清单。发布系统包时把文件名换成 `.kvs` 并填写镜像实际的 `KVMPANEL_SYSTEM_VERSION`。
+
+~~~bash
+version=0.1.1
+package=kvmpanel-app-0.1.1.tar
+sha256=$(sha256sum "$package" | cut -d ' ' -f1)
+printf '{"version":"%s","package":"%s","sha256":"%s"}\n' "$version" "$package" "$sha256" > stable.json
+~~~

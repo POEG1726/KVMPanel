@@ -19,7 +19,7 @@ The first formal hardware revision is dated 2026-11-24. The software builds and 
 |---|---|
 | Remote console | MJPEG video from HDMI capture (up to 1080p30), USB keyboard and absolute/relative mouse, paste as typing, keyboard layouts US/UK/DE |
 | Media and files | Virtual CD/disk images, a shared disk the PC can read and write, file manager, URL downloads |
-| Board tools | Web terminal, serial console, network, HTTPS, users and permissions, app updates with automatic rollback |
+| Board tools | Web terminal, serial console, network, HTTPS, users and permissions, app and A/B system updates over Ethernet or the AUX serial port |
 | PC control | Power and reset through photo-MOS relays, power LED sensing, Wake-on-LAN, BIOS and boot-menu key tapping |
 | AI access | MCP over Streamable HTTP with scoped API keys, two-step confirmation for destructive actions, audit log and emergency stop |
 | Dashboard | 1080×1920 touchscreen with swipeable clock, AI quota, app resources and media pages, four orientations and manual brightness |

@@ -215,9 +215,14 @@ static void done(BOOL ok)
     busy(FALSE);
     if (ok) {
         SendDlgItemMessageW(window, IDC_PROGRESS, PBM_SETPOS, 100, 0);
-        status_text(aux_package_type(job->path) == AUX_PACKAGE_SYSTEM ?
-            L"系统升级已写入备用槽。请在方便时重启 KVMPanel 以切换到新系统。" :
-            L"应用升级完成，板端已确认新版本启动。");
+        if (aux_package_type(job->path) == AUX_PACKAGE_SYSTEM) {
+            status_text(L"系统升级已写入备用槽。请在方便时重启 KVMPanel 以切换到新系统。");
+        } else {
+            wchar_t text[160];
+            swprintf_s(text, _countof(text), L"应用升级完成，板端已确认新版本启动。%ls%ls",
+                job->failure.stc[0] ? L"\r\n" : L"", job->failure.stc);
+            status_text(text);
+        }
     } else if (job->failure.uncertain) {
         wchar_t text[256];
         swprintf_s(text, _countof(text), L"%ls 板端可能仍在校验或安装。确认板端结果后再重试。",

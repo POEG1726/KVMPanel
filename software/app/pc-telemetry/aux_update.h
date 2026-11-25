@@ -23,6 +23,7 @@ typedef void (*AuxProgress)(void *context, AuxStage stage, unsigned percent);
 
 typedef struct {
     wchar_t message[160];
+    wchar_t stc[100];
     BOOL uncertain;
 } AuxFailure;
 

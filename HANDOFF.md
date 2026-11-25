@@ -2,6 +2,12 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 更新页与上位机结果
+
+核对日期 2026-11-25。
+
+- **已验证**。GitHub 和自定义源、可切换的定时检查、离线参考 SHA-256、系统包待重启和 STC 版本结果已接入。网页 186 项、Mock 83 项、Windows 构建及两项上位机自测通过。仓库发布清单待实际发布；CH343K 仍需实板联调。 [更新源与发布清单](software/app/api/README.md#在线更新源)
+
 ## 板端更新与 SD 双槽
 
 核对日期 2026-11-25。
@@ -26,11 +32,3 @@
 核对日期 2026-11-25。
 
 - **镜像验证**。Debian ARM 镜像加入 OpenSSH 客户端，沿用受设备设置控制的 Dropbear 服务。QEMU 中使用首次设置的 root 密码从宿主登录，再用来宾客户端通过密钥连接回环地址。实板网口登录待测。 [镜像与登录](software/os/debian/README.md#ssh-登录)
-
-## T113-i CPU DVFS
-
-核对日期 2026-11-24。
-
-- **代码**。独立 DTB 接入 Tina 六档 OPP、SID 分档和 PE16 的 PWM7。200 kHz 波形先配置再接管引脚，启动目标 1.05 V，等待 8 ms。默认 governor 为 `userspace`，验证后可切 `schedutil`。
-- **构建与离线验证**。ARM zImage、模块和四份 DTB 已生成。相关 DT 绑定、四个驱动对象的 `W=1` 检查、81 个分档用例和三份常规 DTB 的禁用状态已核对。产物在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-dvfs/`。
-- **实板待测**。先测 PE16 接管前的冷启动电压，再核对 SID 分档、波形、换档和各档负载。 [构建与测量入口](docs/linux-6.18.md#cpu-dvfs)

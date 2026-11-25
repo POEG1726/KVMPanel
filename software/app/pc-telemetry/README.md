@@ -28,11 +28,11 @@ Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 
 程序在登录和传输期间使用同一 4,000,000 baud、8N1 串口配置，独占所选 COM 端口。入口匹配 WCH 硬件 ID `USB\VID_1A86&PID_55D3`。如果系统未列出对应 COM 端口，检查 CH343 驱动并点击 **刷新**。 [WCH 驱动](https://github.com/WCHSoftGroup/ch343ser_linux/blob/main/driver/ch343.c#L2755) · [Windows 串口配置](https://learn.microsoft.com/en-us/windows/win32/devio/configuring-a-communications-resource)
 
-窗口显示板端已确认的传输进度。每个数据块尾随 CRC32，板端校验失败可请求重传同一块，收完再核对整包 SHA-256。应用升级成功表示板端已验证新版本启动。系统升级成功后需另行重启以切换系统。
+窗口显示板端已确认的传输进度。每个数据块尾随 CRC32，板端校验失败可请求重传同一块，收完再核对整包 SHA-256。应用升级成功表示板端已验证新版本启动。若板端同时返回 STC 版本比较，窗口会显示当前系统镜像随附的版本和 STC 实际版本。系统升级成功后需另行重启以切换系统。
 
-传输中断后从头传输。若最后一块发出后断开或点击 **停止等待**，先在板端核对升级结果再重试。板端日志可用 `journalctl -t kvmpanel-serial-update` 查看。
+关闭升级窗口后可以从托盘返回查看进度。传输中断后从头传输。若最后一块发出后断开或点击 **停止等待**，先在板端核对升级结果再重试。板端日志可用 `journalctl -t kvmpanel-serial-update` 查看。
 
-Windows x64 MSVC 构建和无 COM 连接的协议自测通过。自测覆盖分段登录提示、登录失败、CRC32 重传和短尾块、板端安装错误及传输和安装期间断线。CH343K 的实际 4 Mbaud 登录和长传输待实板测试。
+Windows x64 MSVC 构建和无 COM 连接的协议自测通过。自测覆盖分段登录提示、登录失败、整包 SHA-256、CRC32 重传和短尾块、板端安装错误、STC 版本比较及传输和安装期间断线。CH343K 的实际 4 Mbaud 登录和长传输待实板测试。
 
 ~~~powershell
 (Start-Process .\build\pc-telemetry\KVMPanelTelemetry.exe -ArgumentList '--test-aux-update' -Wait -PassThru).ExitCode
