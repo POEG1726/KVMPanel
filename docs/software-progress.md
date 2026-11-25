@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **Windows AUX 串口升级入口**。托盘可选 CH343K 串口与本地包，使用 4 Mbaud 和分块 CRC32，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
+
 - **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端，ARM QEMU 已验证宿主密码登录与来宾客户端密钥登录。 [入口](../software/os/debian/README.md#ssh-登录)
 
 - **T113-i CPU DVFS 离线实现**。独立 DTB 接入 Tina 六个 OPP、SID 分档、PE16 PWM7 和调压接管，按标注阻值配置 200 kHz、1.05 V 启动目标和 8 ms 调压等待。ARM 内核、模块、四份 DTB、相关绑定和 81 个分档逻辑用例通过。常规 DTB 的 PWM 控制器继续禁用。 [DVFS 配置与验证](linux-6.18.md#cpu-dvfs)
@@ -40,6 +42,8 @@
 - **`kvmd` 后端**。模拟模式、板端服务、Buildroot 打包和新版应用启动失败后的回滚逻辑已实现。已有 ARM 镜像在 QEMU 的 `/api/health` 与 dummy_hcd 冒烟记录。 [后端说明](../software/app/ipkvm/README.md) · [镜像验证](development.md#构建-kvmd-与验证镜像)
 
 ## In Progress
+
+- **AUX 串口与网络更新**。实现 4 Mbaud 控制台与升级传输、Windows 入口、SD 双槽安装及回滚，验证传输和写盘完整性。
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 

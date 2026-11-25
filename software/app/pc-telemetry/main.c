@@ -6,6 +6,7 @@
 
 #include "telemetry.h"
 #include "ai_quota.h"
+#include "aux_update.h"
 #include "companion_cards.h"
 #include "companion_ui.h"
 #include <limits.h>
@@ -17,6 +18,7 @@
 
 enum {
     IDC_INTERVAL = 101, IDC_APPLY, IDC_SETTINGS, IDC_EXIT, IDC_CLIPBOARD, IDC_CAPTURE, IDC_COMPANION,
+    IDC_AUX_UPDATE,
     IDC_GROUP = 120,
     WM_TRAY = WM_APP + 1, WM_SAMPLE, WM_SHOW_SETTINGS,
 };
@@ -345,6 +347,8 @@ static void create_controls(HWND window)
     status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 356, 420, 48);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"KVMPanel USB 设置", IDC_COMPANION,
             18, 410, 170, 30);
+    control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"AUX 串口升级", IDC_AUX_UPDATE,
+            199, 410, 126, 30);
     control(window, WS_TABSTOP | BS_DEFPUSHBUTTON, L"BUTTON", L"应用", IDC_APPLY,
             337, 410, 95, 30);
 }
@@ -418,6 +422,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             HMENU menu = CreatePopupMenu();
             AppendMenuW(menu, MF_STRING, IDC_SETTINGS, L"设置");
             AppendMenuW(menu, MF_STRING, IDC_COMPANION, L"KVMPanel USB 设置");
+            AppendMenuW(menu, MF_STRING, IDC_AUX_UPDATE, L"AUX 串口升级");
             AppendMenuW(menu, MF_STRING, IDC_EXIT, L"退出");
             SetForegroundWindow(window);
             TrackPopupMenu(menu, TPM_RIGHTBUTTON, pointer.x, pointer.y, 0, window, NULL);
@@ -451,6 +456,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         case IDC_APPLY: apply_controls(window); return 0;
         case IDC_SETTINGS: show_settings(window); return 0;
         case IDC_COMPANION: companion_ui_show(); return 0;
+        case IDC_AUX_UPDATE: aux_update_show(window); return 0;
         case IDC_EXIT: DestroyWindow(window); return 0;
         }
         break;
@@ -539,10 +545,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     BOOL once = count == 2 && wcscmp(argv[1], L"--once") == 0;
     BOOL hidden = count == 2 && wcscmp(argv[1], L"--tray") == 0;
     BOOL test = count == 2 && wcscmp(argv[1], L"--test-host-agent") == 0;
+    BOOL aux_test = count == 2 && wcscmp(argv[1], L"--test-aux-update") == 0;
     BOOL statusline = count == 2 && wcscmp(argv[1], L"--claude-statusline") == 0;
     LocalFree(argv);
     if (test)
         return defaults.host.clipboard == FALSE ? host_agent_test() : 1;
+    if (aux_test)
+        return aux_update_test();
     if (statusline)
         return ai_quota_statusline();
     load_options();
@@ -596,7 +605,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                 ShowWindow(window, show == SW_HIDE ? SW_SHOW : show);
             MSG message;
             while (GetMessageW(&message, NULL, 0, 0) > 0) {
-                if (!companion_ui_dialog_message(&message) && !IsDialogMessageW(window, &message)) {
+                if (!aux_update_dialog_message(&message) && !companion_ui_dialog_message(&message) &&
+                    !IsDialogMessageW(window, &message)) {
                     TranslateMessage(&message);
                     DispatchMessageW(&message);
                 }
@@ -618,6 +628,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
         }
         companion_cards_stop();
         companion_ui_close();
+        aux_update_close();
     }
     if (wake)
         CloseHandle(wake);

@@ -22,6 +22,22 @@ Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 
 在托盘菜单打开 KVMPanel USB 设置。用板端账号登录，初始账号可从这里更换密码。亮度、方向、息屏、告警阈值、指标、FUNC、KVM 和 USB 功能使用板端同一套设置。USB 页面保存后显示待应用状态，应用完成后自动重连和读取生效配置。遥测采集可以单独关闭，管理仍走 USB。 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)
 
+## AUX 串口升级
+
+把 Windows PC 接到板上的 **AUX-PWR / DBG** 口，在托盘菜单或遥测设置窗口打开 **AUX 串口升级**。选择对应的 CH343 COM 端口和升级包，输入已在 Debian 首次启动时设置的 root 密码，再点击 **开始升级**。应用包使用 `.tar`，最大 256 MiB。系统包使用 `.kvs`，最大 1536 MiB。 [Debian 镜像](../../os/debian/README.md)
+
+程序在登录和传输期间使用同一 4,000,000 baud、8N1 串口配置，独占所选 COM 端口。入口匹配 WCH 硬件 ID `USB\VID_1A86&PID_55D3`。如果系统未列出对应 COM 端口，检查 CH343 驱动并点击 **刷新**。 [WCH 驱动](https://github.com/WCHSoftGroup/ch343ser_linux/blob/main/driver/ch343.c#L2755) · [Windows 串口配置](https://learn.microsoft.com/en-us/windows/win32/devio/configuring-a-communications-resource)
+
+窗口显示板端已确认的传输进度。每个数据块尾随 CRC32，板端校验失败可请求重传同一块，收完再核对整包 SHA-256。应用升级成功表示板端已验证新版本启动。系统升级成功后需另行重启以切换系统。
+
+传输中断后从头传输。若最后一块发出后断开或点击 **停止等待**，先在板端核对升级结果再重试。板端日志可用 `journalctl -t kvmpanel-serial-update` 查看。
+
+Windows x64 MSVC 构建和无 COM 连接的协议自测通过。自测覆盖分段登录提示、登录失败、CRC32 重传和短尾块、板端安装错误及传输和安装期间断线。CH343K 的实际 4 Mbaud 登录和长传输待实板测试。
+
+~~~powershell
+(Start-Process .\build\pc-telemetry\KVMPanelTelemetry.exe -ArgumentList '--test-aux-update' -Wait -PassThru).ExitCode
+~~~
+
 ## USB Dashboard 卡片
 
 上位机识别新版 USB 管理接口后发送卡片快照。配置事务优先，采集线程独立运行。副屏的播放操作经 kvmd 从同一 USB HID 通道交给上位机。

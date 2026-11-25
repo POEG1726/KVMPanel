@@ -2,6 +2,12 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## Windows AUX 串口升级
+
+核对日期 2026-11-25。
+
+- **进展**。托盘设置接入 CH343K COM 和 4 Mbaud 协议，支持应用和系统包。MSVC x64 构建、伪串口 CRC 重传和异常断线通过。实板待验，接手从 [上位机说明](software/app/pc-telemetry/README.md) 开始。
+
 ## Debian SSH
 
 核对日期 2026-11-25。
@@ -35,12 +41,3 @@
 - **构建**。Linux 6.18.64 ARM zImage、三份 DTB、ARM 静态 kvmd、Dashboard、STC 工具、C906/HiFi4 ELF 和网页已构建。内核和两份 ELF 在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-mic` 与 `~/work/KVMPanel/build/t113-amp-mic`。DTB 已核对 BH1750 节点不存在，组合 DTB 保留触摸节点并启用 DATA1。
 - **模拟**。Rust 111 项（含 gadget 脚本全部 512 种端点组合）、Mock 82 项、网页 182 项及可写 GPADC 文件的 FUNC 步进测试通过。STC ISP 模拟通过。
 - **实板待测**。测 PDM 时钟和左右通道、HiFi4 吞吐、Windows 枚举和录音、手动背光及息屏恢复。实板复测 FUNC 亮度步进。验证 PG11 的供电与复位保持时序后再尝试 STC 在线升级。 [音频验证入口](docs/linux-6.18.md#双麦克风与-usb-音频) · [STC 更新入口](software/firmware/stc8/README.md#在线升级)
-
-## 机箱物理按键
-
-核对日期 2026-11-23。
-
-- **代码**。E12 阻值已写入引脚分配表。T113 从 GPADC0 的 IIO raw 节点以 20 ms 采样，自动校准并确认七个键态。满量程码 4095 确认为全松开并保留基准。FUNC 以 700 ms 分短长按，接入副屏、远程暂停和 MCP 急停。STC 1.3 的双键窗口为 163–210，全松开窗口为 313–1023，迟滞 6 计数。 [kvmd 入口](software/app/ipkvm/README.md#机箱物理按键) · [STC 入口](software/firmware/stc8/README.md)
-- **构建**。STC 1.3 镜像占用程序 Flash 6035 B。ARM 静态 `kvmd` 去符号后为 13,136,808 B，与 `7dbc0d1` 相同。网页构建通过，复核了原生和 ARM 副屏目标。三份 DTB 构建记录对应首次接入。
-- **模拟**。Rust 57 项单测和 54 项集成、HTTP 22 个 MCP 工具、Mock 81 项和网页 181 项通过。可写 ADC 文件覆盖 E12 校准、误差、组合、4095 截幅松键和物理急停。无屏副屏、STC 状态机和模拟 ISP 回归通过。
-- **实板待测**。用 `KVMD_KEY_ADC_TRACE=1` 记录 E12 板上松开和各组合的原始读数与基准。复核全松开与 AVCC 的余量、两端判定窗口、STC 双键短按开机与强关、FUNC 短长按手感和急停。 [GPADC 与 H7 接线](docs/linux-6.18.md#c906hifi4-与-gpadc)
