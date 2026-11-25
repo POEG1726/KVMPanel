@@ -10,7 +10,7 @@ const DEFAULTS = {
   },
   function_key: { short: 'toggle_settings', long: 'toggle_screen' },
   usb: {
-    keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: false,
+    keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: true,
     net: false, net_mode: 'ncm', acm: false, telemetry: true, companion: true,
   },
   web: { language: 'auto', workspace_open: 'float', remember_float: true, menubar: 'auto_hide', title: 'KVMPanel' },
@@ -46,7 +46,7 @@ describe('config', () => {
     const res = await app.inject({ method: 'PATCH', url: '/api/config', headers: { cookie }, payload: { usb: { net: true } } });
     expect(res.statusCode).toBe(409);
     check('patchConfig', res);
-    expect(res.json()).toEqual({ error: 'endpoints_full', detail: { in_missing: 1, out_missing: 0 } });
+    expect(res.json()).toEqual({ error: 'endpoints_full', detail: { in_missing: 2, out_missing: 0 } });
     const after = await app.inject({ method: 'GET', url: '/api/config', headers: { cookie } });
     expect(after.json().usb.net).toBe(false);
   });
@@ -83,7 +83,7 @@ describe('config', () => {
     const cookie = await login(app);
     const budget = await app.inject({ method: 'GET', url: '/api/usb/budget', headers: { cookie } });
     check('getUsbBudget', budget);
-    expect(budget.json()).toEqual({ in: 4, out: 1, fits: true, in_missing: 0, out_missing: 0 });
+    expect(budget.json()).toEqual({ in: 5, out: 1, fits: true, in_missing: 0, out_missing: 0 });
     let fired = false;
     app.kvm.events.once('usb_reenumerated', () => { fired = true; });
     const apply = await app.inject({ method: 'POST', url: '/api/usb/apply', headers: { cookie } });

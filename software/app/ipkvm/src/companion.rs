@@ -429,7 +429,7 @@ mod tests {
         )
         .await;
         assert_eq!(patch["data"]["config"]["panel"]["brightness"], 40);
-        assert_eq!(patch["data"]["budget"]["in"], 4);
+        assert_eq!(patch["data"]["budget"]["in"], 5);
         assert_eq!(patch["data"]["applied_usb"]["telemetry"], true);
         let (refused, _) = exchange(
             &app,

@@ -173,12 +173,12 @@ describe('USB functions page', () => {
   it('shows an endpoints_full tip under the budget bar for a switch that does not fit, and hides it after 2.5 s', async () => {
     mount('usb');
     const net = await sw('net');
-    await waitFor(() => expect(screen.getByRole('img', { name: 'IN 4/5' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('img', { name: 'IN 5/5' })).toBeInTheDocument());
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
     fireEvent.click(net);
     const tip = screen.getByTestId('usb-tip');
-    expect(tip).toHaveTextContent(t('error.endpoints_full', { in_missing: 1, out_missing: 0 }));
+    expect(tip).toHaveTextContent(t('error.endpoints_full', { in_missing: 2, out_missing: 0 }));
     expect(net).toHaveAttribute('aria-checked', 'false');
     // The tip sits inside the budget bars' container, directly below them, not in a dialog.
     expect(tip.parentElement).toContainElement(screen.getByRole('img', { name: 'OUT 1/5' }));
@@ -192,7 +192,7 @@ describe('USB functions page', () => {
   });
 
   it('refuses turning the merge off when that would overflow: tip, no PATCH, greyed switch', async () => {
-    await jar.fetch(new Request(`${mock.url}/api/config`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ usb: { mouse_merge: true, net: true } }) }));
+    await jar.fetch(new Request(`${mock.url}/api/config`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ usb: { mouse_merge: true, net: true, microphone: false } }) }));
     mount('usb');
     const merge = await sw('mouse_merge');
     await waitFor(() => expect(screen.getByRole('img', { name: 'IN 5/5' })).toBeInTheDocument());

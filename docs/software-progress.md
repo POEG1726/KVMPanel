@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **USB 麦克风默认开启**。首次启动用 5 IN / 1 OUT；迁移保留既有 USB 设置。ARM 镜像、Rust 129 项、Mock 83 项、网页 186 项通过，QEMU 核对首次配置和已应用配置。实际录音待测。 [音频入口](../software/app/ipkvm/README.md)
+
 - **更新源、自动检查和结果显示**。网页默认取本项目 GitHub Release，支持更换源、手动检查、可关的 1–168 小时自动检查和可选的参考 SHA-256。网页及 Windows 显示更新结果与 STC 版本状态。网页 186 项、Mock 83 项、MSVC 构建与串口模拟通过。 [更新设置](../software/app/api/README.md#在线更新源)
 
 - **板端更新与 SD 双槽**。串口分块 CRC32、硬件错误计数与坏块重传，网络和串口共用整包 SHA-256；系统写入备用槽后完整读回。ARM QEMU 验证扩容、SSH、错误摘要拒收、系统包网络安装和试启动状态，另在虚拟 UART 验证登录、坏块重传和应用试运行。STC 配套版本随系统记录，固件按发布需要选装。 [升级包与验证](../software/os/debian/README.md#升级包与回滚)
@@ -48,6 +50,8 @@
 - **`kvmd` 后端**。模拟模式、板端服务、Buildroot 打包和新版应用启动失败后的回滚逻辑已实现。已有 ARM 镜像在 QEMU 的 `/api/health` 与 dummy_hcd 冒烟记录。 [后端说明](../software/app/ipkvm/README.md) · [镜像验证](development.md#构建-kvmd-与验证镜像)
 
 ## In Progress
+
+- **标准外设时钟与 DDR3-1600**。构建主线 SD/FEL 和独立恢复版，核对正常镜像 1.5 Mbaud 以及 DDR、C906、HiFi4 时钟。
 
 - **AUX 串口与升级实板联调**。用 CH343K 测 4 Mbaud 误码及持续吞吐；在实体 SD 上验证试启动、断电和看门狗复位后回退，以及 UART2 的真实 STC 版本。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 

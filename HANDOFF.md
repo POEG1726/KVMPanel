@@ -2,6 +2,12 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 默认启用 USB 麦克风
+
+核对日期 2026-11-25。
+
+- 新配置的键鼠、虚拟盘及 UAC2 共用 5 IN / 1 OUT。已保存的开关和缺少旧字段的既有 USB 组合保持原状态。离线回归及 ARM QEMU 首次配置检查通过，需用实板确认 Windows 录音及吞吐。 [USB 音频](docs/linux-6.18.md#双麦克风与-usb-音频)
+
 ## 更新页与上位机结果
 
 核对日期 2026-11-25。
@@ -26,9 +32,3 @@
 核对日期 2026-11-25。
 
 - **进展**。托盘设置接入 CH343K COM 和 4 Mbaud 协议，支持应用和系统包。MSVC x64 构建、伪串口 CRC 重传和异常断线通过。实板待验，接手从 [上位机说明](software/app/pc-telemetry/README.md) 开始。
-
-## Debian SSH
-
-核对日期 2026-11-25。
-
-- **镜像验证**。Debian ARM 镜像加入 OpenSSH 客户端，沿用受设备设置控制的 Dropbear 服务。QEMU 中使用首次设置的 root 密码从宿主登录，再用来宾客户端通过密钥连接回环地址。实板网口登录待测。 [镜像与登录](software/os/debian/README.md#ssh-登录)

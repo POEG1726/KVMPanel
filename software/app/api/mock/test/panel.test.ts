@@ -79,7 +79,7 @@ describe('panel socket', () => {
     await p.next((m) => m.t === 'config');
     p.send({ t: 'patch_config', id: 7, patch: { usb: { net: true } } });
     expect(await p.next((m) => m.t === 'result' && m.id === 7)).toEqual({
-      t: 'result', id: 7, ok: false, error: 'endpoints_full', detail: { in_missing: 1, out_missing: 0 },
+      t: 'result', id: 7, ok: false, error: 'endpoints_full', detail: { in_missing: 2, out_missing: 0 },
     });
     p.send({ t: 'patch_config', id: 8, patch: { panel: { language: 'zh' } } });
     const ok = await p.next((m) => m.t === 'result' && m.id === 8);
@@ -146,7 +146,7 @@ describe('panel socket', () => {
       access: { url: 'http://kvmpanel.local', tailscale_ip: null },
       kvm: { sessions: [], stream: { state: 'idle', fps: null }, media: { mounted: null, mode: null } },
     });
-    expect(first.kvm.usb_functions).toEqual(['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'telemetry', 'companion']);
+    expect(first.kvm.usb_functions).toEqual(['keyboard', 'mouse_rel', 'mouse_abs', 'storage', 'telemetry', 'companion', 'microphone']);
     expect(first.kvm.hdmi).toEqual({ signal: true, width: 1920, height: 1080, fps: 60 });
 
     app.kvm.power.on = false;

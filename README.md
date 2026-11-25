@@ -57,7 +57,7 @@ flowchart LR
 | HDMI capture | LT8619C converts HDMI to 8-bit parallel video into the T113 CSI; 1080p30 maximum |
 | USB | USB0 is the gadget to the PC (Type-C and an internal header): keyboard, mouse, storage, network, serial and the telemetry HID. The controller has five IN and five OUT endpoints in total, so the USB functions share that budget. USB1 is a USB-A host port. |
 | Display | MIPI DSI panel (TD4322 driver) with touch and SGM3851A bias supply |
-| Microphone | ICS-41351 PDM on the T113 DMIC interface with optional USB Audio 2.0 input for the PC |
+| Microphone | ICS-41351 PDM on the T113 DMIC interface with USB Audio 2.0 input enabled by default on fresh installations |
 | Network | RTL8211F Gigabit Ethernet over RGMII |
 | Power | TPS2116 picks the motherboard 5 V or an auxiliary 5 V. The STC8G1K08A MCU switches the main rail and the PD domain, holds the T113 in reset, and powers the board on or off with a two-key gesture. It talks to the T113 over UART2. |
 | PC front panel | GAQY212GSX photo-MOS relays for power, reset, BCLK+, BCLK− and safe boot; power LED input; HDD LED passed through |

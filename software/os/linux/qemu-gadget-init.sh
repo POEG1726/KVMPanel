@@ -25,6 +25,8 @@ wait_for() {
 	return 1
 }
 
+# dummy_hcd cannot transmit isochronous audio. Exercise the non-audio profile here.
+export MICROPHONE=0
 kvmpanel-gadget start
 configured() { [ "$(cat "/sys/class/udc/$UDC/state")" = configured ]; }
 find_device() {

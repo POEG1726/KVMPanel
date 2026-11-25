@@ -195,15 +195,15 @@ async fn board_status_continues_offline_and_power_on_is_idempotent() {
     let mut p = Panel::new(&s).await;
     let board = p.next(|m| m["t"] == "board").await;
     assert_eq!(board["pc_power"], "off");
-    assert_eq!(board["kvm"]["microphone_status"], "off");
+    assert_eq!(board["kvm"]["microphone_status"], "ready");
     s.app
-        .patch_config(&json!({"usb":{"microphone":true}}), None)
+        .patch_config(&json!({"usb":{"microphone":false}}), None)
         .unwrap();
     s.app.apply_usb().unwrap();
     let audio = p
-        .next(|m| m["t"] == "board" && m["kvm"]["microphone_status"] == "ready")
+        .next(|m| m["t"] == "board" && m["kvm"]["microphone_status"] == "off")
         .await;
-    assert!(audio["kvm"]["usb_functions"]
+    assert!(!audio["kvm"]["usb_functions"]
         .as_array()
         .unwrap()
         .contains(&json!("microphone")));
@@ -234,7 +234,7 @@ async fn shared_config_bad_lines_actions_and_restart() {
         .await;
     assert_eq!(
         bad,
-        json!({"t":"result","id":7,"ok":false,"error":"endpoints_full","detail":{"in_missing":1,"out_missing":0}})
+        json!({"t":"result","id":7,"ok":false,"error":"endpoints_full","detail":{"in_missing":2,"out_missing":0}})
     );
     let invalid = p
         .request(json!({"t":"patch_config","id":17,"patch":{"panel":{"brightness":130}}}))

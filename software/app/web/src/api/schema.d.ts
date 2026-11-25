@@ -1106,7 +1106,7 @@ export interface components {
                 mouse_merge: boolean;
                 /**
                  * @description USB microphone on the connected PC
-                 * @default false
+                 * @default true
                  */
                 microphone: boolean;
                 /** @default true */

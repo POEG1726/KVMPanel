@@ -1537,7 +1537,7 @@ components:
             mouse_rel: { type: boolean, default: true }
             mouse_abs: { type: boolean, default: true }
             mouse_merge: { type: boolean, default: false }
-            microphone: { type: boolean, default: false, description: USB microphone on the connected PC }
+            microphone: { type: boolean, default: true, description: USB microphone on the connected PC }
             storage: { type: boolean, default: true }
             net: { type: boolean, default: false }
             net_mode: { type: string, enum: [ncm, rndis], default: ncm }

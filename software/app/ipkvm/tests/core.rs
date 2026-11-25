@@ -41,11 +41,11 @@ async fn health_config_permissions_and_usb() {
     let original = check(&s, "GET", "/api/config", &a, None, 200, "getConfig").await;
     assert_eq!(
         original,
-        json!({"panel":{"language":"en","orientation":"normal","brightness":70,"offline_sleep_min":5,"thresholds":{"cpu.tctl":85,"gpu.mem_junction":95,"mem.dimm.*":60},"hidden_metrics":[],"pages":["home","ai","apps","media"],"start_page":"home"},"function_key":{"short":"toggle_settings","long":"toggle_screen"},"usb":{"keyboard":true,"mouse_rel":true,"mouse_abs":true,"mouse_merge":false,"storage":true,"net":false,"net_mode":"ncm","acm":false,"telemetry":true,"companion":true,"microphone":false},"web":{"language":"auto","workspace_open":"float","remember_float":true,"menubar":"auto_hide","title":"KVMPanel"},"video":{"quality":80,"fps_max":30,"scale":"fit","frame_diff":true},"hid":{"keyboard_layout":"us","mouse_mode":"abs","wheel_dir":"normal","wheel_speed":1,"jiggler":false,"leader_key":null},"serial":{"device":null,"baud":115200},"device":{"hostname":"kvmpanel","ssh":true,"mdns":true,"watchdog":false},"kvm":{"enabled":true},"host":{"setup_key":"Delete","boot_menu_key":null,"tap_interval_ms":200,"tap_duration_s":15}})
+        json!({"panel":{"language":"en","orientation":"normal","brightness":70,"offline_sleep_min":5,"thresholds":{"cpu.tctl":85,"gpu.mem_junction":95,"mem.dimm.*":60},"hidden_metrics":[],"pages":["home","ai","apps","media"],"start_page":"home"},"function_key":{"short":"toggle_settings","long":"toggle_screen"},"usb":{"keyboard":true,"mouse_rel":true,"mouse_abs":true,"mouse_merge":false,"storage":true,"net":false,"net_mode":"ncm","acm":false,"telemetry":true,"companion":true,"microphone":true},"web":{"language":"auto","workspace_open":"float","remember_float":true,"menubar":"auto_hide","title":"KVMPanel"},"video":{"quality":80,"fps_max":30,"scale":"fit","frame_diff":true},"hid":{"keyboard_layout":"us","mouse_mode":"abs","wheel_dir":"normal","wheel_speed":1,"jiggler":false,"leader_key":null},"serial":{"device":null,"baud":115200},"device":{"hostname":"kvmpanel","ssh":true,"mdns":true,"watchdog":false},"kvm":{"enabled":true},"host":{"setup_key":"Delete","boot_menu_key":null,"tap_interval_ms":200,"tap_duration_s":15}})
     );
     assert_eq!(
         check(&s, "GET", "/api/usb/budget", &a, None, 200, "getUsbBudget").await,
-        json!({"in":4,"out":1,"fits":true,"in_missing":0,"out_missing":0})
+        json!({"in":5,"out":1,"fits":true,"in_missing":0,"out_missing":0})
     );
     for (v, p) in [
         (json!({"panel":{"brightness":200}}), "/panel/brightness"),
@@ -68,7 +68,7 @@ async fn health_config_permissions_and_usb() {
             "patchConfig"
         )
         .await,
-        json!({"error":"endpoints_full","detail":{"in_missing":1,"out_missing":0}})
+        json!({"error":"endpoints_full","detail":{"in_missing":2,"out_missing":0}})
     );
     assert_eq!(*s.app.config(), original);
     assert_eq!(
@@ -84,7 +84,7 @@ async fn health_config_permissions_and_usb() {
         .await["pending"],
         false
     );
-    let changed=check(&s,"PATCH","/api/config",&a,Some(json!({"usb":{"mouse_abs":false,"microphone":true},"panel":{"brightness":30,"thresholds":{"gpu.temp":80}}})),200,"patchConfig").await;
+    let changed=check(&s,"PATCH","/api/config",&a,Some(json!({"usb":{"mouse_abs":false,"microphone":false},"panel":{"brightness":30,"thresholds":{"gpu.temp":80}}})),200,"patchConfig").await;
     assert_eq!(changed["panel"]["brightness"], 30);
     assert_eq!(changed["panel"]["thresholds"]["gpu.temp"], 80);
     assert!(check(
@@ -121,8 +121,8 @@ async fn health_config_permissions_and_usb() {
     .await;
     assert_eq!(pending["pending"], true);
     assert_eq!(pending["usb"]["mouse_abs"], true);
-    assert_eq!(pending["usb"]["microphone"], false);
-    assert_eq!(pending["microphone_status"], "off");
+    assert_eq!(pending["usb"]["microphone"], true);
+    assert_eq!(pending["microphone_status"], "ready");
     let mut events = s.app.events.subscribe();
     assert_eq!(
         check(&s, "POST", "/api/usb/apply", &a, None, 202, "applyUsb").await,
@@ -141,8 +141,8 @@ async fn health_config_permissions_and_usb() {
     .await;
     assert_eq!(applied["pending"], false);
     assert_eq!(applied["usb"]["mouse_abs"], false);
-    assert_eq!(applied["usb"]["microphone"], true);
-    assert_eq!(applied["microphone_status"], "ready");
+    assert_eq!(applied["usb"]["microphone"], false);
+    assert_eq!(applied["microphone_status"], "off");
     let restored = App::new(s.dir.path(), true).unwrap();
     assert_eq!(restored.config(), s.app.config());
     let bad = s
@@ -369,7 +369,8 @@ async fn backoff_lock_and_expiry() {
 #[tokio::test]
 async fn endpoint_combinations() {
     let s = Server::new().await;
-    let base = s.app.config()["usb"].clone();
+    let mut base = s.app.config()["usb"].clone();
+    base["microphone"] = json!(false);
     for (patch, input, output) in [
         (json!({"net":true}), 6, 2),
         (json!({"microphone":true}), 5, 1),

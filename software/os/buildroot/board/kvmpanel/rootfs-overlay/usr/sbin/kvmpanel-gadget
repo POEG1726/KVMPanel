@@ -9,7 +9,7 @@ usage() {
 kvmpanel-gadget [start|stop|budget]
 Set environment variables to select the functions (0 or 1).
   KEYBOARD=1 REL_MOUSE=1 ABS_MOUSE=1 MERGE_MICE=0 TELEMETRY=1 COMPANION=0 STORAGE=1
-  NETWORK=off|ncm|rndis (default off)  ACM=0 MICROPHONE=0
+  NETWORK=off|ncm|rndis (default off)  ACM=0 MICROPHONE=1
   CDROM_IMAGE= DISK_IMAGE= SHARE_IMAGE=    absolute paths; empty = no media
   DISK_RO=1 SHARE_RO=1   unmount locally before exporting a writable image
   UDC=                   required only when several controllers are present
@@ -53,7 +53,7 @@ companion=${COMPANION:-0}
 storage=${STORAGE:-1}
 network=${NETWORK:-off}
 acm=${ACM:-0}
-microphone=${MICROPHONE:-0}
+microphone=${MICROPHONE:-1}
 disk_ro=${DISK_RO:-1}
 share_ro=${SHARE_RO:-1}
 for switch in "$keyboard" "$relative" "$absolute" "$merge" "$telemetry" "$companion" "$storage" "$acm" "$microphone" "$disk_ro" "$share_ro"; do

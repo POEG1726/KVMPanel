@@ -63,6 +63,10 @@ fn migrate(defaults: &Value, stored: &Value) -> Value {
             // Open maps (e.g. thresholds) and arrays are complete saved field values.
             let candidate = candidate.as_object_mut().unwrap();
             candidate.extend(fields.clone());
+            // Old saved USB profiles predate UAC2 and may already use every IN endpoint.
+            if name == "usb" && !fields.contains_key("microphone") {
+                candidate.insert("microphone".into(), false.into());
+            }
             if name == "panel" {
                 candidate.remove("auto_brightness");
             }
@@ -299,6 +303,16 @@ mod tests {
     use super::*;
     use std::time::Duration;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[test]
+    fn saved_usb_profile_without_microphone_keeps_its_endpoint_budget() {
+        let defaults = schema::default_config();
+        let cfg = migrate(&defaults, &json!({"usb":{"mouse_merge":true,"net":true}}));
+        assert_eq!(cfg["usb"]["net"], true);
+        assert_eq!(cfg["usb"]["microphone"], false);
+        assert_eq!(usb_budget(&cfg["usb"])["in"], 5);
+        assert_eq!(defaults["usb"]["microphone"], true);
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn slow_gadget_keeps_http_and_the_requesting_panel_responsive() {

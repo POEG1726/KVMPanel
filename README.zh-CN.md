@@ -57,7 +57,7 @@ flowchart LR
 | HDMI 采集 | LT8619C 把 HDMI 转成 8 位并行视频，接入 T113 的 CSI；最高 1080p30 |
 | USB | USB0 作为 gadget 接电脑（Type-C 和板内插针），提供键盘、鼠标、存储、网络、串口和遥测 HID。控制器一共只有 5 个 IN 和 5 个 OUT 端点，各项 USB 功能共用这份预算。USB1 是 USB-A 主机口。 |
 | 显示 | MIPI DSI 屏（TD4322 驱动）带触摸，SGM3851A 供偏压 |
-| 麦克风 | ICS-41351 通过 T113 DMIC 采集 PDM，可选 USB Audio 2.0 输入给电脑 |
+| 麦克风 | ICS-41351 通过 T113 DMIC 采集 PDM，首次启动默认向电脑提供 USB Audio 2.0 输入 |
 | 网络 | RTL8211F 千兆以太网，RGMII 接口 |
 | 电源 | TPS2116 在主板 5 V 和辅助 5 V 之间选择。STC8G1K08A 控制主电源轨和 PD 域，控制 T113 复位，并用双键手势开关板子。它通过 UART2 与 T113 通信。 |
 | 电脑前面板 | GAQY212GSX 光 MOS 继电器控制电源、复位、BCLK+、BCLK− 和安全启动；读取电源灯；HDD 灯直通 |
