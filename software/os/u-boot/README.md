@@ -4,7 +4,7 @@ SD 镜像使用带 SMHC0 节点的 DTB，构建和写卡见 [Debian SD 镜像](.
 
 `configs/kvmpanel_fel_defconfig` 用于 U-Boot 2026.10。SD 和 FEL 均使用这份配置，在 SPL 启用 T113 DDR PHY 读端 ODT，并用 `MR1=0x40` 设置 DDR3 颗粒的 40 Ω 输出和 120 Ω RTT_NOM。SD 启动的 SPL 和 U-Boot 控制 DT 都将 SDC0 的 PF0–PF5 设为 Level 3，典型 45 Ω。 [T113-i 启动链与 DDR 参数](../vendor/tina/README.md)
 
-新版 SPL 和 U-Boot 使用 USB2 的 UART0，参数为 **4,000,000、8N1、无流控**。配置在 SPL 将 APB1 设为 64 MHz，同时调整共享的 PLL_PERI。Linux 沿用该时钟。实板验证前保留独立的 115200 恢复镜像。 [时钟与实板验证](../../../docs/linux-6.18.md#t113-i-时钟与-uart0)
+新版 SPL 和 U-Boot 使用 USB2 的 UART0，参数为 **1,500,000、8N1、无流控**。SPL 以 24 MHz 晶振驱动 APB1，外设 PLL 采用标准配置。Linux 沿用该时钟。实板验证前保留独立的 115200 恢复镜像。 [时钟与实板验证](../../../docs/linux-6.18.md#t113-i-时钟与-uart0)
 
 ## 构建
 
@@ -67,8 +67,8 @@ printf 'setenv rdsize 0x%x\n' "$(stat -c %s "$initramfs")"
 在串口 U-Boot 提示符粘贴上面输出的 `setenv rdsize` 命令，然后执行：
 
 ```text
-setenv bootargs 'console=ttyS0,4000000n8 earlycon=uart8250,mmio32,0x02500000 rdinit=/init'
+setenv bootargs 'console=ttyS0,1500000n8 earlycon=uart8250,mmio32,0x02500000 rdinit=/init'
 bootz 0x42000000 0x43400000:${rdsize} 0x43000000
 ```
 
-恢复镜像用 115200 8N1 连接，在同一行 `bootargs` 将 `4000000n8` 改为 `115200n8`。显式的 `earlycon` 地址让早期控制台沿用 SPL 已设的分频，Buildroot getty 沿用 Linux 控制台速率。内核到达 shell 后，可查看 `/proc/meminfo`、`/sys/devices/system/cpu/online` 和启动日志。FEL 只把这些镜像传到 RAM。
+恢复镜像用 115200 8N1 连接，在同一行 `bootargs` 将 `1500000n8` 改为 `115200n8`。显式的 `earlycon` 地址让早期控制台沿用 SPL 已设的分频，Buildroot getty 沿用 Linux 控制台速率。内核到达 shell 后，可查看 `/proc/meminfo`、`/sys/devices/system/cpu/online` 和启动日志。FEL 只把这些镜像传到 RAM。

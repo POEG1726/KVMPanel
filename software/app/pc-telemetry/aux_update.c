@@ -15,7 +15,7 @@
 #include <wchar.h>
 
 enum {
-    AUX_BAUD = 4000000, AUX_CHUNK = 4096, AUX_ATTEMPTS = 3,
+    AUX_BAUD = 1500000, AUX_CHUNK = 4096, AUX_ATTEMPTS = 3,
     AUX_LOGIN_MS = 12000, AUX_FRAME_MS = 30000, AUX_APP_INSTALL_MS = 120000,
     AUX_SYSTEM_INSTALL_MS = 30 * 60 * 1000,
 };
@@ -136,7 +136,7 @@ static BOOL present(AuxSerial *serial)
     return CM_Locate_DevNodeW(&device, serial->instance, CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS;
 }
 
-/** Open the selected port exclusively at 4 Mbaud body and console settings. */
+/** Open the selected port exclusively at 1.5 Mbaud body and console settings. */
 static BOOL open_serial(AuxSerial *serial, const AuxPort *selected, AuxFailure *failure)
 {
     wcscpy_s(serial->instance, _countof(serial->instance), selected->instance);
@@ -168,11 +168,11 @@ static BOOL open_serial(AuxSerial *serial, const AuxPort *selected, AuxFailure *
     };
     if (!SetCommState(serial->port, &dcb) || !SetCommTimeouts(serial->port, &timeouts) ||
         !PurgeComm(serial->port, PURGE_RXCLEAR | PURGE_TXCLEAR))
-        return fail_windows(failure, L"无法配置 AUX 串口为 4,000,000 baud", GetLastError());
+        return fail_windows(failure, L"无法配置 AUX 串口为 1,500,000 baud", GetLastError());
     if (!GetCommState(serial->port, &dcb))
         return fail_windows(failure, L"无法确认 AUX 串口配置", GetLastError());
     if (dcb.BaudRate != AUX_BAUD)
-        return fail(failure, L"AUX 串口驱动未接受 4,000,000 baud。");
+        return fail(failure, L"AUX 串口驱动未接受 1,500,000 baud。");
     return TRUE;
 }
 

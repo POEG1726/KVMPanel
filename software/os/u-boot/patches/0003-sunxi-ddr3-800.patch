@@ -1,0 +1,40 @@
+Subject: [PATCH] ram: sunxi: use the DDR PLL fractional pattern for 800 MHz CK
+
+--- a/drivers/ram/sunxi/dram_sun20i_d1.c
++++ b/drivers/ram/sunxi/dram_sun20i_d1.c
+@@ -501,6 +501,17 @@
+ 
+ 	val = readl(SUNXI_CCM_BASE + 0x10);
+ 	val &= ~0x0007ff03;			// clear dividers
++	/*
++	 * At 800 MHz CK the DDR PLL needs N = 66 + 2/3.
++	 * Use the documented Q17 wave bottom with zero modulation step.
++	 */
++	if (clk == 800 && para->dram_type == SUNXI_DRAM_TYPE_DDR3) {
++		writel(0, SUNXI_CCM_BASE + 0x114);
++		writel(BIT(31) | BIT(30) | 0x15555, SUNXI_CCM_BASE + 0x110);
++		val |= BIT(24);
++	} else {
++		val &= ~BIT(24);
++	}
+ 	val |= (n - 1) << 8;			// set PLL division
+ 	val |= BIT(31) | BIT(30);		// enable PLL and LDO
+ 	writel(val | BIT(29), SUNXI_CCM_BASE + 0x10);
+@@ -512,7 +523,7 @@
+ 	udelay(20);
+ 
+ 	// enable PLL output
+-	setbits_le32(SUNXI_CCM_BASE + 0x0, BIT(27));
++	setbits_le32(SUNXI_CCM_BASE + 0x10, BIT(27));
+ 
+ 	// turn clock gate on
+ 	val = readl(SUNXI_CCM_BASE + 0x800);
+@@ -520,7 +531,7 @@
+ 	val |= BIT(31);			// turn clock on
+ 	writel(val, SUNXI_CCM_BASE + 0x800);
+ 
+-	return n * 24;
++	return (val & BIT(24)) ? clk * 2 : n * 24;
+ }
+ 
+ /* Set up the PLL and clock gates for the DRAM controller and MBUS clocks. */

@@ -1,0 +1,14 @@
+Subject: [PATCH] sunxi: allow the R528 console baud rate in the U-Boot menu
+
+--- a/include/configs/sunxi-common.h
++++ b/include/configs/sunxi-common.h
+@@ -17,6 +17,9 @@
+ /****************************************************************************
+  *                  base addresses for the SPL UART driver                  *
+  ****************************************************************************/
++#if defined(CONFIG_MACH_SUN8I_R528) && CONFIG_BAUDRATE == 1500000
++#define CFG_SYS_BAUDRATE_TABLE	{ 9600, 19200, 38400, 57600, 115200, 1500000 }
++#endif
+ #ifdef CONFIG_MACH_SUNIV
+ /* suniv doesn't have apb2 and uart is connected to apb1 */
+ #define CFG_SYS_NS16550_CLK		100000000

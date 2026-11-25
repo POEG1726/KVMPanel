@@ -93,9 +93,10 @@
 		clocks = <&ccu CLK_RISCV>, <&ccu CLK_MBUS_RISCV>,
 			 <&ccu CLK_BUS_RISCV_CFG>, <&ccu CLK_RISCV_AXI>;
 		clock-names = "core", "bus", "cfg", "axi";
-		assigned-clocks = <&ccu CLK_RISCV>;
-		assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_800M>;
-		assigned-clock-rates = <800000000>;
+		/* The normal board profile leaves PLL_CPUX at the SPL's 1008 MHz. */
+		assigned-clocks = <&ccu CLK_RISCV>, <&ccu CLK_RISCV_AXI>;
+		assigned-clock-parents = <&ccu CLK_PLL_CPUX>, <0>;
+		assigned-clock-rates = <1008000000>, <252000000>;
 		resets = <&ccu RST_BUS_RISCV_CFG>;
 		reset-names = "cfg";
 		memory-region = <&c906_code>, <&c906_rx>, <&c906_tx>, <&c906_pool>;

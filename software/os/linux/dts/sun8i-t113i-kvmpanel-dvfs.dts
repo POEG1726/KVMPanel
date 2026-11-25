@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
 #include "sun8i-t113i-kvmpanel-drivers.dts"
 
+/* Keep the running C906 independent of Cortex-A7 voltage/frequency changes. */
+&c906 {
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_800M>, <0>;
+	assigned-clock-rates = <800000000>, <200000000>;
+};
+
 / {
 	model = "KVMPanel T113-i DVFS";
 	compatible = "kvmpanel,t113-i-dvfs", "kvmpanel,t113-i",

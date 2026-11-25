@@ -16,7 +16,7 @@
 	};
 
 	chosen {
-		stdout-path = "serial0:4000000n8";
+		stdout-path = "serial0:1500000n8";
 	};
 
 	/* Nominal capacity of the single K4B4G1646D-BCK0 on the PCB. */

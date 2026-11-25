@@ -1,6 +1,6 @@
 # AUX-PWR / DBG 串口升级
 
-Windows 上位机通过 USB2 上的 CH343K 接入 Debian 的 UART0。先在首次启动时设置系统 root 密码。升级时，上位机使用正式 Debian 镜像的 4,000,000 baud（8N1，无流控），在标准 Debian `login:` 和 `Password:` 提示下登录 `root`，再向前台 shell 发送 `exec /usr/sbin/kvmd --serial-update`。接收程序沿用登录时的波特率。升级使用现有 Debian root 密码，无需网络或运行中的 `kvmd` 服务。
+Windows 上位机通过 USB2 上的 CH343K 接入 Debian 的 UART0。先在首次启动时设置系统 root 密码。升级时，上位机使用正式 Debian 镜像的 1,500,000 baud（8N1，无流控），在标准 Debian `login:` 和 `Password:` 提示下登录 `root`，再向前台 shell 发送 `exec /usr/sbin/kvmd --serial-update`。接收程序沿用登录时的波特率。升级使用现有 Debian root 密码，无需网络或运行中的 `kvmd` 服务。
 
 应用包使用现有 `.tar` 格式，最大 256 MiB，包含 `kvmd`、`panel` 和 `web/index.html`。升级执行现有应用校验、重启与回滚。Debian 副屏服务随 `kvmd` 重启，应用试运行定稿后选择该版本的 `panel`；首装镜像使用系统自带的副屏程序。系统包使用 `.kvs` 格式，最大 1536 MiB，由与网页共用的系统安装器校验并写入。系统包成功后需单独正常重启。应用与系统升级均在写入前校验串口传输，包不带发布者签名，应选用可信来源的包。
 

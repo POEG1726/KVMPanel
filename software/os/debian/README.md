@@ -5,7 +5,7 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 ## 从 SD 启动
 
 1. 使用 `kvmpanel-debian13-armhf.img`，若拿到的是 `.img.xz` 就先解压。使用项目的 8 GB microSD，将镜像写入整张卡。写入会覆盖分区表和卡上数据。
-2. 将卡插入 CARD1，接 USB2 串口看 UART0，参数为 4,000,000 8N1、无流控。默认启动项为 3.3 V 的 SD High Speed。UHS 是独立菜单项，先在实板验证 PF 电平、调谐及读写，再切换。
+2. 将卡插入 CARD1，接 USB2 串口看 UART0，参数为 1,500,000 8N1、无流控。默认启动项为 3.3 V 的 SD High Speed。UHS 是独立菜单项，先在实板验证 PF 电平、调谐及读写，再切换。
 3. 第一次启动按串口提示设置 root 密码，然后用 `root` 登录。用 `vim --version`、`findmnt /data`、`ip -4 addr show eth0` 和 `systemctl status kvmd` 检查系统。网口默认通过 DHCP 获取地址，`kvmd` 按既有流程初始化账号。
 
 新镜像为 3.5 GiB。MBR 后第 16 扇区存 SPL/U-Boot，2 MiB 和 2 MiB + 128 KiB 处各保留一份带 CRC 的启动环境。第一、第二分区是两个 1.5 GiB 的可启动系统，第三分区挂在 `/data`。首次启动将第三分区和 ext4 扩到卡尾。按标称 8 GB 计算，数据分区约 4.45 GiB，文件系统另有开销。旧单槽镜像迁移时先备份第二分区，重新写卡后恢复用户数据。 [U-Boot Allwinner 启动](https://docs.u-boot.org/en/latest/board/allwinner/sunxi.html)
@@ -24,7 +24,9 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 
 ### AUX-PWR / DBG 串口速率
 
-UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 控制台和串口数据使用 4 Mbaud。SPL 将共享 APB1 设为 64 MHz，已完成离线构建。上板时核对实际时钟及高速双向连续收发。115200 的恢复镜像走独立 FEL 配置。 [时钟与实测](../../../docs/linux-6.18.md#t113-i-时钟与-uart0) · [FEL 恢复](../u-boot/README.md#构建)
+UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 控制台和串口数据使用 1.5 Mbaud。SPL 以 24 MHz 晶振驱动 APB1，已完成离线构建。上板时核对实际时钟及高速双向连续收发。115200 的恢复镜像走独立 FEL 配置。 [时钟与实测](../../../docs/linux-6.18.md#t113-i-时钟与-uart0) · [FEL 恢复](../u-boot/README.md#构建)
+
+从原 4 Mbaud 版迁移时，先备份数据，再写入匹配的整卡镜像并更换 Windows 上位机。系统槽更新包只更新根分区，卡前部的 SPL/U-Boot 决定 DDR 训练和早期串口时钟。
 
 ### KVM 与断电
 

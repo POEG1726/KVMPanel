@@ -1,0 +1,92 @@
+Subject: [PATCH] clk: sunxi-ng: account for DDR3-1600 SDM on D1/T113
+
+diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.h b/drivers/clk/sunxi-ng/ccu_nkmp.h
+--- a/drivers/clk/sunxi-ng/ccu_nkmp.h
++++ b/drivers/clk/sunxi-ng/ccu_nkmp.h
+@@ -11,6 +11,7 @@
+ #include "ccu_common.h"
+ #include "ccu_div.h"
+ #include "ccu_mult.h"
++#include "ccu_sdm.h"
+ 
+ /*
+  * struct ccu_nkmp - Definition of an N-K-M-P clock
+@@ -25,6 +26,7 @@
+ 	struct ccu_mult_internal	k;
+ 	struct ccu_div_internal		m;
+ 	struct ccu_div_internal		p;
++	struct ccu_sdm_internal		sdm;
+ 
+ 	unsigned int		fixed_post_div;
+ 	unsigned int		max_rate;
+diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.c b/drivers/clk/sunxi-ng/ccu_nkmp.c
+--- a/drivers/clk/sunxi-ng/ccu_nkmp.c
++++ b/drivers/clk/sunxi-ng/ccu_nkmp.c
+@@ -120,7 +120,11 @@
+ 	p = reg >> nkmp->p.shift;
+ 	p &= (1 << nkmp->p.width) - 1;
+ 
+-	rate = ccu_nkmp_calc_rate(parent_rate, n, k, m, 1 << p);
++	rate = 0;
++	if (k == 1 && p == 0 && ccu_sdm_helper_is_enabled(&nkmp->common, &nkmp->sdm))
++		rate = ccu_sdm_helper_read_rate(&nkmp->common, &nkmp->sdm, m, n);
++	if (!rate)
++		rate = ccu_nkmp_calc_rate(parent_rate, n, k, m, 1 << p);
+ 	if (nkmp->common.features & CCU_FEATURE_FIXED_POSTDIV)
+ 		rate /= nkmp->fixed_post_div;
+ 
+@@ -135,6 +139,12 @@
+ 
+ 	if (nkmp->common.features & CCU_FEATURE_FIXED_POSTDIV)
+ 		req->rate *= nkmp->fixed_post_div;
++
++	if (ccu_sdm_helper_has_rate(&nkmp->common, &nkmp->sdm, req->rate)) {
++		if (nkmp->common.features & CCU_FEATURE_FIXED_POSTDIV)
++			req->rate /= nkmp->fixed_post_div;
++		return 0;
++	}
+ 
+ 	if (nkmp->max_rate && req->rate > nkmp->max_rate) {
+ 		req->rate = nkmp->max_rate;
+@@ -182,7 +192,15 @@
+ 	_nkmp.min_p = 1;
+ 	_nkmp.max_p = nkmp->p.max ?: 1 << ((1 << nkmp->p.width) - 1);
+ 
+-	ccu_nkmp_find_best(parent_rate, rate, &_nkmp);
++	if (ccu_sdm_helper_has_rate(&nkmp->common, &nkmp->sdm, rate)) {
++		ccu_sdm_helper_get_factors(&nkmp->common, &nkmp->sdm, rate,
++					   &_nkmp.m, &_nkmp.n);
++		_nkmp.k = _nkmp.p = 1;
++		ccu_sdm_helper_enable(&nkmp->common, &nkmp->sdm, rate);
++	} else {
++		ccu_sdm_helper_disable(&nkmp->common, &nkmp->sdm);
++		ccu_nkmp_find_best(parent_rate, rate, &_nkmp);
++	}
+ 
+ 	/*
+ 	 * If width is 0, GENMASK() macro may not generate expected mask (0)
+diff --git a/drivers/clk/sunxi-ng/ccu-sun20i-d1.c b/drivers/clk/sunxi-ng/ccu-sun20i-d1.c
+--- a/drivers/clk/sunxi-ng/ccu-sun20i-d1.c
++++ b/drivers/clk/sunxi-ng/ccu-sun20i-d1.c
+@@ -48,7 +48,13 @@
+ 
+ /* Some PLLs are input * N / div1 / P. Model them as NKMP with no K */
+ #define SUN20I_D1_PLL_DDR0_REG		0x010
++/* DDR3-1600 uses a 24 MHz reference and a constant Q17 fraction. */
++static struct ccu_sdm_setting pll_ddr0_sdm_table[] = {
++	{ .rate = 1600000000, .pattern = 0xc0015555, .m = 1, .n = 66 },
++};
++
+ static struct ccu_nkmp pll_ddr0_clk = {
++	.sdm = _SUNXI_CCU_SDM(pll_ddr0_sdm_table, BIT(24), 0x110, BIT(31)),
+ 	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+ 	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 12),
+@@ -56,6 +62,7 @@
+ 	.p		= _SUNXI_CCU_DIV(0, 1), /* output divider */
+ 	.common		= {
+ 		.reg		= 0x010,
++		.features	= CCU_FEATURE_SIGMA_DELTA_MOD,
+ 		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-ddr0", osc24M,
+ 							   &ccu_nkmp_ops,
+ 							   CLK_SET_RATE_UNGATE),

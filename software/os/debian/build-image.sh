@@ -174,13 +174,13 @@ LABEL debian
   MENU LABEL Debian 13 (SD High Speed, 3.3V)
   LINUX /boot/zImage
   FDT /boot/$hs
-  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,4000000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
+  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,1500000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
 
 LABEL debian-uhs
   MENU LABEL Debian 13 (UHS, for board testing)
   LINUX /boot/zImage
   FDT /boot/$dtb
-  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,4000000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
+  APPEND root=PARTUUID=\${kv_root} rootwait=20 ro panic=8 console=ttyS0,1500000n8 earlycon=uart8250,mmio32,0x02500000 net.ifnames=0 \${kv_trial_args}
 EOF
 
 # Use separate regular files for formatting. The host needs no loop devices.

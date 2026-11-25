@@ -9,7 +9,7 @@
 - `package/kvmpanel-stc-power/`：STC8 串口状态和原厂 ISP 升级程序。配套 BusyBox 补丁通过 `BR2_GLOBAL_PATCH_DIR` 应用。 [构建与使用](../../firmware/stc8/README.md)
 - `Config.in` / `external.mk` / `external.desc`：外部树入口。
 
-内核单独构建，通过引导程序把 initramfs 传给内核。BusyBox getty 沿用控制台当前速率，随 FEL 启动配置使用默认 4 Mbaud 或恢复用 115200。 [构建](../../../docs/development.md) · [FEL 启动](../u-boot/README.md#加载到内存)
+内核单独构建，通过引导程序把 initramfs 传给内核。BusyBox getty 沿用控制台当前速率，随 FEL 启动配置使用默认 1.5 Mbaud 或恢复用 115200。 [构建](../../../docs/development.md) · [FEL 启动](../u-boot/README.md#加载到内存)
 
 ## QEMU 内存占用
 
