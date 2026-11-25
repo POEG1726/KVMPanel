@@ -25,8 +25,7 @@ use std::{
     time::Duration,
 };
 pub use update::{
-    check_system_stc, prepare_update, receive_serial_update, restore_serial_console, stc_reports,
-    verify_update,
+    check_system_stc, prepare_update, receive_usb_update, stc_reports, verify_update,
 };
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -216,6 +215,7 @@ async fn device(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>, Api
 pub fn device_action(app: &App, action: &str) -> Result<(), ApiError> {
     match action {
         "reset_hid" => {
+            let _role = crate::usb_maintenance::normal_access(app.sim)?;
             app.hw.reset_hid().map_err(ApiError::device)?;
             app.emit("usb_reenumerated");
         }
@@ -330,6 +330,7 @@ async fn logo(State(app): State<App>) -> Result<Response, ApiError> {
 pub fn start_services(app: App) {
     tokio::spawn(update::check_periodically(app.clone()));
     if !app.sim {
+        tokio::spawn(crate::usb_maintenance::monitor(app.clone()));
         device_settings::start(app.clone());
         let net = app.clone();
         tokio::spawn(async move {

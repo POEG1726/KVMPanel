@@ -115,6 +115,22 @@ pub(super) struct Board {
     pulse: Mutex<()>,
 }
 impl Hardware for Board {
+    fn pause_usb_io(&self) {
+        let _enumeration = self.enumeration.lock().unwrap();
+        self.audio.lock().unwrap().stop();
+        *self.hid.lock().unwrap() = Hid::default();
+    }
+
+    fn resume_usb_io(&self, mic: bool) -> io::Result<()> {
+        let _enumeration = self.enumeration.lock().unwrap();
+        *self.hid.lock().unwrap() = Hid::enumerate()?;
+        let mut audio = self.audio.lock().unwrap();
+        audio.stop();
+        if mic && self.usb_bound()? {
+            audio.start();
+        }
+        Ok(())
+    }
     fn microphone_status(&self) -> &'static str {
         self.audio.lock().unwrap().status()
     }

@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **升级期间独占 USB0**。USB0 在普通组合和两端点 WinUSB 维护接口之间切换，网口安装时解绑整个控制器。可写虚拟盘阻止切换；中断、校验失败和成功退出后恢复原组合及只读介质。ARM QEMU 已验证高速枚举、USB 进程终止后的恢复、网络应用升级和系统新槽确认前后的 USB 状态。 [板端维护模式](../software/os/debian/usb-update.md)
+
 - **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
 
 - **标准外设 PLL 与 DDR3-1600**。改用 600/1200/800 MHz 外设 PLL、200/100 MHz AHB/APB0、1.5 Mbaud UART0，普通组合 DTB 的 C906/HiFi4 目标 1008/600 MHz。SD/FEL、独立 792 MHz 恢复 SPL、Linux zImage 与四份 DTB 已构建；ARM QEMU 中新镜像服务和默认 USB 配置通过。时钟、训练和物理远端核吞吐待实板。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
@@ -12,13 +14,13 @@
 
 - **更新源、自动检查和结果显示**。网页默认取本项目 GitHub Release，支持更换源、手动检查、可关的 1–168 小时自动检查和可选的参考 SHA-256。网页及 Windows 显示更新结果与 STC 版本状态。网页 186 项、Mock 83 项、MSVC 构建与串口模拟通过。 [更新设置](../software/app/api/README.md#在线更新源)
 
-- **板端更新与 SD 双槽**。串口分块 CRC32、硬件错误计数与坏块重传，网络和串口共用整包 SHA-256；系统写入备用槽后完整读回。ARM QEMU 验证扩容、SSH、错误摘要拒收、系统包网络安装和试启动状态，另在虚拟 UART 验证登录、坏块重传和应用试运行。STC 配套版本随系统记录，固件按发布需要选装。 [升级包与验证](../software/os/debian/README.md#升级包与回滚)
+- **板端更新与 SD 双槽**。网络和 USB 更新共用安装程序。系统写入备用槽后完整读回。ARM QEMU 验证扩容、SSH、错误摘要拒收、系统包安装和试启动状态。STC 配套版本随系统记录，固件按发布需要选装。 [升级包与验证](../software/os/debian/README.md#升级包与回滚)
 
 - **原 UART0 4 Mbaud 启动配置（已被标准 PLL 方案取代）**。核对 SPL 分频、SD/FEL U-Boot、四份 DTB 和 Buildroot 串口配置，另建 115200 恢复配置。共享 PLL 和整板外设待实板复测。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
 - **原 Windows AUX 串口升级入口（已由 WinUSB 取代）**。托盘可选 CH343K 串口与本地包，初版使用 4 Mbaud 和分块 CRC32，现行调试配置为 1.5 Mbaud，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
 
-- **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端，ARM QEMU 已验证宿主密码登录与来宾客户端密钥登录。 [入口](../software/os/debian/README.md#ssh-登录)
+- **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端。在 ARM QEMU 中已验证电脑使用密码登录模拟板，以及模拟板使用密钥登录 SSH 服务器。 [入口](../software/os/debian/README.md#ssh-登录)
 
 - **T113-i CPU DVFS 离线实现**。独立 DTB 接入 Tina 六个 OPP、SID 分档、PE16 PWM7 和调压接管，按标注阻值配置 200 kHz、1.05 V 启动目标和 8 ms 调压等待。ARM 内核、模块、四份 DTB、相关绑定和 81 个分档逻辑用例通过。常规 DTB 的 PWM 控制器继续禁用。 [DVFS 配置与验证](linux-6.18.md#cpu-dvfs)
 
@@ -55,9 +57,7 @@
 
 ## In Progress
 
-- **USB HS Bulk 升级**。实现 USB0 独占维护模式、Windows WinUSB 传输和独立恢复；网络安装时解绑 USB0，完成后恢复已应用的 USB 配置。
-
-- **AUX 串口与升级实板联调**。用 CH343K 测 1.5 Mbaud 误码及持续吞吐；在实体 SD 上验证试启动、断电和看门狗复位后回退，以及 UART2 的真实 STC 版本。 [板端更新](../software/os/debian/README.md#升级包与回滚)
+- **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343K 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 

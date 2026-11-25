@@ -1,0 +1,12 @@
+[Unit]
+Description=KVMPanel USB0 update mode
+RequiresMountsFor=/data
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/sbin/kvmpanel-usb-maintenance run
+ExecStopPost=/usr/sbin/kvmpanel-usb-maintenance cleanup
+TimeoutStartSec=20
+TimeoutStopSec=20
+KillMode=control-group

@@ -5,7 +5,7 @@ pub struct ConfigState {
     value: RwLock<Arc<Value>>,
     applied: RwLock<Value>,
     write: Mutex<()>,
-    apply: Mutex<()>,
+    pub(crate) apply: Mutex<()>,
 }
 impl ConfigState {
     pub fn open(dir: &Path) -> io::Result<Self> {

@@ -28,7 +28,7 @@
 
 ## T113-i 时钟与 UART0
 
-AUX-PWR / DBG 经 CH343K 接 UART0 的 PB8/PB9。正常 SD 和 FEL 的调试、Debian 登录、Windows 串口升级均使用 **1,500,000 baud、8N1、无流控**。APB1 直接选择 24 MHz 晶振，UART 的整数除数为 1，得到 24 MHz ÷ 16。CH343 手册 §5.3 列出 1.5 Mbaud；其公开驱动选择 6 MHz ÷ 4。每个字节占十个位时间，单向理论上限是 150 kB/s。独立恢复版仍使用 115200。UART2 的 STC8 应用协议仍为 9600 8N1。 [全志数据手册 §2.11.4](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) · [CH343 手册](https://www.wch.cn/downloads/CH343DS1_PDF.html) · [沁恒驱动](https://github.com/WCHSoftGroup/ch343ser_linux/blob/main/driver/ch343.c)
+AUX-PWR / DBG 经 CH343K 接 UART0 的 PB8/PB9。正常 SD 和 FEL 的串口调试和 Debian 登录使用 **1,500,000 baud、8N1、无流控**。APB1 直接选择 24 MHz 晶振，UART 的整数除数为 1，得到 24 MHz ÷ 16。CH343 手册 §5.3 列出 1.5 Mbaud；其公开驱动选择 6 MHz ÷ 4。每个字节占十个位时间，单向理论上限是 150 kB/s。独立恢复版仍使用 115200。UART2 的 STC8 应用协议仍为 9600 8N1。 [全志数据手册 §2.11.4](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) · [CH343 手册](https://www.wch.cn/downloads/CH343DS1_PDF.html) · [沁恒驱动](https://github.com/WCHSoftGroup/ch343ser_linux/blob/main/driver/ch343.c)
 
 原 4 Mbaud 配置把外设 PLL 设为 576 MHz，再除以 9 得到 64 MHz。标准外设 PLL 的 600 MHz 无法整数分频为 64 MHz。T113 可由 600 MHz ÷ 15 ÷ 16 得到 2.5 Mbaud，但沁恒公开驱动对 CH343K 的这一请求会取 6 MHz ÷ 2。当前默认值兼顾两端分频，并恢复常用外设时钟。
 
@@ -108,7 +108,15 @@ printf '%s\n' '4600000 -2500000 6100000' > /sys/bus/platform/devices/pmic/voltag
 
 每个绝对鼠标 Input 报告都是 7 字节，首字节为 report ID `0x02`，后接 6 字节鼠标数据；单独或合并鼠标、开关遥测时均相同。每个厂商遥测 Output 报告都是 64 字节，首字节为 `0x03`，后接 63 字节数据。启用绝对鼠标时两者共用接口。关闭绝对鼠标且启用遥测时，遥测独占一个 IN，相对鼠标保持无编号的 boot 报告（subclass 1、protocol 2）。默认组合仍使用独立的无编号 boot 相对鼠标。HID 的 `no_out_endpoint=1` 使主机的 SET_REPORT 走 EP0。QEMU host 读到三个独立 LUN 的标记，并从 hidraw 到 /dev/hidgN 逐字节比对了默认的 64 字节报告。NCM、RNDIS、ACM 的合法组合已解绑重建并配置成功。
 
-T113-i 手册 USB2.0 OTG 一节给出 EP1–EP5 各一个 IN、一个 OUT，FIFO 共 8 KiB + 64 B。默认组合实测用 4 IN / 1 OUT。6.18.64 的 sunxi MUSB 五端点表按每方向 512 B 单缓冲配置。脚本在绑定前计算预算，dummy_hcd 无法测出 T113-i 的端点上限或 FIFO 行为。MUSB、冷启动 BIOS、Windows hidapi 和实际多 LUN 主机兼容性待实板验证。
+T113-i 手册 USB2.0 OTG 一节给出 EP1–EP5 各一个 IN、一个 OUT，FIFO 共 8 KiB + 64 B。默认组合启用麦克风时占 5 IN / 1 OUT。6.18.64 的 sunxi MUSB 五端点表按每方向 512 B 单缓冲配置。脚本在绑定前计算预算，dummy_hcd 无法测出 T113-i 的端点上限或 FIFO 行为。MUSB、冷启动 BIOS、Windows hidapi 和实际多 LUN 主机兼容性待实板验证。
+
+### USB0 升级模式
+
+主机连接 Download / COMM 的 USB0。升级请求确认后，独立 systemd 服务摘除正常 USB 组合，再在同一个 UDC 上绑定只有一个厂商接口的维护设备 `1d6b:0105`。FunctionFS 提供一个 Bulk IN 和一个 Bulk OUT，高速最大包为 512 B。Windows 使用 Microsoft OS 1.0 的 `WINUSB` 兼容 ID 和 `DeviceInterfaceGUID` 属性发现设备。内核启用 `CONFIG_USB_CONFIGFS_F_FS`。 [FunctionFS 描述符](https://cdn.kernel.org/doc/html/latest/usb/functionfs-desc.html) · [WinUSB 自动安装](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/automatic-installation-of-winusb)
+
+以太网升级期间 USB0 保持解绑。升级服务在切换前检查实际 LUN，主机仍连接可写虚拟盘时拒绝切换。正常 USB 组合及只读 LUN 的实际挂载路径保存在运行时，维护进程退出后先恢复设备，再通知 `kvmd` 重新打开 HID 和音频。应用试启动时维护服务跨 `kvmd` 重启保留 USB0 状态。USB2 继续提供 UART0 调试。 [升级和主机操作](../software/os/debian/usb-update.md)
+
+ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB` 兼容 ID 和接口 GUID。验证还覆盖可写 LUN 拒绝切换、只读 LUN 恢复、维护进程被强制终止后的清理，以及以太网升级进程退出后等待应用试启动完成。实际 Windows 驱动枚举和 T113-i MUSB 的持续吞吐待实板验证。
 
 ## 双麦克风与 USB 音频
 

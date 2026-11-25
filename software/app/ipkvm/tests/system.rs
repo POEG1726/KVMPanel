@@ -230,6 +230,22 @@ async fn branding_mcp_keys_and_bearer() {
 }
 
 #[tokio::test]
+async fn network_update_requires_writable_usb_media_to_be_ejected() {
+    let s = Server::new().await;
+    let c = s.login("admin", "admin").await;
+    let disk = json!({"root":"sd","path":"/backup/pc-2026-10.img","mode":"disk","readonly":false});
+    assert!(s
+        .call("POST", "/api/media/mount", &c, Some(disk))
+        .await
+        .status()
+        .is_success());
+    let refused = s.call("POST", "/api/update/apply", &c, None).await;
+    assert_eq!(refused.status(), 409);
+    assert_eq!(refused.json::<Value>().await.unwrap()["error"], "in_use");
+    assert_eq!(s.app.storage.status()["mode"], "disk");
+}
+
+#[tokio::test]
 async fn update_jobs_and_checksums() {
     let s = Server::new().await;
     let c = s.login("admin", "admin").await;

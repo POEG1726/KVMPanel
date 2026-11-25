@@ -7,6 +7,9 @@ use std::{
 };
 
 pub(super) trait Lun: Send + Sync {
+    fn host_ejected(&self, _slot: &str) -> io::Result<bool> {
+        Ok(false)
+    }
     fn bind(&self, path: Option<&Path>, mode: &str, readonly: bool) -> io::Result<()>;
     fn share(&self, exported: bool) -> io::Result<()>;
     fn restore(&self, sd: &Path) -> io::Result<(Option<Mount>, bool)>;
@@ -108,6 +111,13 @@ pub(super) fn mounted_device<'a>(
     Ok((dev, options))
 }
 impl Lun for BoardLun {
+    fn host_ejected(&self, slot: &str) -> io::Result<bool> {
+        match fs::read_to_string(self.function.join(slot).join("file")) {
+            Ok(path) => Ok(path.trim_end().is_empty()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(true),
+            Err(e) => Err(e),
+        }
+    }
     fn bind(&self, path: Option<&Path>, mode: &str, readonly: bool) -> io::Result<()> {
         let lun = self
             .function

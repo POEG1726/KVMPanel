@@ -105,7 +105,7 @@ python3 software/app/ipkvm/tests/mcp_http.py "$CARGO_TARGET_DIR/debug/kvmd"
 
 ## 应用升级
 
-板端按设置的频道检查发布清单，核对包的 SHA-256。应用包是包含 kvmd、panel、web/index.html 和网页资源的完整 tar，最大 256 MiB。板端在数据目录暂存，校验完成后原子切换 apps/current 并试运行。系统包由原生安装器写入空闲 SD 系统槽，读回校验后等待重启。两个入口的格式一致。 [GitHub 与自定义更新源](../api/README.md#在线更新源) · [AUX 串口协议](../../os/debian/serial-update.md) · [系统更新与回滚](../../os/debian/README.md#升级包与回滚)
+板端按设置的频道检查发布清单，核对包的 SHA-256。应用包是包含 kvmd、panel、web/index.html 和网页资源的完整 tar，最大 256 MiB。板端在数据目录暂存，校验完成后原子切换 apps/current 并试运行。系统包由原生安装器写入空闲 SD 系统槽，读回校验后等待重启。两个入口的格式一致。 [GitHub 与自定义更新源](../api/README.md#在线更新源) · [USB Bulk 协议](../../os/debian/usb-update.md) · [系统更新与回滚](../../os/debian/README.md#升级包与回滚)
 
 基础镜像内的 `S95kvmd` 调用同一镜像的 `/usr/sbin/kvmd --verify-update` 监督候选进程。它先验证 panel 由候选程序提供，启用网页时还检查实际 HTTP 端口的 `/api/health`。60 秒内未通过即恢复上一个应用版本并重新启动，首次升级失败时恢复镜像内置程序。启动脚本在执行候选程序前记录试用期限。若验收中途整板重启，下次开机会先恢复旧版。试运行结束后保留当前版本和上一版。部署这项保护需要更新基础镜像中的启动脚本和验证程序。[构建与 QEMU 验证](../../../docs/development.md)
 

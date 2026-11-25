@@ -47,8 +47,13 @@ enum Stage {
         bytes: Vec<u8>,
         part: usize,
         sent: Instant,
-        apply: Option<String>,
+        after_reply: Option<AfterReply>,
     },
+}
+
+enum AfterReply {
+    ApplyUsb(String),
+    StartUpdate { session: String, ticket: String },
 }
 
 impl Companion {
@@ -161,7 +166,7 @@ impl Companion {
             };
             let app = app.clone();
             tokio::spawn(async move {
-                let (reply, apply) = execute(&app, &bytes).await;
+                let (reply, after_reply) = execute(&app, &bytes).await;
                 let reply = match reply {
                     Ok(data) => json!({"ok":true,"data":data}),
                     Err(err) => json!({"ok":false,"error":err.code,"detail":err.detail}),
@@ -183,7 +188,7 @@ impl Companion {
                     bytes,
                     part: 1,
                     sent: now,
-                    apply,
+                    after_reply,
                 };
                 response_part(&app, link);
             });
@@ -206,7 +211,7 @@ impl Companion {
             bytes,
             part: current,
             sent,
-            apply,
+            after_reply,
         } = &mut link.stage
         else {
             return;
@@ -215,17 +220,22 @@ impl Companion {
             return;
         }
         if part == bytes.len().div_ceil(PAYLOAD) {
-            let apply = apply.take();
+            let after_reply = after_reply.take();
             wire.link = None;
-            if let Some(token) = apply {
+            if let Some(action) = after_reply {
                 let app = app.clone();
                 tokio::task::spawn_blocking(move || {
                     // The final reply is acknowledged before changing the USB device.
-                    if let Err(error) = app
-                        .require_usb(&token, "usb")
-                        .and_then(|_| app.apply_companion_usb())
-                    {
-                        eprintln!("kvmd: USB companion apply failed: {}", error.code);
+                    let result = match action {
+                        AfterReply::ApplyUsb(session) => app
+                            .require_usb(&session, "usb")
+                            .and_then(|_| app.apply_companion_usb()),
+                        AfterReply::StartUpdate { session, ticket } => app
+                            .require_usb(&session, "updates")
+                            .and_then(|_| app.start_update_usb(Some(&ticket))),
+                    };
+                    if let Err(error) = result {
+                        eprintln!("kvmd: USB companion action failed: {}", error.code);
                     }
                 });
             }
@@ -277,13 +287,13 @@ fn fragment(body: &[u8]) -> Option<(u16, usize, usize, &[u8])> {
 
 type Reply = Result<Value, ApiError>;
 
-async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<String>) {
+async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<AfterReply>) {
     let v: Value = match serde_json::from_slice(bytes) {
         Ok(v) => v,
         Err(_) => return (Err(ApiError::new(400, "invalid_json")), None),
     };
     let token = v["token"].as_str().unwrap_or("");
-    let mut apply = None;
+    let mut after_reply = None;
     let reply = match v["method"].as_str() {
         Some("ping") => Ok(json!({"protocol":1})),
         Some("auth.login") => {
@@ -312,12 +322,21 @@ async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<String>) {
             if app.config()["usb"]["companion"] != true {
                 return Err(ApiError::new(409, "usb_companion_required"));
             }
-            apply = Some(token.to_owned());
+            after_reply = Some(AfterReply::ApplyUsb(token.to_owned()));
             Ok(json!({"accepted":true}))
+        }),
+        Some("update.bulk") => app.require_usb(token, "updates").and_then(|_| {
+            app.check_update_usb()?;
+            let ticket = uuid::Uuid::new_v4().simple().to_string();
+            after_reply = Some(AfterReply::StartUpdate {
+                session: token.to_owned(),
+                ticket: ticket.clone(),
+            });
+            Ok(json!({"accepted":true,"ticket":ticket}))
         }),
         _ => Err(ApiError::new(400, "unknown_method")),
     };
-    (reply, apply)
+    (reply, after_reply)
 }
 
 fn config(app: &App) -> Value {
@@ -455,6 +474,49 @@ mod tests {
         .unwrap();
         assert_eq!(app.applied_usb()["companion"], true);
         assert!(app.mcp.host.reserve_wire().is_some());
+    }
+
+    #[tokio::test]
+    async fn update_enrollment_requires_password_change_and_last_hid_ack() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        let (anonymous, _) = exchange(&app, 1, json!({"method":"update.bulk"}), true).await;
+        assert_eq!(anonymous["error"], "unauthenticated");
+        let login = app
+            .usb_login(json!({"username":"admin","password":"admin"}))
+            .await
+            .unwrap();
+        let session = login["token"].as_str().unwrap();
+        let request = json!({"method":"update.bulk","token":session});
+        let (denied, _) = exchange(&app, 2, request.clone(), true).await;
+        assert_eq!(denied["error"], "password_change_required");
+        app.usb_password(
+            session,
+            json!({"old":"admin","new":"local-updater-test-password"}),
+        )
+        .await
+        .unwrap();
+        let mut events = app.events.subscribe();
+        let (enrolled, total) = exchange(&app, 3, request, false).await;
+        assert_eq!(enrolled["data"]["accepted"], true);
+        let ticket = enrolled["data"]["ticket"].as_str().unwrap();
+        assert_ne!(ticket, session);
+        assert_eq!(ticket.len(), 32);
+        assert!(ticket
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+        assert!(matches!(
+            events.try_recv(),
+            Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+        ));
+        input(&app, &format!("@3:{total}"), &[]);
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(2), events.recv())
+                .await
+                .unwrap()
+                .unwrap(),
+            "usb_reenumerated"
+        );
     }
 
     #[tokio::test]

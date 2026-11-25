@@ -680,10 +680,14 @@ mod linux {
         }
     }
 
-    fn confirm_boot() -> Result<()> {
-        let armed = fs::read_to_string("/proc/cmdline")?
+    fn is_trial_boot() -> io::Result<bool> {
+        Ok(fs::read_to_string("/proc/cmdline")?
             .split_ascii_whitespace()
-            .any(|argument| argument == TRIAL_WATCHDOG);
+            .any(|argument| argument == TRIAL_WATCHDOG))
+    }
+
+    fn confirm_boot() -> Result<()> {
+        let armed = is_trial_boot()?;
         let initial = (|| -> Result<_> {
             let slots = partitions()?;
             let state = BootState::new(slots.disk)?;
@@ -691,7 +695,14 @@ mod linux {
             Ok((slots.active, state, trial))
         })();
         match initial {
-            Ok((running, state, trial)) => confirm(running, &state, &trial, armed),
+            Ok((running, state, trial)) => {
+                confirm(running, &state, &trial, armed)?;
+                let held = Path::new(RUN).join("usb-trial");
+                if armed && held.try_exists()? {
+                    fs::rename(held, Path::new(RUN).join("start-usb"))?;
+                }
+                Ok(())
+            }
             Err(error) if armed => reboot_trial(error),
             Err(error) => Err(error),
         }
@@ -721,6 +732,13 @@ mod linux {
         }
         let slots = partitions()?;
         if argument == OsStr::new("prepare-apps") {
+            // This unit runs before kvmd; keep USB detached until the trial succeeds.
+            if is_trial_boot()? {
+                let trial = Trial::read(&BootState::new(slots.disk)?.read()?)?;
+                if trial.boot_action(slots.active) == BootAction::Confirm {
+                    fs::write(Path::new(RUN).join("usb-trial"), b"")?;
+                }
+            }
             return prepare_apps();
         }
         let state = BootState::new(slots.disk)?;

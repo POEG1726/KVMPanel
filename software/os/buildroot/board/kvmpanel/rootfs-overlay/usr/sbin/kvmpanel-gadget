@@ -25,6 +25,7 @@ case "$action" in start|stop|budget) ;; -h|--help) usage; exit 0 ;; *) usage >&2
 g=/sys/kernel/config/usb_gadget/kvmpanel
 c=$g/configs/c.1
 f=$g/functions
+profile=/run/kvmpanel-gadget.profile
 remove_gadget() {
 	[ -d "$g" ] || return 0
 	if [ -n "$(cat "$g/UDC")" ]; then printf '\n' > "$g/UDC"; fi
@@ -39,8 +40,18 @@ remove_gadget() {
 }
 
 if [ "$action" != budget ]; then
+	if [ "${KVMPANEL_USB_SUPERVISOR:-}" != 1 ]; then
+		exec 8>/run/kvmpanel-usb-role.lock
+		flock -s -n 8 || fail "USB0 maintenance is active"
+		if [ "$action" = start ] && [ -e /run/kvmpanel-update/usb-trial ]; then
+			fail "USB0 is held until the system trial is confirmed"
+		fi
+	fi
 	exec 9>/run/kvmpanel-gadget.lock
 	flock -x 9
+	if [ -e /run/kvmpanel-usb-maintenance/active ] && [ "${KVMPANEL_USB_SUPERVISOR:-}" != 1 ]; then
+		fail "USB0 maintenance is active"
+	fi
 fi
 if [ "$action" = stop ]; then remove_gadget; exit; fi
 
@@ -84,7 +95,8 @@ fi
 [ -d "/sys/class/udc/$UDC" ] || fail "unknown UDC: $UDC"
 [ -d /sys/kernel/config/usb_gadget ] || mount -t configfs none /sys/kernel/config
 mkdir "$g"
-trap 'remove_gadget' EXIT
+profile_tmp=
+trap 'rm -f "$profile_tmp"; remove_gadget' EXIT
 trap 'exit 1' HUP INT TERM
 
 printf '%s\n' "${USB_VID:-0x1d6b}" > "$g/idVendor"
@@ -208,5 +220,14 @@ if [ "$microphone" = 1 ]; then
 	echo 'KVMPanel Microphone' > "$audio/p_it_name"
 	link_function uac2.microphone
 fi
+# Save the live combination for the update supervisor. NUL separators keep
+# the profile independent of shell quoting. The supervisor reads live LUNs.
+profile_tmp=$(mktemp "$profile.XXXXXX")
+printf '%s\0' "KEYBOARD=$keyboard" "REL_MOUSE=$relative" "ABS_MOUSE=$absolute" \
+	"MERGE_MICE=$merge" "TELEMETRY=$telemetry" "COMPANION=$companion" "STORAGE=$storage" \
+	"NETWORK=$network" "ACM=$acm" "MICROPHONE=$microphone" "UDC=$UDC" \
+	"USB_VID=${USB_VID:-0x1d6b}" "USB_PID=${USB_PID:-0x0104}" \
+	"USB_SERIAL=${USB_SERIAL:-kvmpanel}" > "$profile_tmp"
 printf '%s\n' "$UDC" > "$g/UDC"
+mv -f "$profile_tmp" "$profile"
 trap - EXIT HUP INT TERM

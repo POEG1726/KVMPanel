@@ -12,11 +12,11 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 
 ### 升级包与回滚
 
-网页可从 GitHub 检查版本或上传文件，Windows 托盘也可经 AUX-PWR 串口上传同一包。应用包 `.tar` 包含完整的 `kvmd`、`panel` 与 `web/`，系统包 `.kvs` 包含压缩的完整根分区，内含配套的内核、设备树和基础应用。两个入口均计算 SHA-256。串口另外逐块核对 CRC32，驱动能报告 UART 帧错或溢出时，也会要求重传。 [更新源和发布清单](../../app/api/README.md) · [串口协议](serial-update.md)
+网页可从 GitHub 检查版本或上传文件，Windows 托盘也可通过 Download/COMM 的 USB 2.0 High-Speed Bulk 上传同一包。应用包 `.tar` 包含完整的 `kvmd`、`panel` 与 `web/`，系统包 `.kvs` 包含压缩的完整根分区，内含配套的内核、设备树和基础应用。两个入口均计算 SHA-256。USB Bulk 另外逐块核对 CRC32，坏块重传。USB 更新时设备只枚举维护接口；以太网更新从收包到安装结束完全解绑普通 USB 功能。结束或失败后恢复先前的组合，挂着可写介质时先安全弹出。 [更新源和发布清单](../../app/api/README.md) · [USB Bulk 协议](usb-update.md)
 
 系统更新写入空闲槽，刷出设备缓存并读回整个分区，验证与包内镜像的 SHA-256 相同后再保留本机登录凭据、登记一次试启动。点击重启后 U-Boot 先在冗余环境中消费试启动标记，再向新槽移交。新系统需能读写数据分区，并收到本机 KVM 服务的有效应答，才成为后续默认系统。试启动失败后，下一次复位返回原槽。账号和 ISO 等共享数据在第三分区，两代基础系统各自使用配套的应用目录。
 
-普通系统包只带配套的 STC 版本号。只有需要分发 MCU 固件的发布才在构建时指定 `KVMPANEL_INCLUDE_STC=1`，额外放入 `/usr/share/kvmpanel/stc8.bin`。每次应用更新生效或新系统通过自检后，板端通过 UART2 读取 MCU 的实际版本。 [STC 版本检查](serial-update.md#stc8-版本)
+普通系统包只带配套的 STC 版本号。只有需要分发 MCU 固件的发布才在构建时指定 `KVMPANEL_INCLUDE_STC=1`，额外放入 `/usr/share/kvmpanel/stc8.bin`。每次应用更新生效或新系统通过自检后，板端通过 UART2 读取 MCU 的实际版本。 [STC 版本检查](usb-update.md)
 
 ### SSH 登录
 
@@ -24,7 +24,7 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 
 ### AUX-PWR / DBG 串口速率
 
-UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 控制台和串口数据使用 1.5 Mbaud。SPL 以 24 MHz 晶振驱动 APB1，已完成离线构建。上板时核对实际时钟及高速双向连续收发。115200 的恢复镜像走独立 FEL 配置。 [时钟与实测](../../../docs/linux-6.18.md#t113-i-时钟与-uart0) · [FEL 恢复](../u-boot/README.md#构建)
+UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 调试控制台使用 1.5 Mbaud。SPL 以 24 MHz 晶振驱动 APB1，已完成离线构建。上板时核对实际时钟及高速双向连续收发。115200 的恢复镜像走独立 FEL 配置。 [时钟与实测](../../../docs/linux-6.18.md#t113-i-时钟与-uart0) · [FEL 恢复](../u-boot/README.md#构建)
 
 从原 4 Mbaud 版迁移时，先备份数据，再写入匹配的整卡镜像并更换 Windows 上位机。系统槽更新包只更新根分区，卡前部的 SPL/U-Boot 决定 DDR 训练和早期串口时钟。
 
@@ -94,7 +94,11 @@ sudo bash "$project/software/os/debian/build-image.sh" "$out/base-armhf.tar" \
 
 ## 离线验证
 
-2026-11-25 在 QEMU Cortex-A7 的 8,000,000,000 字节虚拟 SD 上验证了分区扩容、SSH、共享数据和应用目录。错误的网络包摘要返回 422，备用槽保持原内容。有效包写入备用槽并通过全分区读回；模拟 U-Boot 消费一次试启动标记后分别引导两个根分区，核对成功确认、失败回退、root 密码、SSH 主机密钥与用户数据。AUX 接收器在独立虚拟串口上验证了登录、分块校验和坏块重传、超时与被终止后的控制台恢复，以及 ARM 应用试运行。试验使用 QEMU 的虚拟 CPU 和磁盘；实体 U-Boot 引导、断电、看门狗复位和高速 UART 电气行为待实板测试。
+2026-11-25 在 QEMU Cortex-A7 的 8,000,000,000 字节虚拟 SD 上验证了分区扩容、SSH、共享数据和应用目录。错误的网络包摘要返回 422，备用槽保持原内容。有效包写入备用槽后通过全分区读回。模拟 U-Boot 消费一次试启动标记，分别核对新槽确认、旧槽回退、root 密码、SSH 主机密钥与用户数据。新槽试启动期间 USB0 保持解绑，确认完成后恢复正常配置。
+
+虚拟 USB 主机通过控制传输读到了高速维护接口、两个 512 字节端点和 WinUSB 描述符。另验证了可写虚拟盘阻止升级、网络上传中途断开、校验失败和应用试运行成功后的 USB 恢复。该组测试关闭了麦克风，模拟控制器缺少音频等时传输支持。实板待测 Windows 驱动绑定、含双麦克风的 USB 恢复、实际升级用时、U-Boot 引导与看门狗复位。
+
+模拟 USB 主机还通过 HID 登录、切换到 Bulk，分别传输了完整的应用与系统包，核对了 CRC 错误重传和安装结果。 [测试包大小和传输用时](usb-update.md#离线验证)
 
 2026-11-23 构建了板用 U-Boot、内核和 Debian SD 镜像，检查了分区、两个 ext4 文件系统、SPL 偏移和两份启动 DTB。在 512 MiB 的 QEMU Cortex-A7 客体用快照验证了首次密码设置、Vim 9.1、数据分区挂载、DHCP、网页与 `/api/health`、USB gadget 配置，以及通过 KVM API 改静态地址和 DNS。虚拟串口测试证明可写根分区时只发取消命令，systemd 清理存储后依次发送准备和待断电命令。关机阻止锁也通过测试。SD 冷启动、最后的 UART2 断电帧和实板外设请见 [当前交接](../../../HANDOFF.md)。
 

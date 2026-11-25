@@ -116,7 +116,10 @@ impl Storage {
                     .unwrap_or(sd.join("share.img")),
             })
         };
-        let (mount, exported, needs_recovery) = match lun.restore(&volumes["sd"].base) {
+        let restored = crate::usb_maintenance::normal_access(sim)
+            .map_err(|err| io::Error::other(err.code))
+            .and_then(|_role| lun.restore(&volumes["sd"].base));
+        let (mount, exported, needs_recovery) = match restored {
             Ok((mount, exported)) => (mount, exported, false),
             Err(e) => {
                 eprintln!("kvmd: cannot recover USB media yet: {e}");
@@ -161,6 +164,9 @@ impl Storage {
                 .map_err(ApiError::device)?;
             let mut state = self.state.lock().unwrap();
             state.mount = mount;
+            if state.exported != exported {
+                state.share_generation = state.share_generation.wrapping_add(1);
+            }
             state.exported = exported;
             state.needs_recovery = false;
         }
@@ -168,8 +174,41 @@ impl Storage {
     }
     fn ensure_ready(&self) -> Result<(), ApiError> {
         if self.state.lock().unwrap().needs_recovery {
+            let _role = crate::usb_maintenance::normal_access(self.sim)?;
             let _gate = self.lun_gate.lock().unwrap();
             self.recover_luns()?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn refresh_luns(&self) -> Result<(), ApiError> {
+        let _gate = self.lun_gate.lock().unwrap();
+        self.state.lock().unwrap().needs_recovery = true;
+        self.recover_luns()
+    }
+
+    pub(crate) fn check_update_media(&self) -> Result<(), ApiError> {
+        let _gate = self.lun_gate.lock().unwrap();
+        {
+            // A successful host-side SCSI eject clears the LUN without an API call.
+            let mut state = self.state.lock().unwrap();
+            if state.switching_share {
+                return Err(ApiError::new(409, "share_busy"));
+            }
+            if (state.exported && self.lun.host_ejected("lun.2").map_err(ApiError::device)?)
+                || (state.mount.as_ref().is_some_and(|m| !m.readonly)
+                    && self.lun.host_ejected("lun.1").map_err(ApiError::device)?)
+            {
+                state.needs_recovery = true;
+            }
+        }
+        self.recover_luns()?;
+        let state = self.state.lock().unwrap();
+        if state.exported {
+            return Err(ApiError::new(409, "share_busy"));
+        }
+        if state.mount.as_ref().is_some_and(|m| !m.readonly) {
+            return Err(ApiError::new(409, "in_use"));
         }
         Ok(())
     }
@@ -179,6 +218,7 @@ impl Storage {
         enable_storage: bool,
         apply: impl FnOnce(Vec<(OsString, OsString)>) -> Result<(), ApiError>,
     ) -> Result<(), ApiError> {
+        let _role = crate::usb_maintenance::normal_access(self.sim)?;
         let _gate = self.lun_gate.lock().unwrap();
         self.recover_luns()?;
         let state = self.state.lock().unwrap();
@@ -222,6 +262,7 @@ impl Storage {
         writable_confirmed: bool,
         connected: impl FnOnce() -> bool,
     ) -> Result<(), ApiError> {
+        let _role = crate::usb_maintenance::normal_access(self.sim)?;
         let _gate = self.lun_gate.lock().unwrap();
         self.recover_luns()?;
         let mut state = self.state.lock().unwrap();
@@ -240,6 +281,7 @@ impl Storage {
         Ok(())
     }
     pub fn eject(&self) -> Result<(), ApiError> {
+        let _role = crate::usb_maintenance::normal_access(self.sim)?;
         let _gate = self.lun_gate.lock().unwrap();
         self.recover_luns()?;
         let mut state = self.state.lock().unwrap();
@@ -841,6 +883,7 @@ pub(crate) async fn set_share_state(
 ) -> Result<Value, ApiError> {
     blocking(move || {
         let s = &app.storage;
+        let _role = crate::usb_maintenance::normal_access(s.sim)?;
         let _gate = s.lun_gate.lock().unwrap();
         s.recover_luns()?;
         {
@@ -900,6 +943,7 @@ pub(crate) async fn mount_media(app: App, b: Value) -> Result<Value, ApiError> {
         app.storage.ensure_ready()?;
         let mode = vstr(&b, "mode");
         let s = &app.storage;
+        let _role = crate::usb_maintenance::normal_access(s.sim)?;
         let _gate = s.lun_gate.lock().unwrap();
         s.recover_luns()?;
         let mut state = s.state.lock().unwrap();

@@ -1,7 +1,9 @@
+mod bulk;
 mod check;
-mod serial;
+mod functionfs;
 mod stc;
 mod trial;
+mod usb_descriptors;
 use super::{bad_body, missing};
 use crate::{ApiError, App};
 use axum::{
@@ -11,11 +13,11 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
+pub use bulk::receive_usb_update;
 pub(super) use check::{check, check_periodically, settings, status, CheckSettings, CheckState};
 use check::{client, release};
 use futures_util::{Stream, StreamExt};
 use serde_json::{json, Value};
-pub use serial::{receive_serial_update, restore_serial_console};
 use sha2::{Digest, Sha256};
 pub use stc::check_system_stc;
 use std::{
@@ -132,15 +134,24 @@ async fn offline(
         .and_then(|v| v.to_str().ok())
         .filter(|s| valid_digest(s))
         .ok_or_else(|| bad_body("/x-sha256"))?;
-    let file = save_stream(&app.data_dir, body.into_data_stream(), sha).await?;
-    start(app, Some(file)).await
+    let usb = crate::usb_maintenance::NetworkUsb::begin(app.clone()).await?;
+    let file = match save_stream(&app.data_dir, body.into_data_stream(), sha).await {
+        Ok(file) => file,
+        Err(error) => {
+            // A client can retry immediately after a rejected upload.
+            usb.finish().await;
+            return Err(error);
+        }
+    };
+    start(app, Some(file), usb).await
 }
 async fn apply(
     State(app): State<App>,
     h: HeaderMap,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     app.require(&h, "updates")?;
-    start(app, None).await
+    let usb = crate::usb_maintenance::NetworkUsb::begin(app.clone()).await?;
+    start(app, None, usb).await
 }
 async fn job(
     State(app): State<App>,
@@ -171,16 +182,18 @@ async fn job(
 async fn start(
     app: App,
     file: Option<NamedTempFile>,
+    usb: crate::usb_maintenance::NetworkUsb,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     // If the requester disconnects while system.json is being fsynced, a
     // successfully queued job must still get its worker.
-    tokio::spawn(queue_and_launch(app, file))
+    tokio::spawn(queue_and_launch(app, file, usb))
         .await
         .map_err(io::Error::other)?
 }
 async fn queue_and_launch(
     app: App,
     file: Option<NamedTempFile>,
+    usb: crate::usb_maintenance::NetworkUsb,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let id = Uuid::new_v4().to_string();
     let job = json!({"id":id,"state":"running","progress":0});
@@ -210,8 +223,10 @@ async fn queue_and_launch(
         if matches!(result, Ok(false)) && !app.sim {
             // The immutable init helper completes the job after checking the running release.
             let _ = super::device_action(&app, "restart_kvm");
+            usb.finish().await;
             return;
         }
+        usb.finish().await;
         let _ = app
             .system
             .change(move |s| {
@@ -249,24 +264,30 @@ async fn install(app: &App, file: Option<NamedTempFile>, id: &str) -> io::Result
                 .map_err(|e| io::Error::other(e.code))?
         }
     };
-    if is_system_bundle(file.as_file_mut())? {
-        let status = tokio::process::Command::new("/usr/sbin/kvmpanel-system-update")
-            .arg(file.path())
-            .status()
-            .await?;
-        if !status.success() {
-            return Err(io::Error::other(format!(
-                "system installer exited with {status}"
-            )));
-        }
-        return Ok(true);
-    }
     let apps = app.data_dir.join("apps");
     let job = id.to_owned();
-    tokio::task::spawn_blocking(move || activate(&apps, file, &job))
-        .await
-        .map_err(io::Error::other)??;
-    Ok(false)
+    tokio::task::spawn_blocking(move || {
+        let system = is_system_bundle(file.as_file_mut())?;
+        let result = if system {
+            std::process::Command::new("/usr/sbin/kvmpanel-system-update")
+                .arg(file.path())
+                .status()
+                .and_then(|status| {
+                    if status.success() {
+                        Ok(())
+                    } else {
+                        Err(io::Error::other(format!(
+                            "system installer exited with {status}"
+                        )))
+                    }
+                })
+        } else {
+            activate(&apps, file, &job)
+        };
+        result.map(|()| system)
+    })
+    .await
+    .map_err(io::Error::other)?
 }
 
 fn activate(apps: &Path, mut file: NamedTempFile, id: &str) -> io::Result<()> {

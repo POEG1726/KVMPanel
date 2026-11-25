@@ -9,6 +9,7 @@ pub mod panel;
 mod schema;
 pub mod storage;
 pub mod system;
+mod usb_maintenance;
 use axum::{
     extract::{FromRequest, Request, State},
     http::{HeaderMap, StatusCode},

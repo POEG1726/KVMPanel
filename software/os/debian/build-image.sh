@@ -14,6 +14,7 @@ dashboard=${KVMPANEL_DASHBOARD_BINARY:-}
 web=$5
 output=$6
 files=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+gadget_script="$files/../buildroot/board/kvmpanel/rootfs-overlay/usr/sbin/kvmpanel-gadget"
 
 if [[ -e $output ]]; then
     echo "Output already exists: $output" >&2
@@ -28,7 +29,7 @@ dtb=sun8i-t113i-kvmpanel-drivers.dtb
 bootenv=$(dirname "$uboot")/u-boot-initial-env
 for input in "$base" "$uboot" "$bootenv" "$kernel/arch/arm/boot/zImage" "$kernel/$dtb" \
     "$apps/usr/sbin/kvmd" "$apps/usr/sbin/kvmpanel-stc-power" \
-    "$apps/usr/sbin/kvmpanel-gadget" "$apps/usr/sbin/mdnsd" \
+    "$gadget_script" "$apps/usr/sbin/mdnsd" \
     "$apps/usr/bin/gpioget" "$apps/usr/bin/gpioset" "$web/index.html"; do
     if [[ ! -s $input ]]; then
         echo "Missing build input: $input" >&2
@@ -86,7 +87,8 @@ ln -sfn /run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 install -d "$root/data" "$root/mnt/sd" "$root/mnt/share" "$data/sd"
 install -d -m 0700 "$data/kvmd" "$data/kvmd/ssh"
 install -Dm0755 "$apps/usr/sbin/kvmd" "$root/usr/sbin/kvmd"
-install -Dm0755 "$apps/usr/sbin/kvmpanel-gadget" "$root/usr/sbin/kvmpanel-gadget"
+install -Dm0755 "$gadget_script" "$root/usr/sbin/kvmpanel-gadget"
+install -Dm0755 "$files/usb-maintenance.sh" "$root/usr/sbin/kvmpanel-usb-maintenance"
 install -Dm0755 "$apps/usr/sbin/kvmpanel-stc-power" "$root/usr/libexec/kvmpanel/stc-power"
 install -Dm0755 "$apps/usr/sbin/mdnsd" "$root/usr/sbin/mdnsd"
 install -Dm0755 "$apps/usr/bin/gpioget" "$root/usr/libexec/kvmpanel/gpioget"
@@ -119,7 +121,6 @@ KVMD_GPIO_RESET=131
 KVMD_GPIO_POWER_LED=140
 EOF
 install -Dm0644 "$files/firstboot.conf" "$root/etc/systemd/system/systemd-firstboot.service.d/kvmpanel.conf"
-install -Dm0644 "$files/serial-getty-ttyS0.conf" "$root/etc/systemd/system/serial-getty@ttyS0.service.d/kvmpanel.conf"
 install -Dm0755 "$apps/usr/sbin/kvmpanel-system-update" "$root/usr/sbin/kvmpanel-system-update"
 cat /proc/sys/kernel/random/uuid > "$root/etc/kvmpanel-system-id"
 app_version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$files/../../app/ipkvm/Cargo.toml" | head -1)

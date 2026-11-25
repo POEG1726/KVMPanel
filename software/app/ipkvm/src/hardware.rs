@@ -29,6 +29,10 @@ pub fn usb_audio_worker(parent: u32) -> io::Result<()> {
 }
 
 pub trait Hardware: Send + Sync {
+    fn pause_usb_io(&self) {}
+    fn resume_usb_io(&self, _mic: bool) -> io::Result<()> {
+        Ok(())
+    }
     fn microphone_status(&self) -> &'static str {
         "ready"
     }

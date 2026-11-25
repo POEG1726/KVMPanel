@@ -4,9 +4,7 @@ use std::{io, path::PathBuf};
 #[derive(Parser)]
 struct Args {
     #[arg(long, hide = true, exclusive = true)]
-    serial_update: bool,
-    #[arg(long, hide = true, exclusive = true)]
-    serial_console_reset: bool,
+    usb_maintenance: bool,
     #[arg(long, hide = true, exclusive = true)]
     check_system_stc: bool,
     #[arg(
@@ -34,11 +32,8 @@ struct Args {
 }
 fn main() -> io::Result<()> {
     let args = Args::parse();
-    if args.serial_update {
-        return kvmd::system::receive_serial_update();
-    }
-    if args.serial_console_reset {
-        return kvmd::system::restore_serial_console();
+    if args.usb_maintenance {
+        return kvmd::system::receive_usb_update();
     }
     if args.check_system_stc {
         return kvmd::system::check_system_stc(std::path::Path::new("/data/kvmd"));
