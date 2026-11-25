@@ -10,6 +10,14 @@ KVMPanel 的 SD 系统采用 Debian 13（trixie）armhf 的 `minbase`。镜像�
 
 镜像大小为 2 GiB。MBR 后的第 16 扇区放 Allwinner SPL/U-Boot，第一分区是包含 `/boot/extlinux/extlinux.conf` 的 ext4 根分区，第二分区挂到 `/data`。KVM 持久配置位于 `/data/kvmd`，SD 文件通过 `/mnt/sd` 访问 `/data/sd`。更换已有镜像时先备份第二分区。需要存放大于 508 MiB 的介质文件时，写卡后可将第二分区及其 ext4 扩至卡的剩余空间。 [U-Boot Allwinner 启动](https://docs.u-boot.org/en/latest/board/allwinner/sunxi.html) · [extlinux](https://docs.u-boot.org/en/latest/develop/bootstd/extlinux.html)
 
+### SSH 登录
+
+首次启动时通过 AUX-PWR / DBG 串口设置 Debian 的 root 密码。电脑与板子接入同一局域网后，用 `ssh root@<板子IP>` 登录，输入刚设置的系统密码。网页「设置 → 设备 → SSH」控制 Dropbear（TCP 22），默认开启。主机密钥保存在 `/data/kvmd/ssh`。要从板端连接其它主机，可直接运行预装的 OpenSSH 客户端 `ssh 用户名@地址`。
+
+### AUX-PWR / DBG 串口速率
+
+UART0 通过 CH343K 接电脑，启动控制台使用 115200 8N1。全志 T113-i 数据手册 §2.11.4 给出两档上限：APB 为 24 MHz 时 1.5 Mbaud，为 64 MHz 时 4 Mbaud。当前 SD 用的 SPL 在 `clock_init_uart()` 中将 CCU 的 `0x524` 写为 0，选择 24 MHz 晶振、分频 1。实板启动后可在 debugfs 的 `/sys/kernel/debug/clk/clk_summary` 核对 `apb1` 和 `bus-uart0` 的实际频率。UART0 只有 TX/RX，高速连续收发待实测。 [T113-i 数据手册](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Datasheet_V1.4.pdf) · [CH343K 型号参数](https://www.wch-ic.com/products/productsCenter/mcuInterface?categoryId=1)
+
 ### KVM 与断电
 
 `systemctl status kvmd` 查看服务。其启动入口沿用应用升级和回滚逻辑。网页上的 DHCP、静态 IPv4 和 DNS 设置会更新 systemd-networkd 的 `20-eth0.network`。Debian 的 `gpiod` 2.x 可用于交互操作，`kvmd` 的服务路径优先查找私有的 1.x `gpioget` 和 `gpioset`，支持本项目既有的 GPIO 命令。SSH 和 mDNS 由 `kvmd` 根据保存的设置开关。 [networkctl](https://manpages.debian.org/trixie/systemd/networkctl.1.en.html)

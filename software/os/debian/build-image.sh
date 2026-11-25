@@ -55,8 +55,8 @@ data=$scratch/data
 image=$scratch/sd.img
 mkdir -p "$root" "$data"
 tar --numeric-owner -xf "$base" -C "$root"
-for tool in vim.basic xxd; do
-    if [[ ! -x $root/usr/bin/$tool ]]; then
+for tool in usr/bin/vim.basic usr/bin/xxd usr/bin/ssh usr/sbin/dropbear; do
+    if [[ ! -x $root/$tool ]]; then
         echo "Debian rootfs is missing $tool. Rebuild it with bootstrap.sh." >&2
         exit 1
     fi

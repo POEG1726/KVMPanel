@@ -1,8 +1,10 @@
 # KVMPanel 软件进度
 
-最近更新 2026-11-24。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
+最近更新 2026-11-25。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
 
 ## 已完成
+
+- **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端，ARM QEMU 已验证宿主密码登录与来宾客户端密钥登录。 [入口](../software/os/debian/README.md#ssh-登录)
 
 - **T113-i CPU DVFS 离线实现**。独立 DTB 接入 Tina 六个 OPP、SID 分档、PE16 PWM7 和调压接管，按标注阻值配置 200 kHz、1.05 V 启动目标和 8 ms 调压等待。ARM 内核、模块、四份 DTB、相关绑定和 81 个分档逻辑用例通过。常规 DTB 的 PWM 控制器继续禁用。 [DVFS 配置与验证](linux-6.18.md#cpu-dvfs)
 
