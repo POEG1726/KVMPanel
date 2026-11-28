@@ -89,7 +89,9 @@ double sit_mhz(uint32_t word)
 {
     if ((word >> 24) == 0 || word == UINT32_MAX)
         return 0;
-    return 5000.0 / (word / 16777216.0);
+    const double frequency = 5000.0 / (word / 16777216.0);
+    /* Account for quantization at the endpoints of the setter's raw format. */
+    return frequency >= 19.54 && frequency < 655.36 ? frequency : 0;
 }
 
 bool sit_policy_valid(const SitPolicy *policy)
@@ -302,7 +304,7 @@ static SitError read_cpu(SitBclk *clock, SitStatus *status)
 {
     uint8_t before = 0, after = 0;
     SitError error = rd(clock, SIT_SELECT, &before);
-    if (error == SIT_OK && (before & CPU_WINDOW) == 0)
+    if (error == SIT_OK && (before == 0xff || (before & CPU_WINDOW) == 0))
         return SIT_WINDOW;
     if (error == SIT_OK)
         error = read_word(clock, &status->word);
@@ -334,6 +336,18 @@ SitStatus sit_probe(SitBclk *clock)
     return status;
 }
 
+/** A silent selector failure must not let divider writes reach the SoC window. */
+static SitError select_cpu(SitBclk *clock)
+{
+    uint8_t select = 0;
+    SitError error = wr(clock, SIT_SELECT, CPU_SELECT);
+    if (error == SIT_OK)
+        error = rd(clock, SIT_SELECT, &select);
+    if (error == SIT_OK && select != CPU_SELECT)
+        error = SIT_VERIFY;
+    return error;
+}
+
 /** MSI Center CPU preamble and before-image, including its intervening SELECT read. */
 static SitError prepare_cpu(SitBclk *clock, uint8_t *original, bool *changed, uint32_t *word)
 {
@@ -341,6 +355,8 @@ static SitError prepare_cpu(SitBclk *clock, uint8_t *original, bool *changed, ui
     SitError error = rd(clock, SIT_SELECT, original);
     if (error != SIT_OK)
         return error;
+    if (*original == 0xff)
+        return SIT_WINDOW;
     *changed = true;
     error = wr(clock, SIT_SELECT, (uint8_t)(*original & ~SELECT_ARM));
     if (error == SIT_OK)
@@ -348,7 +364,7 @@ static SitError prepare_cpu(SitBclk *clock, uint8_t *original, bool *changed, ui
     if (error == SIT_OK && select != (uint8_t)(*original & ~SELECT_ARM))
         return SIT_VERIFY;
     if (error == SIT_OK)
-        error = wr(clock, SIT_SELECT, CPU_SELECT);
+        error = select_cpu(clock);
     if (error == SIT_OK)
         error = read_word(clock, word);
     if (error == SIT_OK && sit_mhz(*word) == 0)
@@ -386,9 +402,9 @@ static bool restore_cpu(SitBclk *clock, const SitStatus *previous, uint8_t origi
         return false;
     if (restore_word) {
         uint8_t current;
-        if (rd(clock, SIT_SELECT, &current) != SIT_OK ||
+        if (rd(clock, SIT_SELECT, &current) != SIT_OK || current == 0xff ||
             wr(clock, SIT_SELECT, (uint8_t)(current & ~SELECT_ARM)) != SIT_OK ||
-            wr(clock, SIT_SELECT, CPU_SELECT) != SIT_OK || commit_cpu(clock, word) != SIT_OK ||
+            select_cpu(clock) != SIT_OK || commit_cpu(clock, word) != SIT_OK ||
             read_cpu(clock, status) != SIT_OK || status->word != word)
             return false;
     }

@@ -28,7 +28,7 @@ typedef struct {
     unsigned reg_count, pending, opens, lock_attempts, lock_timeout, delay_count;
     unsigned commits, corrupt_commit, fail_commit, cancel_commit, reject_lock, inject_status;
     unsigned inject_trigger, accesses, packets, operations;
-    bool held, invalid, sio, rtc_route, ec_busy, never_complete, ramp_wait;
+    bool held, invalid, sio, rtc_route, ec_busy, never_complete, ramp_wait, ignore_cpu_select;
     Packet trace[1024];
     Operation calls[320];
 } Device;
@@ -162,8 +162,11 @@ static bool trigger(Device *d, uint8_t control)
         d->calls[d->operations++] = (Operation){address, !read, read ? d->chip[address] : value};
         if (read)
             d->ec[0xb0] = d->chip[address];
-        else
+        else if (address != 0x20 || value != 0x7d || !d->ignore_cpu_select) {
+            if (address >= 0x1b && address <= 0x1e && (d->chip[0x20] & 0x40) == 0)
+                return !(d->invalid = true);
             d->chip[address] = value;
+        }
         if (!read && address == 0x23 && (value & 0x10)) {
             ++d->commits;
             if (d->commits == d->corrupt_commit)
@@ -315,7 +318,7 @@ static bool sequence(void)
     CHECK(result.error == SIT_OK && result.status.word == 0x3181446d && result.status.word_valid);
     const Operation expected[] = {
         {8,false,0x55}, {9,false,0x91},
-        {0x20,false,0xc8}, {0x20,true,0x48}, {0x20,false,0x48}, {0x20,true,0x7d},
+        {0x20,false,0xc8}, {0x20,true,0x48}, {0x20,false,0x48}, {0x20,true,0x7d}, {0x20,false,0x7d},
         {0x1b,false,0}, {0x1c,false,0}, {0x1d,false,0}, {0x1e,false,0x32},
         {0x1b,true,0x6d}, {0x1c,true,0x44}, {0x1d,true,0x81}, {0x1e,true,0x31},
         {0x20,false,0x7d}, {0x20,true,0xfd}, {0x23,false,0x04}, {0x23,true,0x14},
@@ -335,6 +338,16 @@ static bool sequence(void)
     }
     CHECK(d.lock_attempts == 1 && !d.invalid && !d.held);
     CHECK(sit_set(&clock, &policy, 10100).error == SIT_OK && d.commits == 1);
+
+    init(&d);
+    clock = clock_for(&d);
+    d.chip[0x20] = 0x88;
+    d.ignore_cpu_select = true;
+    const SitResult rejected = sit_set(&clock, &policy, 10100);
+    CHECK(rejected.error == SIT_VERIFY && rejected.recovery == SIT_RESTORED && !d.invalid);
+    CHECK(d.chip[0x20] == 0x88 && d.commits == 0);
+    for (unsigned i = 0; i < d.operations; ++i)
+        CHECK(!d.calls[i].write || d.calls[i].address == 0x20);
     return true;
 }
 

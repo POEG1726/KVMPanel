@@ -259,7 +259,7 @@ static DWORD WINAPI clock_worker(void *context)
             status = result.status;
             status.error = result.error;
             disarm = result.recovery == SIT_RESTORE_FAILED;
-            if (work == WORK_AUTO && !automatic_fault && result.error != SIT_OK &&
+            if (work == WORK_AUTO && !automatic_fault && !disarm && result.error != SIT_OK &&
                 target != auto_config->base && authorised(true)) {
                 automatic_fault = true;
                 policy.ramp = false;
