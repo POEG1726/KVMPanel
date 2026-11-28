@@ -5,6 +5,27 @@ const MAX_REPLY: usize = 16 * 1024;
 const IDLE: Duration = Duration::from_secs(2);
 const TOTAL: Duration = Duration::from_secs(10);
 
+#[derive(serde::Deserialize, serde::Serialize)]
+pub(super) struct BclkStatus {
+    state: String,
+    sitime_mhz: Option<f64>,
+    fch_mhz: Option<f64>,
+    chip_id: Option<String>,
+    eclk1: Option<bool>,
+    age_ms: Option<u64>,
+    write_enabled: bool,
+    automatic: bool,
+    monitoring: bool,
+    busy: bool,
+}
+
+fn simulated_bclk() -> Value {
+    json!({
+        "state":"ok", "sitime_mhz":100.1, "fch_mhz":null, "chip_id":"5591", "eclk1":true,
+        "age_ms":25, "write_enabled":false, "automatic":false, "monitoring":true, "busy":false
+    })
+}
+
 #[derive(Default)]
 struct AgentState {
     caps: BTreeSet<String>,
@@ -45,7 +66,7 @@ impl HostAgent {
                 .console
                 .sim_pc_connected
                 .load(std::sync::atomic::Ordering::Relaxed);
-            return json!({"online":online,"capabilities":if online {vec!["info","clipboard","eject"]}else{vec![]}});
+            return json!({"online":online,"capabilities":if online {vec!["info","clipboard","eject","bclk"]}else{vec![]}});
         }
         let state = self.state.lock().unwrap();
         let online = Self::online(&state);
@@ -98,7 +119,7 @@ impl HostAgent {
                 let mut state = self.state.lock().unwrap();
                 state.caps = text
                     .split(',')
-                    .filter(|cap| matches!(*cap, "info" | "clipboard" | "eject"))
+                    .filter(|cap| matches!(*cap, "info" | "clipboard" | "eject" | "bclk"))
                     .map(str::to_owned)
                     .collect();
                 state.last_seen = Some(Instant::now());
@@ -148,14 +169,34 @@ impl HostAgent {
             error = permit.interrupted() => return Err(error),
         };
         permit.check()?;
+        self.exchange(app, method, Some(permit)).await
+    }
+
+    pub(super) async fn read_bclk(&self, app: &App) -> Result<BclkStatus, ApiError> {
+        // A manual status refresh should never delay another command on the HID lane.
+        let _gate = self
+            .gate
+            .try_lock()
+            .map_err(|_| ApiError::new(409, "host_agent_busy"))?;
+        serde_json::from_value(self.exchange(app, "bclk", None).await?)
+            .map_err(|_| ApiError::new(502, "bad_host_reply"))
+    }
+
+    async fn exchange(
+        &self,
+        app: &App,
+        method: &str,
+        permit: Option<&Permit>,
+    ) -> Result<Value, ApiError> {
         if app.sim {
             if self.status(app)["online"] != true {
                 return Err(ApiError::new(503, "host_agent_offline"));
             }
             return Ok(match method {
                 "info" => {
-                    json!({"foreground":{"title":"KVMPanel simulated host","process":"sim.exe"},"cursor":{"x":0.5,"y":0.5},"displays":[{"id":"sim","name":"HDMI","x":0,"y":0,"width":1920,"height":1080,"scale":1.0,"primary":true,"captured":true}],"session":"unlocked"})
+                    json!({"foreground":{"title":"KVMPanel simulated host","process":"sim.exe"},"cursor":{"x":0.5,"y":0.5},"displays":[{"id":"sim","name":"HDMI","x":0,"y":0,"width":1920,"height":1080,"scale":1.0,"primary":true,"captured":true}],"session":"unlocked","bclk":simulated_bclk()})
                 }
+                "bclk" => simulated_bclk(),
                 "clipboard" => json!({"text":"KVMPanel simulated clipboard","truncated":false}),
                 _ => json!({}),
             });
@@ -212,7 +253,7 @@ impl HostAgent {
 
 async fn receive_reply(
     mut parts: tokio::sync::mpsc::Receiver<Option<Vec<u8>>>,
-    permit: &Permit,
+    permit: Option<&Permit>,
 ) -> Result<Vec<u8>, ApiError> {
     use tokio::time::Instant;
     let deadline = Instant::now() + TOTAL;
@@ -220,7 +261,12 @@ async fn receive_reply(
         let limit = deadline.min(Instant::now() + IDLE);
         let msg = tokio::select! {
             biased;
-            error = permit.interrupted() => return Err(error),
+            error = async {
+                match permit {
+                    Some(permit) => permit.interrupted().await,
+                    None => std::future::pending().await,
+                }
+            } => return Err(error),
             data = tokio::time::timeout_at(limit, parts.recv()) => data,
         };
         match msg {
@@ -266,7 +312,10 @@ mod tests {
         let (_idle_sender, idle_parts) = tokio::sync::mpsc::channel(1);
         let start = Instant::now();
         assert_eq!(
-            receive_reply(idle_parts, &permit).await.unwrap_err().code,
+            receive_reply(idle_parts, Some(&permit))
+                .await
+                .unwrap_err()
+                .code,
             "host_agent_timeout"
         );
         assert_eq!(start.elapsed(), IDLE);
@@ -282,7 +331,7 @@ mod tests {
         });
         let start = Instant::now();
         assert_eq!(
-            receive_reply(parts, &permit).await.unwrap_err().code,
+            receive_reply(parts, Some(&permit)).await.unwrap_err().code,
             "host_agent_timeout"
         );
         assert_eq!(start.elapsed(), TOTAL);

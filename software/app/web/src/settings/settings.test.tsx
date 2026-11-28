@@ -240,6 +240,17 @@ describe('USB functions page', () => {
 });
 
 describe('Panel page', () => {
+  it('reads cached BCLK on request and displays the available clock and mode', async () => {
+    mount('panel');
+    const button = await screen.findByRole('button', { name: t('settings.panel.bclk.refresh') });
+    expect(requests.some((request) => request.key === 'GET /api/host/bclk')).toBe(false);
+    fireEvent.click(button);
+    expect(await screen.findByText('100.100 MHz')).toBeVisible();
+    expect(screen.getByText('eCLK1')).toBeVisible();
+    expect(screen.getByText('5591')).toBeVisible();
+    expect(requests.filter((request) => request.key === 'GET /api/host/bclk')).toHaveLength(1);
+  });
+
   it('deletes a threshold by PATCHing null', async () => {
     mount('panel');
     fireEvent.change(await screen.findByLabelText(t('settings.panel.thresholdKey')), { target: { value: 'gpu.temp' } });

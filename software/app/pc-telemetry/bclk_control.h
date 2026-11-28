@@ -39,6 +39,9 @@ void bclk_control_sample(const Sample *sample);
 /** Copy the current view without touching hardware. */
 BclkView bclk_control_view(void);
 
+/** Format only cached, timestamped status for USB requests. */
+HostBclk bclk_control_host_status(void);
+
 /** Enable or stop read-only monitoring for this session. */
 bool bclk_control_monitor(bool enable);
 

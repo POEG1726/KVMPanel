@@ -8,6 +8,8 @@
 
 - **Windows BCLK 设置与自动模式**。托盘和设置支持手动目标、快捷加减、会话授权、渐变及三档自动切换。MSVC x64 严格构建，模拟 EC、自动策略和独立 HID/WinUSB 夹具已通过。界面运行、实机读写及自动回退待用户授权。 [操作入口](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
+- **BCLK 板端只读状态**。Windows 通过原有 HID 公布缓存，网页按 `panel` 权限手动读取，MCP `host_info` 按 `observe` 权限返回同一结构。Windows HID 分片、板端 HTTP 权限与离线响应、MCP、Mock 84 项及网页 187 项通过。全量 Rust 133 项通过，现有 MJPEG 帧率用例 1 项失败，在接入前的基线复现。实体 USB 待联调。 [主机端协议](../software/app/api/host-agent.md)
+
 - **升级期间独占 USB0**。USB0 在普通组合和两端点 WinUSB 维护接口之间切换，网口安装时解绑整个控制器。可写虚拟盘阻止切换；中断、校验失败和成功退出后恢复原组合及只读介质。ARM QEMU 已验证高速枚举、USB 进程终止后的恢复、网络应用升级和系统新槽确认前后的 USB 状态。 [板端维护模式](../software/os/debian/usb-update.md)
 
 - **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
@@ -61,7 +63,7 @@
 
 ## In Progress
 
-- **MS-7E92 Rev 2 Windows BCLK 控制**。核心和 Windows 设置已通过构建与模拟，正在接入板端只读状态。实机需要依次验证只读、单步、渐变、并发和自动模式。 [上位机](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **MS-7E92 Rev 2 Windows BCLK 实机验证**。待用户授权后依次确认 SMBIOS、SiTime ID、CMOS 和 FCH 路由、单步、渐变、HWiNFO 并发和自动模式。KVMPanel 实板待核对 HID 状态返回。 [首次验证](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343K 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
@@ -73,6 +75,8 @@
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
+
+- **板端 BCLK 设频**。现有 HID 事务最多 2 秒空闲、10 秒总时长，板端急停和断连无法撤销 Windows 已接收的渐变操作。待本机写入验证后，增加与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [HID 主机端协议](../software/app/api/host-agent.md)
 
 - **CPU DVFS 实板验证**。待有可用板卡时核对 PE16 接管前的 `VDD_CPU`，确认 eFuse 分档，再测 PWM 波形、调压稳定时间和各档负载稳定性。 [DVFS 实测入口](linux-6.18.md#cpu-dvfs)
 

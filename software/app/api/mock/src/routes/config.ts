@@ -53,6 +53,10 @@ export function applyConfigPatch(state: State, patch: unknown, acc: Account | nu
 
 export function registerConfig(app: FastifyInstance, state: State) {
   app.get('/api/config', { preHandler: requirePerm(state) }, async () => state.config);
+  app.get('/api/host/bclk', { preHandler: requirePerm(state, 'panel') }, async () => ({
+    state: 'ok', sitime_mhz: 100.1, fch_mhz: null, chip_id: '5591', eclk1: true,
+    age_ms: 25, write_enabled: false, automatic: false, monitoring: true, busy: false,
+  }));
 
   app.patch('/api/config', { preHandler: requirePerm(state) }, async (req, reply) => {
     const r = applyConfigPatch(state, req.body, req.account!);

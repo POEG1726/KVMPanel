@@ -23,6 +23,20 @@ const DEFAULTS = {
 };
 
 describe('config', () => {
+  it('requires panel permission to read cached Windows BCLK', async () => {
+    const app = await buildServer();
+    const url = '/api/host/bclk';
+    for (const [cookie, status] of [['', 401], [await userWith(app, ['console']), 403]] as const) {
+      const response = await app.inject({ url, headers: { cookie } });
+      expect(response.statusCode).toBe(status);
+      check('getHostBclk', response);
+    }
+    const response = await app.inject({ url, headers: { cookie: await userWith(app, ['panel']) } });
+    expect(response.statusCode).toBe(200);
+    check('getHostBclk', response);
+    expect(response.json()).toMatchObject({ sitime_mhz: 100.1, fch_mhz: null, write_enabled: false });
+  });
+
   it('returns the spec defaults', async () => {
     const app = await buildServer();
     const res = await app.inject({ method: 'GET', url: '/api/config', headers: { cookie: await login(app) } });

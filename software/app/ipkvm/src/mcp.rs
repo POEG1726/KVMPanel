@@ -373,6 +373,7 @@ pub(crate) fn routes() -> Router<App> {
         )
         .route("/api/mcp/stop", post(stop))
         .route("/api/mcp/audit", get(audit))
+        .route("/api/host/bclk", get(host_bclk))
         .route(
             "/api/mcp/v1",
             post(rpc).get(|| async { StatusCode::METHOD_NOT_ALLOWED }),
@@ -380,6 +381,17 @@ pub(crate) fn routes() -> Router<App> {
         .route("/api/mcp/v1/screenshot", get(rest_screenshot))
         .route("/api/mcp/v1/hid", post(rest_hid))
         .layer(DefaultBodyLimit::max(1024 * 1024))
+}
+
+async fn host_bclk(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, ApiError> {
+    app.require(&headers, "panel")?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(app.mcp.host.read_bclk(&app).await?),
+    ))
 }
 
 fn settings(app: &App) -> Value {

@@ -9,6 +9,7 @@
 
 #include <windows.h>
 #include <cfgmgr32.h>
+#include <stdint.h>
 
 enum {
     HOST_REPORT_SIZE = 64,
@@ -35,8 +36,16 @@ typedef struct {
 } HostDisplays;
 
 typedef struct {
+    const char *state;
+    uint64_t age_ms;
+    unsigned sitime_khz, fch_khz, chip_id;
+    BOOL cmos_valid, eclk1, armed, automatic, monitoring, busy;
+} HostBclk;
+
+typedef struct {
     BOOL clipboard;
     wchar_t monitor[MAX_DEVICE_ID_LEN];
+    HostBclk bclk;
 } HostSettings;
 
 typedef enum {

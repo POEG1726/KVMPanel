@@ -722,7 +722,7 @@
       }
     },
     "host_info": {
-      "description": "Inspect the Windows foreground window, displays, cursor and local session.",
+      "description": "Inspect the Windows foreground window, displays, cursor, local session and cached BCLK status when available.",
       "scope": "observe",
       "inputSchema": {
         "type": "object",
@@ -762,6 +762,23 @@
                   "secure_desktop",
                   "screensaver"
                 ]
+              },
+              "bclk": {
+                "type": "object",
+                "properties": {
+                  "state": { "type": "string" },
+                  "sitime_mhz": { "type": ["number", "null"] },
+                  "fch_mhz": { "type": ["number", "null"] },
+                  "chip_id": { "type": ["string", "null"], "pattern": "^[0-9A-F]{4}$" },
+                  "eclk1": { "type": ["boolean", "null"] },
+                  "age_ms": { "type": ["integer", "null"], "minimum": 0 },
+                  "write_enabled": { "type": "boolean" },
+                  "automatic": { "type": "boolean" },
+                  "monitoring": { "type": "boolean" },
+                  "busy": { "type": "boolean" }
+                },
+                "required": ["state", "sitime_mhz", "fch_mhz", "chip_id", "eclk1", "age_ms", "write_enabled", "automatic", "monitoring", "busy"],
+                "additionalProperties": false
               },
               "truncated": {
                 "type": "boolean"

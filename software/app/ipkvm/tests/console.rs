@@ -93,6 +93,29 @@ async fn console_socket_authorization_and_read_only() {
 }
 
 #[tokio::test]
+async fn windows_bclk_status_is_read_only_and_requires_panel_permission() {
+    let s = Server::new().await;
+    let path = "/api/host/bclk";
+    assert_eq!(s.call("GET", path, "", None).await.status(), 401);
+    let admin = s.login("admin", "admin").await;
+    let denied = user(&s, &admin, "console", &["console"], false).await;
+    assert_eq!(s.call("GET", path, &denied, None).await.status(), 403);
+    let panel = user(&s, &admin, "panel", &["panel"], true).await;
+    let status = checked(s.call("GET", path, &panel, None).await, "getHostBclk", 200).await;
+    assert_eq!(status["sitime_mhz"], 100.1);
+    assert!(status["fch_mhz"].is_null());
+    assert_eq!(status["write_enabled"], false);
+    assert_eq!(s.call("POST", path, &admin, None).await.status(), 405);
+
+    s.app
+        .console
+        .sim_pc_connected
+        .store(false, Ordering::Relaxed);
+    let offline = checked(s.call("GET", path, &panel, None).await, "getHostBclk", 503).await;
+    assert_eq!(offline["error"], "host_agent_offline");
+}
+
+#[tokio::test]
 async fn mcp_input_policy_controls_handback_and_takeover_independently_of_stop() {
     let s = Server::new().await;
     let admin = s.login("admin", "admin").await;
@@ -128,6 +151,9 @@ async fn mcp_input_policy_controls_handback_and_takeover_independently_of_stop()
     let input = |code| json!({"t":"key","code":code,"down":true});
 
     let control = call_tool("host_status", json!({})).await;
+    let host = call_tool("host_info", json!({})).await;
+    assert_eq!(host["structuredContent"]["bclk"]["sitime_mhz"], 100.1);
+    assert_eq!(host["structuredContent"]["bclk"]["write_enabled"], false);
     assert_eq!(
         control["structuredContent"]["control"]["human_input_priority"],
         true

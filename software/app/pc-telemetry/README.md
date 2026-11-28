@@ -34,9 +34,7 @@ Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 
 Windows x64 MSVC 构建和协议自测通过。模拟覆盖 HID 授权、虚拟介质占用、整包 SHA-256、数据块 CRC32 与重传、短尾块、STC 状态和传输中断。实际 WinUSB 绑定、High-Speed 吞吐及普通 USB 恢复待实板验证。
 
-~~~powershell
-(Start-Process .\build\pc-telemetry\KVMPanelTelemetry.exe -ArgumentList '--test-usb-update' -Wait -PassThru).ExitCode
-~~~
+离线自测走下文的独立 `test.cmd`。 [自测入口](#ms-7e92-rev-2-bclk)
 
 ## USB Dashboard 卡片
 
@@ -80,9 +78,15 @@ SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已�
 
 从托盘或遥测设置打开 **BCLK 设置**。启动只读监视后，Windows 在后台读取芯片探测字节、eCLK 状态和 CPU 分频，显示 SiTime 与现有 FCH 读数，二者都有效时标出是否相差超过 0.10 MHz。FCH 读数只在使用内部 PLL 时有效，外部时钟下显示 `—`。程序启动时关闭 SiTime 监视、调节和自动模式。开启 **允许调节 BCLK** 后点 **保存设置** 并确认授权，再输入目标并点 **应用目标频率**。上下限默认 95.00–105.00 MHz，渐变默认每步 0.10 MHz，步间隔默认 100 ms，另有 MSI 事务内的 50 ms 等待。取消渐变可直接写目标。托盘支持按所设步长加减和回到 100 MHz，手动请求停止自动切档。
 
-自动模式有基础、中、高三档，用 `cpu.load`、`cpu.tctl` 和 `cpu.ppt`。负载滞回和最短驻留约束正常切档。超过温度或功耗门槛、遥测缺失或过期时直接请求基础档。冷却后按低于门槛 3 °C 和 5 W 的条件解除保护。分频读回异常时尝试回基础档并关闭自动模式。**急停并撤销授权** 取消余下渐变，已开始修改的事务会尝试恢复到它的起点。调节结果写到当前用户的 `%LOCALAPPDATA%\KVMPanel\BCLK.log`，含 UTC 时间、目标、分频读回、EC 状态和回滚结果。配置信息会保存，写入授权和自动开关在每次启动时清除。
+自动模式有基础、中、高三档，用 `cpu.load`、`cpu.tctl` 和 `cpu.ppt`。启用 CPU 和超频采集组，采样间隔需短于 6 秒。负载滞回和最短驻留约束正常切档。超过温度或功耗门槛、遥测缺失或过期时直接请求基础档。冷却后按低于门槛 3 °C 和 5 W 的条件解除保护。分频读回异常时尝试回基础档并关闭自动模式，回滚未确认时撤销调节授权。**急停并撤销授权** 取消余下渐变，已开始修改的事务会尝试恢复到它的起点。调节结果写到当前用户的 `%LOCALAPPDATA%\KVMPanel\BCLK.log`，含 UTC 时间、目标、分频读回、EC 状态和回滚结果。配置信息会保存，写入授权和自动开关在每次启动时清除。
 
-`test.cmd` 单独构建并运行模拟 EC 程序和原有 HID、WinUSB 登录及数据传输夹具。EC 模拟覆盖板型、编码、完整封包、超时、状态错误、频率门槛、读回、回滚、渐变和自动档位逻辑。测试程序没有遥测主程序入口。
+启动 Windows 只读监视后，在网页 **设置 → 副屏 → PC BCLK** 手动读取缓存，或用 MCP `host_info` 查看 `structuredContent.bclk`。网页需 `panel` 权限，MCP 需 `observe` 权限。HID 状态读取不会启动 Windows 的探测。远程写入等跨端取消和急停传递完成再接入。 [HID 主机端协议](../api/host-agent.md)
+
+`test.cmd` 单独构建并运行模拟 EC 程序和原有 HID、WinUSB 登录及数据传输夹具。EC 模拟覆盖板型、编码、完整封包、超时、状态错误、频率门槛、读回、回滚、渐变和自动档位逻辑。测试程序没有遥测主程序入口。在 x64 Native Tools 命令行从仓库根目录运行。
+
+```bat
+software\app\pc-telemetry\test.cmd
+```
 
 实机首次验证待用户单独授权。先在写入关闭时启动只读监视，核对 SMBIOS、两字节探测结果、CMOS 与 FCH 路由、EC BAR 可访问性和当前分频。核对 BIOS 已设 eCLK1 后，暂停 MSI Center、HWiNFO 等工具，用单次小步（例如当前值加 0.10 MHz）核对读回和独立的有效频率观测，再回到初始值。之后依次测小范围渐变、与 HWiNFO 并发、温度与负载回退和自动模式。5.A12 的 CMOS/EC/PLL 行为和实际频率输出均待实机验证。
 
@@ -103,9 +107,4 @@ SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已�
 - **允许 KVM 读取剪贴板**默认关闭，保存于当前 Windows 用户设置。开启后只读当前活动且已解锁的本地会话，锁屏、安全桌面、屏保和后台会话拒绝读取。剪贴板内容按 UTF-8 字符边界截断，完整 JSON 包含转义在内最多 16 KiB。 [Windows 会话状态](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfoex_level1_w)
 - 收回共享盘时，采集器先核对存储 LUN 与 HID 的 USB 父设备为同一实例，再核对 LUN 2。锁定并刷新该磁盘的 Windows 卷，随后卸载这些卷并弹出该 LUN 的介质。目标不唯一、权限不足、卷繁忙或驱动拒绝时，板端按确认令牌流程处理。 [LUN 查询](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntddscsi/ni-ntddscsi-ioctl_scsi_get_address) · [卷锁定](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_lock_volume) · [介质弹出](https://learn.microsoft.com/en-us/windows-hardware/drivers/storage/general-storage-io-control-codes)
 
-Windows x64 使用 MSVC `/W4 /WX` 构建通过。以下模拟验证实际报告解析、应答序号和分片重组、`info`、剪贴板默认关闭及访问限制、Unicode 与 16 KiB 截断、`eject` 成功和失败回复。测试使用注入的 Windows 数据，无需连接 KVMPanel，也不会读取真实剪贴板或弹出介质。USB 双向吞吐、显示器坐标和 Windows 对实际共享 LUN 的弹出仍待实板验证。
-
-```powershell
-$test = Start-Process .\build\pc-telemetry\KVMPanelTelemetry.exe -ArgumentList '--test-host-agent' -Wait -PassThru
-$test.ExitCode # 0 表示通过
-```
+Windows x64 使用 MSVC `/W4 /WX` 构建通过。独立 `test.cmd` 用夹具验证实际报告解析、序号和分片重组、`info`、BCLK 缓存、剪贴板权限及 Unicode、16 KiB 截断和 `eject` 回复。USB 双向吞吐、显示器坐标和 Windows 对实际共享 LUN 的弹出仍待实板验证。 [自测入口](#ms-7e92-rev-2-bclk)

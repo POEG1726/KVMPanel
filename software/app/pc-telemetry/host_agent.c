@@ -287,6 +287,37 @@ static void cursor_json(Json *out, const Desktop *desktop, unsigned capture)
            y / 1000000, y % 1000000);
 }
 
+static void bclk_number(Json *out, unsigned khz)
+{
+    if (khz)
+        append(out, "%u.%03u", khz / 1000, khz % 1000);
+    else
+        append(out, "null");
+}
+
+/** Serialize cached status for the read-only HID method and the existing info reply. */
+static void bclk_json(Json *out, const HostBclk *clock)
+{
+    append(out, "{\"state\":\"%s\",\"sitime_mhz\":", clock->state);
+    bclk_number(out, clock->sitime_khz);
+    append(out, ",\"fch_mhz\":");
+    bclk_number(out, clock->fch_khz);
+    append(out, ",\"chip_id\":");
+    if (clock->chip_id)
+        append(out, "\"%04X\"", clock->chip_id);
+    else
+        append(out, "null");
+    append(out, ",\"eclk1\":%s,\"age_ms\":", clock->cmos_valid
+           ? (clock->eclk1 ? "true" : "false") : "null");
+    if (clock->age_ms != UINT64_MAX)
+        append(out, "%llu", (unsigned long long)clock->age_ms);
+    else
+        append(out, "null");
+    append(out, ",\"write_enabled\":%s,\"automatic\":%s,\"monitoring\":%s,\"busy\":%s}",
+           clock->armed ? "true" : "false", clock->automatic ? "true" : "false",
+           clock->monitoring ? "true" : "false", clock->busy ? "true" : "false");
+}
+
 static void info_reply(Json *out, const HostSettings *settings, const Sources *sources)
 {
     Desktop desktop = {0};
@@ -308,7 +339,12 @@ static void info_reply(Json *out, const HostSettings *settings, const Sources *s
         desktop.cursor_valid = FALSE;
     append(out, ",\"cursor\":");
     cursor_json(out, &desktop, capture);
-    append(out, ",\"session\":\"%s\",\"displays\":[", session_names[session]);
+    append(out, ",\"session\":\"%s\"", session_names[session]);
+    if (settings->bclk.state) {
+        append(out, ",\"bclk\":");
+        bclk_json(out, &settings->bclk);
+    }
+    append(out, ",\"displays\":[");
     for (unsigned i = 0; i < desktop.displays.count; ++i) {
         /* Keep the captured display when the reply cannot fit a large layout. */
         const unsigned index = i == 0 ? capture : i <= capture ? i - 1 : i;
@@ -348,6 +384,10 @@ static size_t dispatch(const char *method, const HostSettings *settings, DEVINST
     const char *error = NULL;
     if (!strcmp(method, "info")) {
         info_reply(&out, settings, sources);
+    } else if (!strcmp(method, "bclk") && settings->bclk.state) {
+        append(&out, "{\"ok\":true,\"data\":");
+        bclk_json(&out, &settings->bclk);
+        append(&out, "}");
     } else if (!strcmp(method, "clipboard")) {
         error = clipboard_reply(&out, settings, sources);
     } else if (!strcmp(method, "eject")) {
@@ -567,5 +607,14 @@ int host_agent_test(void)
     if (fixture_exchange("?65536:info", &settings, 0, 0, reply) ||
         fixture_exchange("?0:info:unexpected", &settings, 0, 0, reply))
         return 9;
+    settings.bclk = (HostBclk){.state = "ok", .sitime_khz = 100100, .chip_id = 0x5591,
+                              .cmos_valid = TRUE, .eclk1 = TRUE, .monitoring = TRUE, .age_ms = 25};
+    if (!fixture_exchange("?9:bclk", &settings, 0, 0, reply) ||
+        strcmp(reply, "{\"ok\":true,\"data\":{\"state\":\"ok\",\"sitime_mhz\":100.100,\"fch_mhz\":null,"
+                      "\"chip_id\":\"5591\",\"eclk1\":true,\"age_ms\":25,\"write_enabled\":false,"
+                      "\"automatic\":false,\"monitoring\":true,\"busy\":false}}") ||
+        !fixture_exchange("?10:info", &settings, 0, 0, reply) || !strstr(reply, "\"bclk\":{") ||
+        !fixture_exchange("?11:bclkset", &settings, 0, 0, reply) || !strstr(reply, "host_feature_disabled"))
+        return 10;
     return 0;
 }

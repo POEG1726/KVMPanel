@@ -1060,6 +1060,34 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/host/bclk:
+    get:
+      operationId: getHostBclk
+      summary: Cached Windows BCLK status over HID (panel permission)
+      responses:
+        '200':
+          description: Cached status. Unavailable readings are null.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HostBclkStatus' }
+        '401': *unauthenticated
+        '403': *forbidden
+        '409': *conflict
+        '502':
+          description: Invalid host reply
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Windows host agent disconnected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '504':
+          description: HID status request timed out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/mcp:
     put:
       operationId: putMcp
@@ -1411,6 +1439,21 @@ components:
       type: http
       scheme: bearer
   schemas:
+    HostBclkStatus:
+      type: object
+      additionalProperties: false
+      required: [state, sitime_mhz, fch_mhz, chip_id, eclk1, age_ms, write_enabled, automatic, monitoring, busy]
+      properties:
+        state: { type: string }
+        sitime_mhz: { type: [number, 'null'] }
+        fch_mhz: { type: [number, 'null'] }
+        chip_id: { type: [string, 'null'], pattern: '^[0-9A-F]{4}$' }
+        eclk1: { type: [boolean, 'null'] }
+        age_ms: { type: [integer, 'null'], minimum: 0 }
+        write_enabled: { type: boolean }
+        automatic: { type: boolean }
+        monitoring: { type: boolean }
+        busy: { type: boolean }
     Error:
       type: object
       required: [error]

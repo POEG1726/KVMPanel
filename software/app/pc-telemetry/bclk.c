@@ -39,6 +39,9 @@ HMODULE bclk_open_inpout(void)
     if (!file || wcscpy_s(file + 1, _countof(path) - (size_t)(file + 1 - path),
                           L"InpOutx64.dll"))
         return NULL;
+    HMODULE loaded;
+    if (GetModuleHandleExW(0, path, &loaded))
+        return loaded; /* The SiTime RTC reader may already hold the device through this DLL. */
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
         return NULL;
 

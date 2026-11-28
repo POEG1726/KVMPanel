@@ -225,7 +225,9 @@ static DWORD WINAPI transmit_worker(void *context)
             }
         }
         if (usb) {
-            const UsbResult agent = usb_service_agent(usb, &settings.host, usb_cancel);
+            HostSettings host = settings.host;
+            host.bclk = bclk_control_host_status();
+            const UsbResult agent = usb_service_agent(usb, &host, usb_cancel);
             if (agent == USB_LOST) {
                 disconnect_usb(&usb);
             } else if (agent == USB_INTERRUPTED) {

@@ -114,6 +114,24 @@ BclkView bclk_control_view(void)
     return snapshot;
 }
 
+HostBclk bclk_control_host_status(void)
+{
+    const BclkView snapshot = bclk_control_view();
+    const SitStatus *clock = &snapshot.clock;
+    const ULONGLONG age = GetTickCount64() - snapshot.checked_ms;
+    const bool fresh = snapshot.checked_ms && age <= 3 * BCLK_MONITOR_MS;
+    return (HostBclk){
+        .state = !snapshot.checked_ms ? "not_sampled" : !fresh ? "stale" : bclk_error_name(clock->error),
+        .age_ms = snapshot.checked_ms ? age : UINT64_MAX,
+        .sitime_khz = fresh && clock->word_valid ? (unsigned)(sit_mhz(clock->word) * 1000 + 0.5) : 0,
+        .fch_khz = isfinite(snapshot.fch_mhz) ? (unsigned)(snapshot.fch_mhz * 1000 + 0.5) : 0,
+        .chip_id = fresh && clock->id_valid ? (unsigned)(clock->id[0] << 8) | clock->id[1] : 0,
+        .cmos_valid = fresh && clock->cmos_valid, .eclk1 = fresh && clock->eclk1,
+        .armed = snapshot.armed, .automatic = snapshot.automatic,
+        .monitoring = snapshot.monitoring, .busy = snapshot.busy,
+    };
+}
+
 void bclk_control_sample(const Sample *sample)
 {
     BclkReadings values = {.load = NAN, .temperature = NAN, .power = NAN,
