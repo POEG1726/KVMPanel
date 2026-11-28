@@ -2,6 +2,12 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## Windows MSI SiTime BCLK
+
+核对日期 2026-11-28。
+
+- MS-7E92 Rev 2 / 5.A12 的 EC 访问、eCLK1 门槛、设频、读回、渐变和回滚已通过 MSVC x64 严格构建与模拟端口测试。下一步接 Windows 设置与自动模式、板端状态。实机首次只读、单步和并发待授权。 [模块说明](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+
 ## 升级期间独占 USB0
 
 核对日期 2026-11-25。
@@ -26,9 +32,3 @@
 核对日期 2026-11-25。
 
 - 新配置的键鼠、虚拟盘及 UAC2 共用 5 IN / 1 OUT。已保存的开关和缺少旧字段的既有 USB 组合保持原状态。离线回归及 ARM QEMU 首次配置检查通过，需用实板确认 Windows 录音及吞吐。 [USB 音频](docs/linux-6.18.md#双麦克风与-usb-音频)
-
-## 更新页与上位机结果
-
-核对日期 2026-11-25。
-
-- GitHub 和自定义源、可切换的定时检查、离线参考 SHA-256、系统包待重启和 STC 版本结果已接入。网页 186 项、Mock 83 项、Windows 构建及两项上位机自测通过。仓库发布清单待实际发布。 [更新源与发布清单](software/app/api/README.md#在线更新源)

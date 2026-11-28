@@ -72,6 +72,14 @@ Windows x64 的 MSVC 严格构建及现有主机通道自测通过。模拟测�
 - 9950X3D 本机验证了 `--once` 上报以及仅启用内存组的行为。约 480 MiB 的顺序读负载下，采集器读到约 64 GB/s，写入低于 1 GB/s。流式写负载下，采集器读到约 30 GB/s 写入，读取低于 1.1 GB/s。9800X3D 和 5600X 的表映射已静态核对，实机待测。
 - PMIC 已启用 ADC 时，按共享 SMBus 锁读取功率和对应采样通道。总功率只在 PMIC 处于总功率模式时报告。电压轮询暂时切换 ADC 通道，等待转换后恢复并核对原值。常驻采集每秒轮换一条电压通道，`--once` 一次读完六条。两条 DIMM 实测 VIN 5.04 V、SWC 1.80 V，并通过加锁的 ADC 原值恢复检查。电压通道只对已验证的 `0x850d`、`0x8c8a` 厂商标识启用。 [PMIC5100 寄存器表](https://studylib.net/doc/28499813/pmic5100-jesd301-2)
 
+## MS-7E92 Rev 2 BCLK
+
+SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已核对的 5.A12 BIOS。Rev 1 的 RC26008A 使用同一板号和 SMBus 地址，SiTime 两个探测字节也只用于存在性判断，因此保留 BIOS 门槛。访问 EC 使用现有 PawnIO 和官方签名 `LpcIO.bin`。CMOS CA 的读取与 FCH 路由复核使用同目录的 `InpOutx64.dll` 和已可打开的 InpOut 设备。缺少后者时写入门槛保持关闭。 [PawnIO LPC 模块](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/LpcIO.p) · [InpOut 接口](https://www.highrez.co.uk/downloads/inpout32/)
+
+只读取 ID 和当前窗口时，D0/D1 是间接地址选择，SiTime 数据寄存器通过 D2 读取。CPU 窗口未选中时返回无读数。设频要求 CMOS CA 的 bit3/bit4 和 FCH eCLK1 路由吻合。CPU 设频按 MSI Center 2.0.76.0 的 `0020 → 001B–001E → 0020/0023` 顺序编程。每步比对完整分频字。失败后在总线可访问且芯片身份与路由仍有效时尝试恢复起始分频字。报告的实物输出频率仍需另行测量。ISA、SMBus 和 MSI EC 三把具名锁涵盖每次读或写步骤。未使用这些锁的采集器和 Direct OC 排针可能影响结果。
+
+`test.cmd` 单独构建并运行模拟 EC 可执行文件。该文件仅链接协议模块和假端口层，覆盖板型、编码、完整封包、超时、状态错误、频率门槛、读回、回滚和渐变。
+
 ## GPU 核心热点和显存结温
 
 - **显存结温**是显存自己的传感器。RTX 5090 走驱动 NVAPI 温度通道 2，原始值除以 256 得到摄氏度，本机普通权限实测 40 °C。Blackwell 的通道 1 是核心温度。 [NVAPI 实测与实现参考](https://github.com/GDuqueB/FanControl-Nvidia-Thermals/blob/main/docs/INVESTIGACION-NVAPI-RTX5090.md) · [分代通道映射](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitorLib/Hardware/Gpu/NvidiaGpu.cs)

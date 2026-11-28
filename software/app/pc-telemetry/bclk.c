@@ -28,29 +28,34 @@ BOOL bclk_supported(void)
            (extended_family == 0x1a && model >> 4 == 4);
 }
 
-/** Read the programmed internal PLL reference through an already available InpOut device. */
-double bclk_read(void)
+/** Open the existing optional InpOut provider only when its device is already available. */
+HMODULE bclk_open_inpout(void)
 {
     wchar_t path[MAX_PATH];
     const DWORD length = GetModuleFileNameW(NULL, path, _countof(path));
     if (!length || length >= _countof(path))
-        return 0;
+        return NULL;
     wchar_t *file = wcsrchr(path, L'\\');
     if (!file || wcscpy_s(file + 1, _countof(path) - (size_t)(file + 1 - path),
                           L"InpOutx64.dll"))
-        return 0;
+        return NULL;
     if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
-        return 0;
+        return NULL;
 
     /* The vendor DLL may try to install its driver if the device is unavailable. */
     HANDLE device = CreateFileW(L"\\\\.\\inpoutx64", GENERIC_READ | GENERIC_WRITE, 0,
                                 NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (device == INVALID_HANDLE_VALUE)
-        return 0;
+        return NULL;
     CloseHandle(device);
 
-    HMODULE library = LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32 |
-                                                LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+    return LoadLibraryExW(path, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+}
+
+/** Read the programmed internal PLL reference through an already available InpOut device. */
+double bclk_read(void)
+{
+    HMODULE library = bclk_open_inpout();
     if (!library)
         return 0;
 #pragma warning(push)

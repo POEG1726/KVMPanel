@@ -79,6 +79,7 @@ Ryzen *ryzen_open(BOOL *access_denied);
 void ryzen_sample(Ryzen *ryzen, Sample *sample, unsigned groups);
 void ryzen_close(Ryzen *ryzen);
 BOOL bclk_supported(void);
+HMODULE bclk_open_inpout(void);
 double bclk_read(void);
 
 /** Read DDR5 SPD hub temperatures through a supported SMBus controller. */

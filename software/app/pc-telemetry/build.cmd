@@ -17,6 +17,7 @@ cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0
   /I"%~dp0..\dashboard\lvgl\third_party\cjson" ^
   "%~dp0main.c" "%~dp0metrics.c" "%~dp0sources.c" "%~dp0pawn.c" "%~dp0hotspot.c" ^
   "%~dp0ryzen.c" "%~dp0bclk.c" "%~dp0ddr5.c" "%~dp0radeon.c" "%~dp0usb.c" ^
+  "%~dp0sit_bclk.c" "%~dp0sit_bclk_win.c" ^
   "%~dp0host_agent.c" "%~dp0host_eject.c" "%~dp0companion_ui.c" "%~dp0usb_update.c" "%~dp0usb_update_ui.c" ^
   "%~dp0ai_quota.c" "%~dp0applications.c" "%~dp0companion_cards.c" media.obj ^
   "%~dp0..\dashboard\lvgl\third_party\cjson\cJSON.c" ^
