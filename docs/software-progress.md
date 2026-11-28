@@ -6,6 +6,8 @@
 
 - **MS-7E92 Rev 2 SiTime 控制核心**。实现 SMBIOS 与 eCLK1 门槛、Nuvoton EC 间接访问、CPU 分频编码、读回及回滚。MSVC x64 严格构建和假端口测试通过。目标 PC 与实际输出待授权验证。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
+- **Windows BCLK 设置与自动模式**。托盘和设置支持手动目标、快捷加减、会话授权、渐变及三档自动切换。MSVC x64 严格构建，模拟 EC、自动策略和独立 HID/WinUSB 夹具已通过。界面运行、实机读写及自动回退待用户授权。 [操作入口](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+
 - **升级期间独占 USB0**。USB0 在普通组合和两端点 WinUSB 维护接口之间切换，网口安装时解绑整个控制器。可写虚拟盘阻止切换；中断、校验失败和成功退出后恢复原组合及只读介质。ARM QEMU 已验证高速枚举、USB 进程终止后的恢复、网络应用升级和系统新槽确认前后的 USB 状态。 [板端维护模式](../software/os/debian/usb-update.md)
 
 - **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
@@ -59,7 +61,7 @@
 
 ## In Progress
 
-- **MS-7E92 Rev 2 Windows BCLK 控制**。协议核心已通过模拟。正在接入 Win32 设置、按负载切换和板端状态。验证限于构建与模拟。 [上位机](../software/app/pc-telemetry/README.md)
+- **MS-7E92 Rev 2 Windows BCLK 控制**。核心和 Windows 设置已通过构建与模拟，正在接入板端只读状态。实机需要依次验证只读、单步、渐变、并发和自动模式。 [上位机](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343K 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 

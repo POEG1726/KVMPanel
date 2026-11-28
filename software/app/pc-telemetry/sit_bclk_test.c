@@ -5,6 +5,8 @@
  */
 
 #include "sit_bclk.h"
+#include "bclk_auto.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -373,9 +375,41 @@ static bool rollback(void)
     return true;
 }
 
+static bool automatic(void)
+{
+    const BclkAutoConfig config = {
+        .base = 10000, .middle = 10050, .high = 10100, .load_middle = 40, .load_high = 75,
+        .hysteresis = 8, .temperature = 80, .power = 150, .dwell_seconds = 20,
+    };
+    BclkReadings readings = {.load = 80, .temperature = 76, .power = 130, .sampled_ms = 100};
+    CHECK(bclk_auto_valid(&config, &policy));
+    CHECK(!bclk_auto_protected(&config, readings, 200, false));
+    CHECK(bclk_auto_protected(&config, readings, 7000, false));
+    CHECK(bclk_auto_target(&config, readings, false, 10000, 19999) == 0);
+    CHECK(bclk_auto_target(&config, readings, false, 10000, 20000) == 10100);
+    readings.load = 70;
+    CHECK(bclk_auto_target(&config, readings, false, 10100, 20000) == 0);
+    CHECK(bclk_auto_target(&config, readings, false, 10000, 20000) == 10050);
+    readings.load = 31;
+    CHECK(bclk_auto_target(&config, readings, false, 10050, 20000) == 10000);
+    readings.temperature = 80;
+    CHECK(bclk_auto_protected(&config, readings, 200, false));
+    CHECK(bclk_auto_target(&config, readings, true, 10100, 1) == 10000);
+    readings.temperature = 78;
+    CHECK(!bclk_auto_protected(&config, readings, 200, false));
+    CHECK(bclk_auto_protected(&config, readings, 200, true));
+    readings.temperature = 76;
+    readings.power = 149;
+    CHECK(!bclk_auto_protected(&config, readings, 200, false));
+    CHECK(bclk_auto_protected(&config, readings, 200, true));
+    readings.power = NAN;
+    CHECK(bclk_auto_protected(&config, readings, 200, false));
+    return true;
+}
+
 int main(void)
 {
-    if (!encoding() || !identification() || !protections() || !sequence() || !rollback())
+    if (!encoding() || !identification() || !protections() || !sequence() || !rollback() || !automatic())
         return 1;
     puts("SiTime simulated port tests passed.");
     return 0;

@@ -74,11 +74,17 @@ Windows x64 的 MSVC 严格构建及现有主机通道自测通过。模拟测�
 
 ## MS-7E92 Rev 2 BCLK
 
-SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已核对的 5.A12 BIOS。Rev 1 的 RC26008A 使用同一板号和 SMBus 地址，SiTime 两个探测字节也只用于存在性判断，因此保留 BIOS 门槛。访问 EC 使用现有 PawnIO 和官方签名 `LpcIO.bin`。CMOS CA 的读取与 FCH 路由复核使用同目录的 `InpOutx64.dll` 和已可打开的 InpOut 设备。缺少后者时写入门槛保持关闭。 [PawnIO LPC 模块](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/LpcIO.p) · [InpOut 接口](https://www.highrez.co.uk/downloads/inpout32/)
+SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已核对的 5.A12 BIOS。Rev 1 的 RC26008A 使用同一板号和 SMBus 地址，SiTime 两个探测字节也只用于存在性判断，因此保留 BIOS 门槛。访问 EC 使用现有 PawnIO 和官方签名 `LpcIO.bin`。CMOS CA 的读取与 FCH 路由复核使用同目录的 `InpOutx64.dll` 和已可打开的 InpOut 设备。缺少后者时写入门槛保持关闭。 [Windows SMBIOS API](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable) · [PawnIO LPC 模块](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/LpcIO.p) · [InpOut 接口](https://www.highrez.co.uk/downloads/inpout32/)
 
 只读取 ID 和当前窗口时，D0/D1 是间接地址选择，SiTime 数据寄存器通过 D2 读取。CPU 窗口未选中时返回无读数。设频要求 CMOS CA 的 bit3/bit4 和 FCH eCLK1 路由吻合。CPU 设频按 MSI Center 2.0.76.0 的 `0020 → 001B–001E → 0020/0023` 顺序编程。每步比对完整分频字。失败后在总线可访问且芯片身份与路由仍有效时尝试恢复起始分频字。报告的实物输出频率仍需另行测量。ISA、SMBus 和 MSI EC 三把具名锁涵盖每次读或写步骤。未使用这些锁的采集器和 Direct OC 排针可能影响结果。
 
-`test.cmd` 单独构建并运行模拟 EC 可执行文件。该文件仅链接协议模块和假端口层，覆盖板型、编码、完整封包、超时、状态错误、频率门槛、读回、回滚和渐变。
+从托盘或遥测设置打开 **BCLK 设置**。启动只读监视后，Windows 在后台读取芯片探测字节、eCLK 状态和 CPU 分频，显示 SiTime 与现有 FCH 读数，二者都有效时标出是否相差超过 0.10 MHz。FCH 读数只在使用内部 PLL 时有效，外部时钟下显示 `—`。程序启动时关闭 SiTime 监视、调节和自动模式。开启 **允许调节 BCLK** 后点 **保存设置** 并确认授权，再输入目标并点 **应用目标频率**。上下限默认 95.00–105.00 MHz，渐变默认每步 0.10 MHz，步间隔默认 100 ms，另有 MSI 事务内的 50 ms 等待。取消渐变可直接写目标。托盘支持按所设步长加减和回到 100 MHz，手动请求停止自动切档。
+
+自动模式有基础、中、高三档，用 `cpu.load`、`cpu.tctl` 和 `cpu.ppt`。负载滞回和最短驻留约束正常切档。超过温度或功耗门槛、遥测缺失或过期时直接请求基础档。冷却后按低于门槛 3 °C 和 5 W 的条件解除保护。分频读回异常时尝试回基础档并关闭自动模式。**急停并撤销授权** 取消余下渐变，已开始修改的事务会尝试恢复到它的起点。调节结果写到当前用户的 `%LOCALAPPDATA%\KVMPanel\BCLK.log`，含 UTC 时间、目标、分频读回、EC 状态和回滚结果。配置信息会保存，写入授权和自动开关在每次启动时清除。
+
+`test.cmd` 单独构建并运行模拟 EC 程序和原有 HID、WinUSB 登录及数据传输夹具。EC 模拟覆盖板型、编码、完整封包、超时、状态错误、频率门槛、读回、回滚、渐变和自动档位逻辑。测试程序没有遥测主程序入口。
+
+实机首次验证待用户单独授权。先在写入关闭时启动只读监视，核对 SMBIOS、两字节探测结果、CMOS 与 FCH 路由、EC BAR 可访问性和当前分频。核对 BIOS 已设 eCLK1 后，暂停 MSI Center、HWiNFO 等工具，用单次小步（例如当前值加 0.10 MHz）核对读回和独立的有效频率观测，再回到初始值。之后依次测小范围渐变、与 HWiNFO 并发、温度与负载回退和自动模式。5.A12 的 CMOS/EC/PLL 行为和实际频率输出均待实机验证。
 
 ## GPU 核心热点和显存结温
 

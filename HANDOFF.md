@@ -6,7 +6,7 @@
 
 核对日期 2026-11-28。
 
-- MS-7E92 Rev 2 / 5.A12 的 EC 访问、eCLK1 门槛、设频、读回、渐变和回滚已通过 MSVC x64 严格构建与模拟端口测试。下一步接 Windows 设置与自动模式、板端状态。实机首次只读、单步和并发待授权。 [模块说明](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- MS-7E92 Rev 2 / 5.A12 的控制核心、Windows 设置、托盘快捷操作与自动模式已接入。MSVC x64 严格构建，假端口、自动模式策略和独立 HID/WinUSB 自测通过。正在接入板端只读状态。实机首次只读、单步、渐变、HWiNFO 并发和自动模式待授权。 [操作与验证入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
 ## 升级期间独占 USB0
 

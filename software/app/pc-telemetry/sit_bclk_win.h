@@ -19,6 +19,7 @@ typedef struct {
     void (WINAPI *rtc_out)(USHORT, UCHAR);
     BOOL (WINAPI *read_phys)(const BYTE *, DWORD *);
     HANDLE cancel;
+    bool (*abort_step)(void);
 } SitWindows;
 
 /** Read only the Windows-cached firmware table. */

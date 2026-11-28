@@ -102,7 +102,8 @@ static void delay_ms(void *context, unsigned milliseconds)
 static bool cancelled(void *context)
 {
     const SitWindows *windows = context;
-    return WaitForSingleObject(windows->cancel, 0) != WAIT_TIMEOUT;
+    return WaitForSingleObject(windows->cancel, 0) != WAIT_TIMEOUT ||
+           (windows->abort_step && windows->abort_step());
 }
 
 SitError sit_windows_open(SitWindows *windows, bool supported, HANDLE cancel)
