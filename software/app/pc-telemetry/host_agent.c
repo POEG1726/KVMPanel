@@ -616,5 +616,14 @@ int host_agent_test(void)
         !fixture_exchange("?10:info", &settings, 0, 0, reply) || !strstr(reply, "\"bclk\":{") ||
         !fixture_exchange("?11:bclkset", &settings, 0, 0, reply) || !strstr(reply, "host_feature_disabled"))
         return 10;
+    settings.bclk = (HostBclk){.state = "not_divider_mode", .chip_id = 0x1033,
+                              .cmos_valid = TRUE, .eclk1 = TRUE, .monitoring = TRUE, .age_ms = 25};
+    if (!fixture_exchange("?12:bclk", &settings, 0, 0, reply) ||
+        strcmp(reply, "{\"ok\":true,\"data\":{\"state\":\"not_divider_mode\",\"sitime_mhz\":null,\"fch_mhz\":null,"
+                      "\"chip_id\":\"1033\",\"eclk1\":true,\"age_ms\":25,\"write_enabled\":false,"
+                      "\"automatic\":false,\"monitoring\":true,\"busy\":false}}") ||
+        !fixture_exchange("?13:info", &settings, 0, 0, reply) ||
+        !strstr(reply, "\"bclk\":{\"state\":\"not_divider_mode\",\"sitime_mhz\":null"))
+        return 11;
     return 0;
 }

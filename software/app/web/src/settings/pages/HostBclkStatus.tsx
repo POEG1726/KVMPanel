@@ -47,7 +47,9 @@ export function HostBclkStatus() {
             <Row label={t('settings.panel.bclk.chip')}><span className={s.mono}>{status.chip_id ?? '—'}</span></Row>
             <Row label={t('settings.panel.bclk.status')}>
               <span>
-                {t(`settings.panel.bclk.states.${status.busy ? 'busy' : status.state}`, { defaultValue: status.state })}
+                {status.busy ? t('settings.panel.bclk.states.busy')
+                  : status.state === 'not_divider_mode' ? '—'
+                    : t(`settings.panel.bclk.states.${status.state}`, { defaultValue: status.state })}
                 {status.age_ms === null ? '' : ` · ${t('settings.panel.bclk.ageMs', { count: status.age_ms })}`}
               </span>
             </Row>

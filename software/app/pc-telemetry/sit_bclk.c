@@ -16,6 +16,7 @@ enum {
     SIT_ADDRESS = 0xd2, SIT_HIGH = 0xd0, SIT_LOW = 0xd1, SIT_DATA = 0xd2,
     SIT_FOD = 0x1b, SIT_SELECT = 0x20, SIT_COMMIT = 0x23,
     CPU_SELECT = 0x7d, CPU_WINDOW = 0x40, SELECT_ARM = 0x80, CPU_APPLY = 0x10,
+    DIRECT_OC_CPU = 0xc8, DIRECT_OC_OTHER = 0x88,
 };
 
 bool sit_board_matches(const char *manufacturer, const char *board, const char *bios)
@@ -299,18 +300,29 @@ static SitError identify(SitBclk *clock, SitStatus *status, bool writing)
     return error != SIT_OK ? error : status->id_valid ? SIT_OK : SIT_ID;
 }
 
-/** Only interpret the divider window when it already selects CPU. */
+/** Exact SELECT values written by the 5.A12 Direct OC setup routine. */
+static bool direct_oc(uint8_t select)
+{
+    return select == DIRECT_OC_CPU || select == DIRECT_OC_OTHER;
+}
+
+/** Keep the raw CPU divider image even when Direct OC makes CPU BCLK unknown. */
 static SitError read_cpu(SitBclk *clock, SitStatus *status)
 {
+    status->word_valid = status->divider_valid = false;
     uint8_t before = 0, after = 0;
     SitError error = rd(clock, SIT_SELECT, &before);
-    if (error == SIT_OK && (before == 0xff || (before & CPU_WINDOW) == 0))
-        return SIT_WINDOW;
-    if (error == SIT_OK)
-        error = read_word(clock, &status->word);
+    if (error != SIT_OK)
+        return error;
+    if (before == 0xff || (before & CPU_WINDOW) == 0)
+        return direct_oc(before) ? SIT_NOT_DIVIDER_MODE : SIT_WINDOW;
+    error = read_word(clock, &status->word);
     if (error == SIT_OK)
         error = rd(clock, SIT_SELECT, &after);
-    if (error == SIT_OK && (before != after || sit_mhz(status->word) == 0))
+    status->divider_valid = error == SIT_OK && before == after;
+    if (direct_oc(before) || (error == SIT_OK && direct_oc(after)))
+        return SIT_NOT_DIVIDER_MODE;
+    if (error == SIT_OK && (!status->divider_valid || sit_mhz(status->word) == 0))
         error = SIT_VERIFY;
     status->word_valid = error == SIT_OK;
     return error;
@@ -357,6 +369,8 @@ static SitError prepare_cpu(SitBclk *clock, uint8_t *original, bool *changed, ui
         return error;
     if (*original == 0xff)
         return SIT_WINDOW;
+    if (direct_oc(*original))
+        return SIT_NOT_DIVIDER_MODE;
     *changed = true;
     error = wr(clock, SIT_SELECT, (uint8_t)(*original & ~SELECT_ARM));
     if (error == SIT_OK)
@@ -400,10 +414,11 @@ static bool restore_cpu(SitBclk *clock, const SitStatus *previous, uint8_t origi
     if (identify(clock, status, true) != SIT_OK ||
         memcmp(previous->id, status->id, sizeof(status->id)) != 0)
         return false;
+    uint8_t current;
+    if (rd(clock, SIT_SELECT, &current) != SIT_OK || direct_oc(current))
+        return false;
     if (restore_word) {
-        uint8_t current;
-        if (rd(clock, SIT_SELECT, &current) != SIT_OK || current == 0xff ||
-            wr(clock, SIT_SELECT, (uint8_t)(current & ~SELECT_ARM)) != SIT_OK ||
+        if (current == 0xff || wr(clock, SIT_SELECT, (uint8_t)(current & ~SELECT_ARM)) != SIT_OK ||
             select_cpu(clock) != SIT_OK || commit_cpu(clock, word) != SIT_OK ||
             read_cpu(clock, status) != SIT_OK || status->word != word)
             return false;
@@ -510,6 +525,8 @@ SitResult sit_set(SitBclk *clock, const SitPolicy *policy, unsigned target)
         }
         if (result.error == SIT_OK && cancelled(clock))
             result.error = SIT_CANCELLED;
+        if (result.error == SIT_NOT_DIVIDER_MODE)
+            external_change = true;
         status.ec_status = clock->ec_status;
         result.status = status;
         if (result.error != SIT_OK)

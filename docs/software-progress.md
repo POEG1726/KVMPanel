@@ -1,8 +1,10 @@
 # KVMPanel 软件进度
 
-最近更新 2026-11-28。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
+最近更新 2026-11-29。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
 
 ## 已完成
+
+- **MS-7E92 Rev 2 Direct OC 读回修正**。实板 CLI 在 BIOS 102 MHz 时两次读到 `SELECT=0xC8`、分频图像 `32000000`。Windows 在已知 Direct OC 状态留空 CPU 外频并拒绝软件写入，HID 公布原因。MSVC x64 构建、假端口和 HID 夹具通过。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
 - **MS-7E92 Rev 2 SiTime 控制核心**。实现 SMBIOS 与 eCLK1 门槛、Nuvoton EC 间接访问、CPU 分频编码、读回及回滚。MSVC x64 严格构建和假端口测试通过。目标 PC 与实际输出待授权验证。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
@@ -63,7 +65,7 @@
 
 ## In Progress
 
-- **MS-7E92 Rev 2 Windows BCLK 实机验证**。待用户授权后依次确认 SMBIOS、SiTime ID、CMOS 和 FCH 路由、单步、渐变、HWiNFO 并发和自动模式。KVMPanel 实板待核对 HID 状态返回。 [首次验证](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **MS-7E92 Rev 2 Windows BCLK 实机验证**。实板 CLI 已采集 BIOS 102 MHz 的 SiTime ID、CMOS 和 FCH 路由。KVMPanel 待实板核对 Direct OC 提示、HID 空值和拒写，以及分频模式的单步、渐变、HWiNFO 并发和自动模式。 [首次验证](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343K 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 

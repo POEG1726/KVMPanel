@@ -56,6 +56,8 @@ static const wchar_t *error_text(SitError error)
         L"请在 BIOS 使用 eCLK1，并检查 CMOS/FCH 读数", L"CPU 分频窗口不可读",
         L"数值超出范围或自动档位配置无效", L"分频读回不一致", L"操作已停止",
     };
+    if (error == SIT_NOT_DIVIDER_MODE)
+        error = SIT_WINDOW;
     return (unsigned)error < _countof(messages) ? messages[error] : L"未知错误";
 }
 
@@ -123,6 +125,10 @@ static void apply(HWND window)
         }
     }
     const BclkView snapshot = bclk_control_view();
+    if (arm && snapshot.clock.error == SIT_NOT_DIVIDER_MODE) {
+        show_error(window, SIT_NOT_DIVIDER_MODE);
+        return;
+    }
     if ((arm && !snapshot.armed) || (automatic && !snapshot.automatic)) {
         const wchar_t *prompt = automatic
             ? L"自动模式会按本页档位改变 CPU BCLK，可能导致系统不稳定。仅在本次运行允许自动调节？"
@@ -138,6 +144,7 @@ static void refresh(HWND window)
 {
     const BclkView snapshot = bclk_control_view();
     const SitStatus *status = &snapshot.clock;
+    const bool direct = status->error == SIT_NOT_DIVIDER_MODE;
     wchar_t fch[32] = L"—", sit[32] = L"—", id[28] = L"—", text[352];
     const double sit_value = status->word_valid ? sit_mhz(status->word) : 0;
     if (sit_value)
@@ -151,12 +158,13 @@ static void refresh(HWND window)
     const wchar_t *comparison = sit_value && isfinite(snapshot.fch_mhz)
         ? (fabs(sit_value - snapshot.fch_mhz) <= 0.1 ? L"    差值 ≤ 0.10 MHz" : L"    差值 > 0.10 MHz")
         : L"";
-    const wchar_t *detail = !snapshot.checked_ms ? L"未读取"
+    const wchar_t *detail = direct ? L"—"
+        : !snapshot.checked_ms ? L"未读取"
         : status->error == SIT_OK ? L"已读取" : error_text(status->error);
     swprintf_s(text, _countof(text), L"SiTime %ls    模式 %ls    %ls\r\n"
                L"CPU 分频 %ls    FCH PLL %ls%ls\r\n%ls%ls%ls",
                id, mode, snapshot.busy ? L"处理中…" : detail, sit, fch, comparison,
-               snapshot.armed ? L"本次运行允许调节" : L"调节未授权",
+               direct ? L"" : snapshot.armed ? L"本次运行允许调节" : L"调节未授权",
                snapshot.automatic ? L"    自动模式运行中" : L"",
                snapshot.protection ? L"（保护档）" : L"");
     SetWindowTextW(readings_label, text);
@@ -177,7 +185,7 @@ static void refresh(HWND window)
     SetWindowTextW(GetDlgItem(window, ID_MONITOR),
                    snapshot.monitoring ? L"停止只读监视" : L"启动只读监视");
     EnableWindow(GetDlgItem(window, ID_MONITOR), snapshot.monitoring || !snapshot.busy);
-    EnableWindow(GetDlgItem(window, ID_SET), snapshot.armed && !snapshot.busy);
+    EnableWindow(GetDlgItem(window, ID_SET), snapshot.armed && !snapshot.busy && !direct);
     if (was_armed && !snapshot.armed)
         CheckDlgButton(window, ID_ALLOW, BST_UNCHECKED);
     if (was_auto && !snapshot.automatic)

@@ -17,6 +17,7 @@ enum { SIT_BCLK_MIN = 9500, SIT_BCLK_MAX = 10500, SIT_BCLK_BASE = 10000,
 typedef enum {
     SIT_OK, SIT_UNSUPPORTED, SIT_DISABLED, SIT_LOCKED, SIT_IO, SIT_BUSY, SIT_TIMEOUT,
     SIT_EC_STATUS, SIT_ID, SIT_ECLK, SIT_WINDOW, SIT_RANGE, SIT_VERIFY, SIT_CANCELLED,
+    SIT_NOT_DIVIDER_MODE,
 } SitError;
 
 typedef enum { SIT_NO_ROLLBACK, SIT_RESTORED, SIT_RESTORE_FAILED } SitRecovery;
@@ -41,9 +42,9 @@ typedef struct {
 } SitBclk;
 
 typedef struct {
-    bool cmos_valid, eclk1, write_route, id_valid, word_valid;
+    bool cmos_valid, eclk1, write_route, id_valid, word_valid, divider_valid;
     uint8_t id[2], ec_status;
-    uint32_t word;
+    uint32_t word; /* Raw divider image. Only word_valid permits interpreting it as CPU BCLK. */
     SitError error;
 } SitStatus;
 

@@ -4,9 +4,11 @@
 
 ## Windows MSI SiTime BCLK
 
-核对日期 2026-11-28。
+核对日期 2026-11-29。
 
-- MS-7E92 Rev 2 / 5.A12 的控制核心、Windows 设置、托盘快捷操作与自动模式已接入。MSVC x64 严格构建，假端口、自动模式策略和独立 HID/WinUSB 自测通过。实机首次只读、单步、渐变、HWiNFO 并发和自动模式待授权。 [操作与验证入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- 实板 CLI 的 BIOS 102 MHz 快照两次读到 `SELECT=0xC8`、步进字 `0x0348`、分频字 `32000000`。Windows 已知 Direct OC 状态返回 `not_divider_mode` 和空频率，并拒绝手动和自动调节。MSVC x64 构建、假端口和独立 HID 夹具通过。新版 Windows 界面和实体 HID 待实板核对。 [读回及写入入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+
+- MS-7E92 Rev 2 / 5.A12 的控制核心、Windows 设置、托盘快捷操作与自动模式已接入。MSVC x64 严格构建，假端口、自动模式策略和独立 HID/WinUSB 自测通过。新版 KVMPanel 的实机只读、分频模式单步、渐变、HWiNFO 并发和自动模式待授权。 [操作与验证入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 - 网页和 MCP 已用原有 HID 读取缓存状态，模拟验证通过。实体 USB 双向状态待联调。远程写入待验证 Windows 调频后接入跨端取消和急停。 [主机端协议](software/app/api/host-agent.md) · [远程调频待办](docs/software-progress.md#todo)
 
 ## 升级期间独占 USB0

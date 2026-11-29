@@ -16,7 +16,7 @@
 - `info` 的 `data` 含 `foreground`、`cursor`、`displays`、`session`。`foreground` 为 `{title,process}` 或 `null`，无法读取单个字段时该字段为 `null`。`cursor` 为采集显示器上的 `{x,y}`（0–1），在画面外或不可读取时为 `null`。`displays` 是 `{id,name,x,y,width,height,scale,primary,captured}` 数组，位置和分辨率用物理像素，`scale` 为比例（100% 为 `1.0`），不可用时为 `null`。`session` 取 `unlocked`、`locked`、`secure_desktop` 或 `screensaver`。可选 `truncated:true` 表示过长内容已缩减。
 - `clipboard` 的 `data` 为 `{text,truncated}`，在有效 UTF-8 边界裁剪到完整 JSON 能装入上限。没有文本时返回 `text:""`。开关关闭或当前程序不在已解锁的活动本地会话时返回 `host_feature_disabled`。
 - `eject` 成功时 `data` 为 `{}`。设备无法唯一确认、权限不足、卷忙或系统拒绝时返回相应失败原因。板端收到失败时保留共享盘归属，再按 MCP 规则处理确认令牌。
-- `bclk` 返回 Windows 缓存的 `state`、`sitime_mhz`、`fch_mhz`、`chip_id`、`eclk1`、`age_ms`、`write_enabled`、`automatic`、`monitoring` 和 `busy`。芯片读数超过 30 秒标为 `stale`，相关读数为 `null`。新版 Windows 的 `info.data.bclk` 也附带同一结构，供现有 MCP `host_info` 使用。网页通过需要 `panel` 权限的 `GET /api/host/bclk` 读取缓存。HID 请求和网页刷新均不会触发 Windows 硬件探测。
+- `bclk` 返回 Windows 缓存的 `state`、`sitime_mhz`、`fch_mhz`、`chip_id`、`eclk1`、`age_ms`、`write_enabled`、`automatic`、`monitoring` 和 `busy`。芯片读数超过 30 秒标为 `stale`，相关读数为 `null`。Direct OC 状态为 `not_divider_mode`，`sitime_mhz` 为 `null`，`write_enabled` 为 `false`。新版 Windows 的 `info.data.bclk` 也附带同一结构，供现有 MCP `host_info` 使用。网页通过需要 `panel` 权限的 `GET /api/host/bclk` 读取缓存。HID 请求和网页刷新均不会触发 Windows 硬件探测。
 
 能力声明如 `^caps=info,eject,bclk`，启用剪贴板后为 `^caps=info,clipboard,eject,bclk`。每次按完整集合替换，`kvmd` 识别其中自己支持的方法。PC 在连接后、能力变更后和每 5 秒发送，优先先发既有 `!<16hex>:<interval>` 心跳。板端只有发现能力声明才把新版主机程序视为可用，随后用有效心跳、能力声明和回复维持在线状态。使用现有心跳会话 ID 区分启动前后两次程序会话。回复时用独立的主机在线状态，遥测沿用现有新鲜度规则。
 

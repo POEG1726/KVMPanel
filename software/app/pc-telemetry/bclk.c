@@ -66,12 +66,14 @@ double bclk_read(void)
     BOOL (WINAPI *read_register)(const BYTE *, DWORD *) =
         (BOOL (WINAPI *)(const BYTE *, DWORD *))GetProcAddress(library, "GetPhysLong");
 #pragma warning(pop)
-    DWORD strap, pll;
+    DWORD strap, route, pll;
     double mhz = 0;
-    /* FCH MISCx80[17] selects the internal clock. An external PLL can leave MISCx10 stale. */
+    /* Require the internal clock strap and exclude the eCLK1 CPU route even if CGPLL is enabled. */
     if (read_register &&
         read_register((const BYTE *)(UINT_PTR)0xfed80e80u, &strap) &&
         strap != UINT32_MAX && (strap & (1u << 17)) &&
+        read_register((const BYTE *)(UINT_PTR)0xfed80eacu, &route) && route != UINT32_MAX &&
+        (route & 0x00f00003u) != 0x00a00001u &&
         read_register((const BYTE *)(UINT_PTR)0xfed80e10u, &pll)) {
         /* ZenStates-Core documents the CGPLLConfig3 index and 1/16 MHz fraction. */
         const unsigned index = (pll >> 4) & 0x1ff;

@@ -35,7 +35,7 @@ const char *bclk_error_name(SitError error)
     static const char *const names[] = {
         "ok", "unsupported_board", "write_disabled", "mutex_unavailable", "provider_io",
         "ec_busy", "ec_timeout", "ec_status", "chip_id", "eclk1_required", "cpu_window_unavailable",
-        "out_of_range", "readback_mismatch", "cancelled",
+        "out_of_range", "readback_mismatch", "cancelled", "not_divider_mode",
     };
     return (unsigned)error < _countof(names) ? names[error] : "unknown_error";
 }
@@ -127,7 +127,8 @@ HostBclk bclk_control_host_status(void)
         .fch_khz = isfinite(snapshot.fch_mhz) ? (unsigned)(snapshot.fch_mhz * 1000 + 0.5) : 0,
         .chip_id = fresh && clock->id_valid ? (unsigned)(clock->id[0] << 8) | clock->id[1] : 0,
         .cmos_valid = fresh && clock->cmos_valid, .eclk1 = fresh && clock->eclk1,
-        .armed = snapshot.armed, .automatic = snapshot.automatic,
+        .armed = snapshot.armed && clock->error != SIT_NOT_DIVIDER_MODE,
+        .automatic = snapshot.automatic,
         .monitoring = snapshot.monitoring, .busy = snapshot.busy,
     };
 }
@@ -240,6 +241,8 @@ static DWORD WINAPI clock_worker(void *context)
                 target = work == WORK_UP ? raw + policy.step
                        : raw > policy.step ? raw - policy.step : 0;
             }
+        } else if (work == WORK_AUTO && status.error == SIT_NOT_DIVIDER_MODE) {
+            automatic_fault = true;
         } else if (work == WORK_AUTO) {
             const BclkReadings values = latest_readings();
             protected = bclk_auto_protected(auto_config, values, GetTickCount64(), protected);
@@ -278,7 +281,7 @@ static DWORD WINAPI clock_worker(void *context)
             status.error = result.error;
             disarm = result.recovery == SIT_RESTORE_FAILED;
             if (work == WORK_AUTO && !automatic_fault && !disarm && result.error != SIT_OK &&
-                target != auto_config->base && authorised(true)) {
+                result.error != SIT_NOT_DIVIDER_MODE && target != auto_config->base && authorised(true)) {
                 automatic_fault = true;
                 policy.ramp = false;
                 target = auto_config->base;
@@ -382,6 +385,8 @@ SitError bclk_control_configure(const BclkSettings *settings, bool arm, bool aut
         error = SIT_ECLK;
     else if (arm && !view.clock.id_valid)
         error = SIT_ID;
+    else if (arm && view.clock.error == SIT_NOT_DIVIDER_MODE)
+        error = SIT_NOT_DIVIDER_MODE;
     else if (automatic && !view.clock.word_valid)
         error = SIT_WINDOW;
     else if (!save_settings(settings))
@@ -415,7 +420,9 @@ SitError bclk_control_request(BclkAction action, unsigned target)
 {
     AcquireSRWLockExclusive(&state_lock);
     SitError error = SIT_OK;
-    if (!view.armed || !host_local_session())
+    if (view.clock.error == SIT_NOT_DIVIDER_MODE)
+        error = SIT_NOT_DIVIDER_MODE;
+    else if (!view.armed || !host_local_session())
         error = SIT_DISABLED;
     else if (view.busy || !worker || closing)
         error = SIT_BUSY;

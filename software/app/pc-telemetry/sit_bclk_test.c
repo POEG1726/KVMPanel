@@ -28,6 +28,7 @@ typedef struct {
     unsigned reg_count, pending, opens, lock_attempts, lock_timeout, delay_count;
     unsigned commits, corrupt_commit, fail_commit, cancel_commit, reject_lock, inject_status;
     unsigned inject_trigger, accesses, packets, operations;
+    uint8_t select_on_ramp;
     bool held, invalid, sio, rtc_route, ec_busy, never_complete, ramp_wait, ignore_cpu_select;
     Packet trace[1024];
     Operation calls[320];
@@ -38,7 +39,7 @@ static void init(Device *d)
     *d = (Device){.ec_bank = 0xff, .cmos = 0x18, .rtc_route = true};
     d->chip[8] = 0x55;
     d->chip[9] = 0x91;
-    d->chip[0x20] = 0xc8;
+    d->chip[0x20] = 0xfd;
     d->chip[0x23] = 0x04;
     d->chip[0x1e] = 0x32;
 }
@@ -71,8 +72,11 @@ static void delay(void *context, unsigned ms)
     Device *d = context;
     if (ms == 50)
         ++d->delay_count;
-    if (ms == 25)
+    if (ms == 25) {
         d->ramp_wait = true;
+        if (d->select_on_ramp)
+            d->chip[0x20] = d->select_on_ramp;
+    }
 }
 
 static bool route(void *context)
@@ -271,7 +275,7 @@ static bool identification(void)
     d.cmos = 0x18;
     d.rtc_route = false;
     CHECK(sit_set(&clock, &policy, 10100).error == SIT_ECLK && d.commits == 0);
-    d.chip[0x20] = 0x88;
+    d.chip[0x20] = 0x3d;
     CHECK(sit_probe(&clock).error == SIT_WINDOW && d.commits == 0);
     return true;
 }
@@ -318,7 +322,7 @@ static bool sequence(void)
     CHECK(result.error == SIT_OK && result.status.word == 0x3181446d && result.status.word_valid);
     const Operation expected[] = {
         {8,false,0x55}, {9,false,0x91},
-        {0x20,false,0xc8}, {0x20,true,0x48}, {0x20,false,0x48}, {0x20,true,0x7d}, {0x20,false,0x7d},
+        {0x20,false,0xfd}, {0x20,true,0x7d}, {0x20,false,0x7d}, {0x20,true,0x7d}, {0x20,false,0x7d},
         {0x1b,false,0}, {0x1c,false,0}, {0x1d,false,0}, {0x1e,false,0x32},
         {0x1b,true,0x6d}, {0x1c,true,0x44}, {0x1d,true,0x81}, {0x1e,true,0x31},
         {0x20,false,0x7d}, {0x20,true,0xfd}, {0x23,false,0x04}, {0x23,true,0x14},
@@ -341,11 +345,11 @@ static bool sequence(void)
 
     init(&d);
     clock = clock_for(&d);
-    d.chip[0x20] = 0x88;
+    d.chip[0x20] = 0x3d;
     d.ignore_cpu_select = true;
     const SitResult rejected = sit_set(&clock, &policy, 10100);
     CHECK(rejected.error == SIT_VERIFY && rejected.recovery == SIT_RESTORED && !d.invalid);
-    CHECK(d.chip[0x20] == 0x88 && d.commits == 0);
+    CHECK(d.chip[0x20] == 0x3d && d.commits == 0);
     for (unsigned i = 0; i < d.operations; ++i)
         CHECK(!d.calls[i].write || d.calls[i].address == 0x20);
     return true;
@@ -360,7 +364,7 @@ static bool rollback(void)
     SitResult result = sit_set(&clock, &policy, 10100);
     CHECK(result.error == SIT_VERIFY && result.recovery == SIT_RESTORED);
     CHECK(result.status.word_valid && result.status.word == 0x32000000);
-    CHECK(d.commits == 2 && d.chip[0x20] == 0xc8 && !d.held && !d.invalid);
+    CHECK(d.commits == 2 && d.chip[0x20] == 0xfd && !d.held && !d.invalid);
 
     SitPolicy ramp = policy;
     ramp.ramp = true;
@@ -385,6 +389,54 @@ static bool rollback(void)
     result = sit_set(&clock, &ramp, 10025);
     CHECK(result.error == SIT_OK && d.commits == 3 && d.lock_attempts == 3);
     CHECK((unsigned)(sit_mhz(result.status.word) * 100 + 0.5) == 10025);
+    return true;
+}
+
+static bool direct_oc_mode(void)
+{
+    Device d;
+    const uint8_t selectors[] = {0xc8, 0x88};
+    for (size_t i = 0; i < sizeof(selectors); ++i) {
+        init(&d);
+        d.chip[0x20] = selectors[i];
+        d.chip[0x23] = 0;
+        d.chip[0x14] = 0x48;
+        d.chip[0x15] = 0x03;
+        SitBclk clock = clock_for(&d);
+        const SitStatus status = sit_probe(&clock);
+        CHECK(status.error == SIT_NOT_DIVIDER_MODE && !status.word_valid);
+        CHECK(status.id_valid && status.eclk1 && status.write_route);
+        CHECK(status.divider_valid == (selectors[i] == 0xc8));
+        if (status.divider_valid)
+            CHECK(status.word == 0x32000000);
+        const unsigned previous = d.operations;
+        const SitResult result = sit_set(&clock, &policy, 10100);
+        CHECK(result.error == SIT_NOT_DIVIDER_MODE && result.status.error == result.error);
+        CHECK(!result.status.word_valid && result.recovery == SIT_NO_ROLLBACK);
+        CHECK(d.operations == previous + 3 && d.chip[0x20] == selectors[i]);
+        CHECK(d.commits == 0 && !d.held && !d.invalid);
+        for (unsigned j = 0; j < d.operations; ++j)
+            CHECK(!d.calls[j].write);
+    }
+
+    for (unsigned cancel_after_step = 0; cancel_after_step <= 1; ++cancel_after_step) {
+        init(&d);
+        d.select_on_ramp = 0xc8;
+        d.cancel_commit = cancel_after_step;
+        SitBclk clock = clock_for(&d);
+        SitPolicy ramp = policy;
+        ramp.ramp = true;
+        const SitResult result = sit_set(&clock, &ramp, 10030);
+        CHECK(result.error == (cancel_after_step ? SIT_CANCELLED : SIT_NOT_DIVIDER_MODE));
+        CHECK(result.recovery == SIT_RESTORE_FAILED);
+        CHECK(!result.status.word_valid && d.commits == 1 && d.chip[0x20] == 0xc8 && !d.held);
+        bool first_commit = false;
+        for (unsigned i = 0; i < d.operations; ++i) {
+            CHECK(!first_commit || !d.calls[i].write);
+            if (d.calls[i].address == 0x23 && d.calls[i].write)
+                first_commit = true;
+        }
+    }
     return true;
 }
 
@@ -422,7 +474,7 @@ static bool automatic(void)
 
 int main(void)
 {
-    if (!encoding() || !identification() || !protections() || !sequence() || !rollback() || !automatic())
+    if (!encoding() || !identification() || !protections() || !sequence() || !rollback() || !direct_oc_mode() || !automatic())
         return 1;
     puts("SiTime simulated port tests passed.");
     return 0;
