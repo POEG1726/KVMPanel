@@ -88,6 +88,10 @@ def _mesh_job(idx):
     return [(i, V.board_mesh(*_W['boards'][i])) for i in idx]
 
 
+def _centroid_job(idx):
+    return [(i, V.centroid(_W['boards'][i][1])) for i in idx]
+
+
 def _step_job(path):
     shapes = []
     screws = [(f'M3x{E.SCREW_L:g}_{i + 1}', E.screw(x, y)) for i, (x, y) in enumerate(E.AUX_HOLES)]
@@ -167,7 +171,9 @@ def main():
     log(f'boards {"from cache" if hit else "imported"} ({len(boards)} parts)')
 
     # viewer meshes of the boards
-    mesh_file = cache / f'meshes_{_digest(bk, len(boards), _src(V.board_mesh, V.mesh, V.box_mesh), V.DETAILED, E.X_SPLIT)}.pkl'
+    mesh_src = _src(V.board_mesh, V.mesh, V.node_name, V.package_key, V.centroid, V._fit,
+                    V.plan_instances, V.board_items)
+    mesh_file = cache / f'meshes_{_digest(bk, len(boards), mesh_src, E.X_SPLIT, E.Z_SCR0, V.FIT_TOL)}.pkl'
     board_meshes = pickle.loads(mesh_file.read_bytes()) if mesh_file.exists() and not a.no_viewer else None
 
     # board collisions: per printed part, cached on its geometry
@@ -193,8 +199,14 @@ def main():
             step_f = None if not a.assembly else ex.submit(_step_job, str(out / 'kvmpanel_enclosure_assembly.step'))
             n_chunks = 4 * a.jobs
             coll_fs = [ex.submit(_collide_job, pairs[k::n_chunks]) for k in range(n_chunks) if pairs[k::n_chunks]]
-            mesh_fs = [ex.submit(_mesh_job, list(range(len(boards)))[k::n_chunks])
-                       for k in range(n_chunks)] if need_mesh else []
+            names = [n for n, _ in boards]
+            if need_mesh:   # centroids first: they decide which parts need a mesh of their own
+                cand = V.sharing_candidates(names, board_boxes)
+                cent_fs = [ex.submit(_centroid_job, cand[k::n_chunks]) for k in range(n_chunks) if cand[k::n_chunks]]
+                plan = V.plan_instances(names, board_boxes, dict(r for f in cent_fs for r in f.result()))
+                own = [i for i in range(len(boards)) if i not in plan]
+                mesh_fs = [ex.submit(_mesh_job, own[k::n_chunks]) for k in range(n_chunks) if own[k::n_chunks]]
+                log(f'{len(own)} meshes for {len(boards)} parts ({len(plan)} share one)')
             for fut in coll_fs:
                 for pi, bi, v in fut.result():
                     if v > PRINTED_TOL:
@@ -202,7 +214,7 @@ def main():
             log(f'{len(pairs)} collision pairs checked on {jobs} workers')
             if need_mesh:
                 got = dict(r for fut in mesh_fs for r in fut.result())
-                board_meshes = [got[i] for i in range(len(boards))]
+                board_meshes = V.board_items(names, board_boxes, plan, got)
                 mesh_file.parent.mkdir(exist_ok=True)
                 for old in cache.glob('meshes_*.pkl'):
                     old.unlink()

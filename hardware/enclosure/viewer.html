@@ -68,7 +68,7 @@ button:disabled{opacity:.4;cursor:default}
   <h2>视角</h2>
   <div class="row" id="views"></div>
 
-  <p class="note">坐标：正面看屏幕，接口朝上，副板在右。伸到 PCB 正面的引脚和 RJ45 定位柱按剪短后显示。阻容和芯片以包围盒显示；连接器、按键、麦克风、PCB 和打印件是真实形状。屏幕显示区黑边尚未实测，前框窗口按估计做的。</p>
+  <p class="note">坐标：正面看屏幕，接口朝上，副板在右。伸到 PCB 正面的引脚和 RJ45 定位柱按剪短后显示。板上零件都用导出的模型；同封装的零件共用一个模型（0402、0603 阻容各一个）。蓝色是排线示意。屏幕显示区黑边尚未实测，前框窗口按估计做的。</p>
 </aside>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -152,9 +152,13 @@ async function fetchModel(){
     load.textContent = '正在加载模型… ' + (got / 1e6).toFixed(1) + (total ? ' / ' + (total / 1e6).toFixed(1) : '') + ' MB';
   }
   const raw = new Uint8Array(got); let p = 0; for (const c of chunks) { raw.set(c, p); p += c.length; }
-  const b64 = JSON.parse(new TextDecoder().decode(raw)).data, bin = atob(b64);
-  const buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  new GLTFLoader().parse(buf.buffer, '', build, e => { load.textContent = '模型解析失败：' + e.message; });
+  const doc = JSON.parse(new TextDecoder().decode(raw)), bin = atob(doc.data);
+  const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  load.textContent = '正在解压模型…';
+  const buf = doc.format === 'glb-gzip-base64'
+    ? await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+    : bytes.buffer;
+  new GLTFLoader().parse(buf, '', build, e => { load.textContent = '模型解析失败：' + e.message; });
 }
 fetchModel().catch(e => { load.textContent = '模型加载失败：' + e.message; });
 
