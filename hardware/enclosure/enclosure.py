@@ -90,9 +90,9 @@ KEY_STEP_TOP = 1.59
 AUX_D = (0.0, 0.0, -(PCB_T + 0.05))          # board top at z = -0.05
 def aux(x, y):
     return KEY_X0 - y, x + KEY_DY
-AUX_HOLES = [aux(25.6, 7.5), aux(57.5, 7.5)]                  # Ø3.1, multi-layer fills
+AUX_HOLES = [aux(20.0, 7.5), aux(50.0, 7.5)]                  # Ø3.1, multi-layer fills
 BUTTONS = [aux(x, 2.0) for x in (10.0, 22.5, 35.0, 47.5, 60.0)]
-MICS = [aux(4.459, 1.779), aux(25.401, 13.209), aux(46.344, 13.209), aux(67.286, 1.779)]
+MICS = [aux(2.668, 1.779), aux(24.215, 13.209), aux(45.762, 13.209), aux(67.309, 1.779)]
 MIC_SIZE = (2.65, 3.5)
 # ICS-41351 is top-port. Datasheet outline (DS-000157 rev 1.4, fig. 16): the
 # Ø0.375 port is centred across the 2.65 width, 0.8 mm from one short edge, i.e.

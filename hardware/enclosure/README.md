@@ -14,7 +14,7 @@ KVMPanel 的 3D 打印外壳，第一版草案。用 build123d 0.14 建模，按
 输入是两份嘉立创 EDA 导出的 3D STEP：
 
 - 主板：工程 KVMPanel 的 PCB2，2026-12-06 导出为 `3D_PCB2_2026-12-06.step`。这份文件里还带着旧的副板条，构建时忽略。
-- Key 副板：PCB3，70 × 15 mm。用编辑器接口 `eda.pcb_ManufactureData.get3DFile('Key_3D', 'step', ['Component Model'], 'Outfit', true)` 导出，放在 `build/enclosure/src/Key_3D.step`。导出文件里板厚是 1.6 mm，这是默认叠层；实际板厚 1.0 mm，构建时按 1.0 mm 处理。
+- Key 副板：PCB3，70 × 15 mm。用编辑器接口 `eda.pcb_ManufactureData.get3DFile('Key_3D', 'step', ['Component Model'], 'Outfit', true)` 导出，放在 `build/enclosure/src/Key_3D.step`。导出文件里板厚是 1.6 mm，这是默认叠层；实际板厚 1.0 mm，构建时按 1.0 mm 处理。模型按 2026-12-07 的版本：固定孔在 Key (20, 7.5)、(50, 7.5) mm，焊线排针 H1 在板中间。副板改版后重新导出 STEP，并核对 `enclosure.py` 里的 `AUX_HOLES` 和 `MICS`。
 
 ```powershell
 python hardware/enclosure/build.py --step "E:/Downloads/3D_PCB2_2026-12-06.step"
