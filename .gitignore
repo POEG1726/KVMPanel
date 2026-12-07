@@ -1,6 +1,7 @@
 # Local agent settings
 CLAUDE.local.md
 .claude/settings.local.json
+.claude/launch.json
 
 # Upstream sources and local working areas
 /sources/repos/

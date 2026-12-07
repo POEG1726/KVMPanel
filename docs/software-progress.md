@@ -78,18 +78,28 @@
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 
 - **四麦克风实板验证**。验证 3.072 MHz PDM 时钟、四路 PCM 的通道顺序、HiFi4 持续传输和 Windows 录音。外壳装好后录制四路样本，再定滤波和降噪。需要参考麦克风时启用 Core U6，它与 Key U1 同在 DATA1 右时隙，需改 SELECT 或拆掉 U1。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
-- **四麦克风阵列处理库**。按 [实现计划](superpowers/plans/2026-12-07-mic-array.md) 进行，Task 1–3 已完成（截至 6ee28ac）：原始路径、方向跟踪与 MVDR、后滤波、参考麦、自适应强度、指向性交叉淡化。电脑端仿真 16 项测试通过，种子 2–5 同样通过；HiFi4、A7 构建和实板均未做。剩余 Task 4（HiFi4 固件新协议，GCC 只编原始路径）、Task 5（`kvmd` 配置段和 16 kHz UAC2）、Task 6（上位机设置）、Task 7（文档）和整体复核。HiFi4 浮点只能用 XCC，阵列路径放 HiFi4（等 XCC）还是放 A7 待用户决定。 [库说明](../software/firmware/micarray/README.md)
+- **四麦克风阵列处理库**。按 [实现计划](superpowers/plans/2026-12-07-mic-array.md) 进行，Task 1–3 已完成（截至 6ee28ac）：原始路径、方向跟踪与 MVDR、后滤波、参考麦、自适应强度、指向性交叉淡化。电脑端仿真 16 项测试通过，种子 2–5 同样通过；HiFi4、A7 构建和实板均未做。接入和实板工作见 TODO 的麦克风阵列各项。 [库说明](../software/firmware/micarray/README.md)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
 - **板级适配**。2026-12-07 Core 网表确认 RTL8211F-CG 使用 X3 本地 25 MHz 无源晶体，RGMII 串联电阻均为 33R。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD Level 2 下的电压和速率。千兆压力测试同时确认 TXC 33R 的余量。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
 
+- **MCP OCR**。板上跑 PP-OCR，版本（PP-OCRv 几）和模型大小（tiny/small/medium）未定。先在 T113 上实测局部与整帧识别的延迟、峰值内存及对 MJPEG 的影响，再另起设计接入 MCP 的 `screen_text`。当前版本按设计不留任何 OCR 代码或占位。 [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
+
+- **麦克风阵列接入（计划 Task 4–7）**。先定阵列路径放 HiFi4（需 XCC）还是 A7（同一份 C 代码，有硬件浮点；粗估占一个 A7 核 10–20%，待实测）。然后依次做 HiFi4 固件新协议（`KVA2`/`KVC1`，GCC 只编原始路径，能力位 0）、`kvmd` 的 `microphone` 配置段与 16 kHz UAC2、上位机「启用指向性」「自适应降噪」「降噪强度」「麦克风配置」、文档和整体复核。浮点状态块约 100 KB，HiFi4 DRAM0 只有 128 KB。 [实现计划](superpowers/plans/2026-12-07-mic-array.md) · [库说明](../software/firmware/micarray/README.md)
+
+- **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。
+
+- **XCC 工具链与 HiFi4 硬件浮点**。需用户自行获取 XtensaTools RI-2020.4 和许可证（下载服务器是裸 IP，未经验证，不代下载）。到位后用 XCC 构建完整阵列路径，用 `xt-run` 测正确性和周期数，并评估换用 NatureDSP 内核。不用 XCC 时只能 GCC 软浮点或手写 HiFi4 汇编。 [已下载源码](../sources/README.md)
+
+- **GTCRN 降噪模块**。仓库已在 WSL `~/work/KVMPanel/upstream/gtcrn`（502ebfa）。C 移植后作为 mask 估计和后滤波，接口与现有 SPP 相同。HiFi4 上要 NNLib（需 XCC），且数据区要从 64 KB 扩到约 1 MB 并开数据缓存，改 DTS 前核对 FEL 镜像和其他保留区地址。放 A7 则用 NEON。之后再用实际显卡噪声微调。
+
+- **WSL 空间整理**。`~/work/KVMPanel/build` 111 GB，`upstream` 45 GB，其中约 10 份 2 GB 的内核功能分支副本。列出旧计划的构建目录和副本，用户确认后再删。
+
 - **SiTime BCLK 调频（已停用）**。需要时再用 `KVMPANEL_BCLK_CONTROL=1` 构建。重新启用前先在 MS-7E92 实机核对 Direct OC 提示、HID 空值和拒写，以及分频模式单步、渐变、HWiNFO 并发和自动模式。板端设频还需与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk) [HID 主机端协议](../software/app/api/host-agent.md)
 
 - **CPU DVFS 实板验证**。待有可用板卡时核对 PE16 接管前的 `VDD_CPU`，确认 eFuse 分档，再测 PWM 波形、调压稳定时间和各档负载稳定性。 [DVFS 实测入口](linux-6.18.md#cpu-dvfs)
-
-- **MCP OCR**。待 T113 上实测轻量 PP-OCR 的局部与整帧延迟、峰值内存及对 MJPEG 的影响，再确定接入方案。 [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
 - **MCP 实板验证**。待可用板卡和授权硬件操作时，测绝对鼠标与采集画面的映射、BIOS 连按与启动时间线、实板 HID 吞吐、Windows 真实 LUN 2 弹出、GPIO 脉冲急停、WS2812 和实际触摸停止。FUNC 已接入急停入口，实板待核对采样及操作响应。 [验证范围](superpowers/specs/2026-11-23-mcp-design.md#13-验证)
 - **T113 DDR PHY 输出阻抗**。SD/FEL SPL 当前使用 DDR3 参考编码 `0x7b7bfb`。待同型号 PHY 字段表及输出阻抗表，或实板电气测量，确认各字节对应引脚及 48 Ω、40 Ω 或最强档后调整。 [ZQ 查证](../software/os/vendor/tina/README.md#主控-zq-编码查证)
