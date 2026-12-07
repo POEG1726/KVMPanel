@@ -38,7 +38,7 @@
 
 - **Windows 上位机 USB 配置**。复用双向厂商 HID 管理板端设置，支持初次登录改密、待应用 USB 预算和重新枚举后回读。固件保留独立的管理开关，管理与采集共用端点。Rust 113 项、Mock 82 项、网页 182 项、Windows x64 构建与伪 HID 分片验证通过。真机 USB 待测。 [USB 契约](../software/app/api/host-agent.md#Windows-上位机-usb-配置)
 
-- **首个正式版归档、背光与数字麦克风**。归档 2026-11-24 Core 和 Aux 的两份原理图及两份网表，移除旧导出。禁用 BH1750，移除自动亮度和光照接口，迁移时保留已有手动亮度。网页和 FUNC 每档相差 10 个百分点。双 ICS-41351 接入 PB12/PB10、ALSA、HiFi4 和 UAC2。正式网表确认 UPDATE_HOLD 改用 PG11。ARM 内核、三份 DTB、kvmd、Dashboard、STC 工具、AMP 固件及网页已构建。Rust 111 项、Mock 82 项、网页 182 项以及 FUNC 模拟通过。 [硬件归档](../hardware/README.md) · [音频验证入口](linux-6.18.md#双麦克风与-usb-音频)
+- **首个正式版归档、背光与数字麦克风**。归档 2026-11-24 Core 和 Aux 的两份原理图及两份网表，移除旧导出。禁用 BH1750，移除自动亮度和光照接口，迁移时保留已有手动亮度。网页和 FUNC 每档相差 10 个百分点。双 ICS-41351 接入 PB12/PB10、ALSA、HiFi4 和 UAC2。正式网表确认 UPDATE_HOLD 改用 PG11。ARM 内核、三份 DTB、kvmd、Dashboard、STC 工具、AMP 固件及网页已构建。Rust 111 项、Mock 82 项、网页 182 项以及 FUNC 模拟通过。 [硬件归档](../hardware/README.md) · [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 
 - **机箱物理按键**。E12 阻值已同步到硬件分配表、STC 1.3 窗口和 `kvmd` 比例窗口。GPADC 满量程码可确认松开，保留已学基准。SDCC、WSL ARM 静态 `kvmd` 及网页构建通过。模拟通过 Rust 57 项单测及 54 项集成、Mock 81 项、网页 181 项、HTTP 22 个 MCP 工具、可写 ADC 文件截幅与急停、无屏副屏，以及 STC 状态机和 ISP 回归。实板待测新阻值对应的 ADC 读数、窗口余量、STC 手势、FUNC 短长按手感和急停。 [T113 说明](../software/app/ipkvm/README.md#机箱物理按键) · [STC 说明](../software/firmware/stc8/README.md)
 
@@ -71,7 +71,7 @@
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 
-- **双麦克风实板验证**。验证 3.072 MHz PDM 时钟、两路 PCM、HiFi4 持续传输和 Windows 录音。外壳装好后录制两路样本，再定滤波和降噪。 [音频验证入口](linux-6.18.md#双麦克风与-usb-音频)
+- **双麦克风实板验证**。验证 3.072 MHz PDM 时钟、两路 PCM、HiFi4 持续传输和 Windows 录音。外壳装好后录制两路样本，再定滤波和降噪。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
 - **板级适配**。2026-11-24 Core 网表已确认 RTL8211F-CG 使用 X4 本地 25 MHz 无源晶体。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD 的电压和速率。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)

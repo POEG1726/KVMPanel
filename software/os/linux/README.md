@@ -11,7 +11,7 @@
 - `dts/kvmpanel-stc-power.dtsi` 和补丁 0008：PB0/PB1 的 UART2、GPADC0 和 STC8 最终断电通知。正常关机同时使用 Buildroot 的配套 BusyBox 与串口工具。 [STC8 开发说明](../../firmware/stc8/README.md)
 - `dts/kvmpanel-peripherals.dtsi` 和 `configs/kvmpanel-peripherals.fragment` 启用 PG13 上四颗 WS2812B 的硬件 LEDC 和 Linux 多色 LED 接口。 [控制方式与验证](../../../docs/linux-6.18.md#ws2812)
 
-- `dts/kvmpanel-microphones.dtsi` 和补丁 0010 将 PB12/PB10 用作 DMIC CLK/DATA1，并选择两路 PCM 时隙。 [USB 音频](../../../docs/linux-6.18.md#双麦克风与-usb-音频)
+- `dts/kvmpanel-microphones.dtsi` 将 PB12/PB11/PB10 用作 DMIC CLK/DATA0/DATA1，采集四路 PCM。补丁 0010 提供单数据线选择，本板不使用。 [USB 音频](../../../docs/linux-6.18.md#麦克风与-usb-音频)
 - `dts/sun8i-t113i-kvmpanel-dvfs.dts`、`configs/kvmpanel-dvfs.fragment` 和补丁 0011–0013 用于单独验证 CPU DVFS，接入 Tina OPP、SID 分档和 PE16 PWM7。 [构建与实测入口](../../../docs/linux-6.18.md#cpu-dvfs)
 
 补丁 0014 使 CCU 正确识别本板 DDR3-1600 的分数 PLL 配置。

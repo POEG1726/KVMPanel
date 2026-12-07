@@ -4,7 +4,7 @@
 	dmic_codec: dmic-codec {
 		compatible = "dmic-codec";
 		#sound-dai-cells = <0>;
-		num-channels = <2>;
+		num-channels = <4>;
 	};
 
 	sound-dmic {
@@ -23,8 +23,11 @@
 
 &pio {
 	dmic_pb_pins: dmic-pb-pins {
-		/* PB12 supplies CLK. Both ICS-41351s share PB10 (DATA1). */
-		pins = "PB12", "PB10";
+		/*
+		 * PB12 supplies CLK. The Key board has two ICS-41351s on
+		 * PB11 (DATA0) and two on PB10 (DATA1), one per slot.
+		 */
+		pins = "PB12", "PB11", "PB10";
 		function = "dmic";
 		bias-disable;
 	};
@@ -33,6 +36,5 @@
 &dmic {
 	pinctrl-names = "default";
 	pinctrl-0 = <&dmic_pb_pins>;
-	allwinner,data-lane = <1>;
 	status = "okay";
 };

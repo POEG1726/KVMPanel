@@ -1,4 +1,4 @@
-//! Bridge stereo DMIC capture through HiFi4 to USB Audio gadget playback.
+//! Bridge four-channel DMIC capture through HiFi4 to USB Audio gadget playback.
 
 use std::{
     fs::{self, File, OpenOptions},
@@ -16,8 +16,11 @@ use std::{
 const STATE: &str = "/run/kvmpanel-microphone";
 const TAG: &[u8; 4] = b"KVA1";
 const REPLY_TAG: &[u8; 4] = b"KVO1";
-const FRAMES: usize = 60;
-const INPUT: usize = FRAMES * 8;
+const CHANNELS: usize = 4;
+// Four S24_LE channels per frame. 30 frames keep the packet within one
+// 496-byte RPMsg payload.
+const FRAMES: usize = 30;
+const INPUT: usize = FRAMES * CHANNELS * 4;
 const OUTPUT: usize = FRAMES * 3;
 
 #[derive(Default)]
@@ -216,7 +219,13 @@ fn stream() -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     let mut capture = Pcm(spawn_owned(
-        pcm("arecord", "hw:CARD=KVMPanelDMIC,DEV=0", "2", "S24_LE").stdout(Stdio::piped()),
+        pcm(
+            "arecord",
+            "hw:CARD=KVMPanelDMIC,DEV=0",
+            &CHANNELS.to_string(),
+            "S24_LE",
+        )
+        .stdout(Stdio::piped()),
     )?);
     let mut input = capture.0.stdout.take().unwrap();
     let mut packet = [0; 4 + INPUT];

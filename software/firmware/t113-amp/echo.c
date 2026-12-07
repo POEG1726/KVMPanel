@@ -173,7 +173,7 @@ void kick_arm(void)
 
 #ifdef HIFI4
 /**
- * @brief Bridge one block of ALSA S24_LE stereo to packed USB S24_3LE mono.
+ * @brief Mix one block of ALSA S24_LE four-channel capture to packed USB S24_3LE mono.
  * @retval Reply size, or zero for an ordinary echo packet.
  */
 static unsigned microphone_packet(volatile const uint8_t *in, unsigned len,
@@ -181,7 +181,10 @@ static unsigned microphone_packet(volatile const uint8_t *in, unsigned len,
 {
 	static const uint8_t request[] = { 'K', 'V', 'A', '1' };
 	static const uint8_t response[] = { 'K', 'V', 'O', '1' };
-	enum { TAG_SIZE = 4, FRAMES = 60, INPUT_BYTES = FRAMES * 8 };
+	enum {
+		TAG_SIZE = 4, CHANNELS = 4, FRAMES = 30,
+		INPUT_BYTES = FRAMES * CHANNELS * 4,
+	};
 
 	if (len != TAG_SIZE && len != TAG_SIZE + INPUT_BYTES)
 		return 0;
@@ -193,10 +196,26 @@ static unsigned microphone_packet(volatile const uint8_t *in, unsigned len,
 	if (len == TAG_SIZE)
 		return TAG_SIZE;
 
-	/* The outward-facing mic occupies the first slot. Keep its 24 bits intact. */
-	for (unsigned frame = 0; frame < FRAMES; frame++)
-		for (unsigned byte = 0; byte < 3; byte++)
-			out[TAG_SIZE + frame * 3 + byte] = in[TAG_SIZE + frame * 8 + byte];
+	/*
+	 * Average the four Key board mics. The sum of four 24-bit samples
+	 * fits in 26 bits, so the shift back to 24 bits cannot clip.
+	 */
+	for (unsigned frame = 0; frame < FRAMES; frame++) {
+		volatile const uint8_t *sample = in + TAG_SIZE + frame * CHANNELS * 4;
+		volatile uint8_t *mono = out + TAG_SIZE + frame * 3;
+		int32_t sum = 0;
+
+		for (unsigned ch = 0; ch < CHANNELS; ch++, sample += 4) {
+			uint32_t raw = sample[0] | (uint32_t)sample[1] << 8 |
+				       (uint32_t)sample[2] << 16;
+
+			sum += (int32_t)(raw << 8) >> 8;
+		}
+		sum >>= 2;
+		mono[0] = (uint8_t)sum;
+		mono[1] = (uint8_t)(sum >> 8);
+		mono[2] = (uint8_t)(sum >> 16);
+	}
 	return TAG_SIZE + FRAMES * 3;
 }
 #endif
