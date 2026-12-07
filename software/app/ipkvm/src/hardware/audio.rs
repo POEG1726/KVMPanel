@@ -27,8 +27,9 @@ const CHANNELS: usize = 4;
 // one 496-byte RPMsg payload and become 10 frames of 16 kHz S24_3LE.
 const FRAMES: usize = 30;
 const INPUT: usize = FRAMES * CHANNELS * 4;
-const OUTPUT: usize = FRAMES / 3 * 3; // 48 kHz to 16 kHz, 3 bytes per sample
-                                      // About one second of packets: resend KVC1 so HiFi4 reports its live status.
+// 48 kHz to 16 kHz, 3 bytes per sample.
+const OUTPUT: usize = FRAMES / 3 * 3;
+// About one second of packets: resend KVC1 so HiFi4 reports its live status.
 const CONTROL_EVERY: u32 = 1600;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -363,6 +364,19 @@ fn send_settings(dsp: &mut File, settings: &Settings, last: &mut String) -> io::
     Ok(())
 }
 
+/// The periodic KVC1 only refreshes the status. A slow HiFi4 reply must not
+/// tear down the audio stream: keep the last status and retry next interval.
+/// Protocol and I/O errors stay fatal so a late reply cannot desync the stream.
+fn keep_status_on_timeout(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(err) if err.kind() == io::ErrorKind::TimedOut => {
+            eprintln!("kvmd: USB microphone: HiFi4 settings reply timed out, keeping audio");
+            Ok(())
+        }
+        other => other,
+    }
+}
+
 fn stream() -> io::Result<()> {
     let cards = fs::read_to_string("/proc/asound/cards")?;
     let card = cards
@@ -412,7 +426,7 @@ fn stream() -> io::Result<()> {
         packets += 1;
         if packets >= CONTROL_EVERY {
             packets = 0;
-            send_settings(&mut dsp, &load_settings(), &mut reported)?;
+            keep_status_on_timeout(send_settings(&mut dsp, &load_settings(), &mut reported))?;
         }
         exchange(&mut dsp, &packet, &mut reply)?;
         if write_whole_samples(&mut output, &reply[4..4 + OUTPUT], &mut pending)? && !ready {
@@ -481,6 +495,21 @@ mod tests {
         assert_eq!(control_packet(&s), *b"KVC1\x01\x01\x00\x37\x01\x00");
     }
 
+    #[test]
+    fn periodic_settings_timeout_is_not_fatal_but_protocol_errors_are() {
+        let (mut dsp, _silent_peer) = pair();
+        let mut last = "full=1 strength=40".to_string();
+        let result = send_settings(&mut dsp, &Settings::default(), &mut last);
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        let (mut dsp, _peer) = pair();
+        let timed_out = send_settings(&mut dsp, &Settings::default(), &mut last);
+        assert!(keep_status_on_timeout(timed_out).is_ok());
+        // The last known status is kept.
+        assert_eq!(last, "full=1 strength=40");
+        let bad = Err(io::Error::new(io::ErrorKind::InvalidData, "x"));
+        assert!(keep_status_on_timeout(bad).is_err());
+        assert!(keep_status_on_timeout(Err(io::ErrorKind::BrokenPipe.into())).is_err());
+    }
     #[test]
     fn status_line_round_trips() {
         assert_eq!(parse_status("full=1 strength=63\n"), Some((true, 63)));

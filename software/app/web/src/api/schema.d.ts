@@ -1159,7 +1159,7 @@ export interface components {
             };
             microphone: {
                 /**
-                 * @description Beamform toward the talker; needs the HiFi4 full build
+                 * @description Beamform toward the talker; needs the HiFi4 full build, otherwise the raw channel mix is sent
                  * @default true
                  */
                 directional: boolean;
@@ -1169,7 +1169,7 @@ export interface components {
                  */
                 denoise_auto: boolean;
                 /**
-                 * @description Manual strength
+                 * @description Manual strength, or the upper bound while denoise_auto is on
                  * @default 40
                  */
                 denoise_strength: number;
