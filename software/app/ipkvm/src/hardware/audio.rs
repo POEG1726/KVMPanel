@@ -31,6 +31,7 @@ const INPUT: usize = FRAMES * CHANNELS * 4;
 const OUTPUT: usize = FRAMES / 3 * 3;
 // About one second of packets: resend KVC1 so HiFi4 reports its live status.
 const CONTROL_EVERY: u32 = 1600;
+const CONTROL_TIMEOUT_MS: i32 = 1000;
 
 #[derive(Clone, Debug, PartialEq)]
 struct Settings {
@@ -260,33 +261,50 @@ fn wait_pcm(fd: std::os::fd::RawFd, timeout_ms: i32, source: &'static str) -> io
 
 /// Send one packet and return the reply length. `KVA2` expects `KVO2` plus
 /// 30 bytes; `KVC1` expects `KVK1` plus {full_supported, effective_strength}.
+#[cfg(test)]
 fn exchange(dsp: &mut File, input: &[u8], reply: &mut [u8]) -> io::Result<usize> {
+    exchange_timed(dsp, input, reply, CONTROL_TIMEOUT_MS, &mut None)
+}
+
+/// `exchange` with the KVC1 reply timeout given. A KVK1 that arrives where a
+/// KVO2 is expected is the late answer to an earlier timed-out KVC1: it is
+/// stored in `late` as (full_supported, strength) and the read continues.
+fn exchange_timed(
+    dsp: &mut File,
+    input: &[u8],
+    reply: &mut [u8],
+    control_timeout_ms: i32,
+    late: &mut Option<(bool, u8)>,
+) -> io::Result<usize> {
     if dsp.write(input)? != input.len() {
         return Err(io::Error::new(
             io::ErrorKind::WriteZero,
             "HiFi4 RPMsg packet",
         ));
     }
+    let control = input.starts_with(CONTROL);
     // A settings change may make HiFi4 reconfigure before it replies.
-    let timeout = if input.starts_with(CONTROL) {
-        1000
-    } else {
-        100
-    };
-    wait_pcm(dsp.as_raw_fd(), timeout, "HiFi4 audio reply")?;
-    let len = dsp.read(reply)?;
-    let (tag, wanted) = if input.starts_with(CONTROL) {
+    let timeout = if control { control_timeout_ms } else { 100 };
+    let (tag, wanted) = if control {
         (CONTROL_REPLY, CONTROL_REPLY.len() + 2)
     } else {
         (REPLY_TAG, REPLY_TAG.len() + OUTPUT)
     };
-    if len != wanted || &reply[..4] != tag {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "HiFi4 audio protocol",
-        ));
+    loop {
+        wait_pcm(dsp.as_raw_fd(), timeout, "HiFi4 audio reply")?;
+        let len = dsp.read(reply)?;
+        if !control && len == CONTROL_REPLY.len() + 2 && &reply[..4] == CONTROL_REPLY {
+            *late = Some((reply[4] != 0, reply[5].min(100)));
+            continue;
+        }
+        if len != wanted || &reply[..4] != tag {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "HiFi4 audio protocol",
+            ));
+        }
+        return Ok(len);
     }
-    Ok(len)
 }
 
 /// Write whole 3-byte samples only. A short write leaves the rest of the sample
@@ -351,22 +369,39 @@ fn load_settings() -> Settings {
     parse_settings(&fs::read_to_string(CONF).unwrap_or_default())
 }
 
-/// Send the settings and publish HiFi4's answer for kvmd.
-fn send_settings(dsp: &mut File, settings: &Settings, last: &mut String) -> io::Result<()> {
-    let mut reply = [0; 496];
-    exchange(dsp, &control_packet(settings), &mut reply)?;
-    let line = status_line(reply[4] != 0, reply[5].min(100));
+/// Write HiFi4's status for kvmd when it changed.
+fn publish_status(path: &str, report: (bool, u8), last: &mut String) {
+    let line = status_line(report.0, report.1);
     if line != *last {
-        let temp = "/run/.kvmpanel-microphone-status-next";
-        let _ = fs::write(temp, &line).and_then(|()| fs::rename(temp, STATUS));
+        let temp = format!("{path}.next");
+        let _ = fs::write(&temp, &line).and_then(|()| fs::rename(&temp, path));
         *last = line;
     }
+}
+
+/// Send the settings and publish HiFi4's answer for kvmd.
+fn send_settings(
+    dsp: &mut File,
+    settings: &Settings,
+    last: &mut String,
+    timeout_ms: i32,
+    path: &str,
+) -> io::Result<()> {
+    let mut reply = [0; 496];
+    exchange_timed(
+        dsp,
+        &control_packet(settings),
+        &mut reply,
+        timeout_ms,
+        &mut None,
+    )?;
+    publish_status(path, (reply[4] != 0, reply[5].min(100)), last);
     Ok(())
 }
 
 /// The periodic KVC1 only refreshes the status. A slow HiFi4 reply must not
 /// tear down the audio stream: keep the last status and retry next interval.
-/// Protocol and I/O errors stay fatal so a late reply cannot desync the stream.
+/// The late reply itself is consumed by the next audio exchange. Protocol and I/O errors stay fatal.
 fn keep_status_on_timeout(result: io::Result<()>) -> io::Result<()> {
     match result {
         Err(err) if err.kind() == io::ErrorKind::TimedOut => {
@@ -388,7 +423,13 @@ fn stream() -> io::Result<()> {
     let mut dsp = open_dsp()?;
     let mut reply = [0; 496];
     let mut reported = String::new();
-    send_settings(&mut dsp, &load_settings(), &mut reported)?;
+    send_settings(
+        &mut dsp,
+        &load_settings(),
+        &mut reported,
+        CONTROL_TIMEOUT_MS,
+        STATUS,
+    )?;
 
     let mut playback = Pcm(spawn_owned(
         pcm("aplay", &format!("hw:{card},0"), 16000, "1", "S24_3LE").stdin(Stdio::piped()),
@@ -426,9 +467,20 @@ fn stream() -> io::Result<()> {
         packets += 1;
         if packets >= CONTROL_EVERY {
             packets = 0;
-            keep_status_on_timeout(send_settings(&mut dsp, &load_settings(), &mut reported))?;
+            keep_status_on_timeout(send_settings(
+                &mut dsp,
+                &load_settings(),
+                &mut reported,
+                CONTROL_TIMEOUT_MS,
+                STATUS,
+            ))?;
         }
-        exchange(&mut dsp, &packet, &mut reply)?;
+        // A late KVK1 from a timed-out periodic KVC1 is consumed here.
+        let mut late = None;
+        exchange_timed(&mut dsp, &packet, &mut reply, CONTROL_TIMEOUT_MS, &mut late)?;
+        if let Some(report) = late {
+            publish_status(STATUS, report, &mut reported);
+        }
         if write_whole_samples(&mut output, &reply[4..4 + OUTPUT], &mut pending)? && !ready {
             state("ready");
             ready = true;
@@ -496,20 +548,44 @@ mod tests {
     }
 
     #[test]
-    fn periodic_settings_timeout_is_not_fatal_but_protocol_errors_are() {
-        let (mut dsp, _silent_peer) = pair();
-        let mut last = "full=1 strength=40".to_string();
-        let result = send_settings(&mut dsp, &Settings::default(), &mut last);
-        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
-        let (mut dsp, _peer) = pair();
-        let timed_out = send_settings(&mut dsp, &Settings::default(), &mut last);
+    fn late_kvk1_after_a_periodic_timeout_is_consumed_and_audio_continues() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("status");
+        let path = path.to_str().unwrap();
+        let (mut dsp, peer) = pair();
+        let mut last = "full=0 strength=40".to_string();
+        // HiFi4 does not answer in time: the periodic ping times out, which is not fatal.
+        let timed_out = send_settings(&mut dsp, &Settings::default(), &mut last, 20, path);
+        assert_eq!(
+            timed_out.as_ref().unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
         assert!(keep_status_on_timeout(timed_out).is_ok());
-        // The last known status is kept.
-        assert_eq!(last, "full=1 strength=40");
+        assert_eq!(last, "full=0 strength=40");
+        // The late KVK1 arrives before the next KVO2.
+        let mut ko = b"KVO2".to_vec();
+        ko.extend([9; OUTPUT]);
+        peer.send(b"KVK1\x01\x3f").unwrap();
+        peer.send(&ko).unwrap();
+        let mut audio = vec![0u8; 4 + INPUT];
+        audio[..4].copy_from_slice(b"KVA2");
+        let mut reply = [0; 496];
+        let mut late = None;
+        let len = exchange_timed(&mut dsp, &audio, &mut reply, 20, &mut late).unwrap();
+        assert_eq!(len, 34);
+        assert_eq!(&reply[4..34], &[9; 30]);
+        assert_eq!(late, Some((true, 63)));
+        publish_status(path, late.unwrap(), &mut last);
+        assert_eq!(
+            parse_status(&fs::read_to_string(path).unwrap()),
+            Some((true, 63))
+        );
+        // Genuine protocol errors stay fatal.
         let bad = Err(io::Error::new(io::ErrorKind::InvalidData, "x"));
         assert!(keep_status_on_timeout(bad).is_err());
         assert!(keep_status_on_timeout(Err(io::ErrorKind::BrokenPipe.into())).is_err());
     }
+
     #[test]
     fn status_line_round_trips() {
         assert_eq!(parse_status("full=1 strength=63\n"), Some((true, 63)));
