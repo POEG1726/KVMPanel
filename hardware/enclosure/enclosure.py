@@ -10,7 +10,7 @@ axis runs along Y right of the screen and the button edge (y = 0) faces +X.
 All dimensions mm.
 """
 from build123d import (Align, Axis, Box, Cylinder, Location, Plane, Rectangle,
-                       RectangleRounded, Rot, extrude, import_step, loft)
+                       RectangleRounded, Rot, Solid, Vector, extrude, import_step, loft)
 
 # ---------------------------------------------------------------- stack-up
 PCB_T = 1.0
@@ -72,18 +72,26 @@ FPC_STRIP = (-100.5, -85.5)    # FPC lies on the screen back here (EDA y 87..100
 # Right-angle headers on the main board's back mate toward +X past the board
 # edge (plastic X -2.5..0, pins to X 5.9): front panel 2x5 2.54 H3 and H2, and
 # JAF2 2x2 2.0. Standard female crimp housings plug on; their cables drop to
-# three slots in the bottom wall, each big enough to pass the housing.
+# one opening in the bottom wall, wide enough to pass all three housings side
+# by side (left to right: F_Panel H3, F_Panel H2, JAF2).
 # name: (y centre, z centre, width Y, height Z, length X), view frame, from X = 0
 HOUSINGS = {
     'F_Panel H3': (7.235, -2.5, 12.8, 5.2, 14.0),
     'F_Panel H2': (21.335, -2.5, 12.8, 5.2, 14.0),
     'JAF2': (41.525, -2.0, 4.2, 4.2, 10.0),
 }
-# bottom wall slots (x0, x1, z0, z1)
-CABLE_SLOTS = {
-    'F_Panel H3': (1.5, 16.0, -11.5, -4.5),
-    'JAF2': (18.0, 24.0, -11.0, -5.0),
-    'F_Panel H2': (26.5, 41.0, -11.5, -4.5),
+CABLE_SLOT = (1.5, 38.0, -11.5, -4.5)   # bottom wall opening (x0, x1, z0, z1)
+# Cable runs (model only, round bundles): out of the housing back, down under the
+# housings / the arched rib, out through the opening. H2 keeps left of the right
+# spacer rib (X 24.5); JAF2 crosses that rib's gap (Y 18..40) and runs under
+# the Key board, left of its first screw post.
+CABLES = {   # name: (bundle radius, path); ten 1.4 mm Dupont wires bundle to about Ø4.6
+    'F_Panel H3': (2.3, [(13.9, 7.235, -2.5), (16.4, 7.235, -2.5), (16.4, 7.235, -8.0),
+                         (8.75, -1.0, -8.0), (8.75, -6.3, -8.0), (8.75, -20.0, -8.0)]),
+    'F_Panel H2': (2.3, [(13.9, 21.335, -2.5), (17.0, 21.335, -2.5), (17.0, 21.335, -8.0),
+                         (21.8, 12.0, -8.0), (21.8, -6.3, -8.0), (21.8, -20.0, -8.0)]),
+    'JAF2': (1.5, [(9.9, 41.525, -2.0), (12.5, 41.525, -2.0), (20.0, 34.0, -8.0),
+                   (30.0, 27.0, -8.0), (31.5, 10.0, -8.0), (31.5, -6.3, -8.0), (31.5, -20.0, -8.0)]),
 }
 CABLE_ARCH = (1.0, 24.5, -3.5)  # the bottom spacer rib bridges x0..x1, open below z
 PAD_R, PAD_IN_R = 2.0, 1.0
@@ -217,7 +225,7 @@ def rear_shell():
     s += bx(x1 + c, x1 + c + t, y0 - c - t, y0 + CRADLE['side'], zb, zt)
     # carry the spacer (and screen) where it overhangs the main board
     s += bx(-84.0, 26.0, -4.6, -2.6, IN['z0'] - 0.1, PCB_T - 0.05)
-    ax0, ax1, az = CABLE_ARCH       # cables pass under it to the bottom slots
+    ax0, ax1, az = CABLE_ARCH       # cables pass under it to the bottom opening
     s -= bx(ax0, ax1, -4.7, -2.5, IN['z0'] - 0.2, az)
     for y0, y1 in ((-5.8, 18.0), (40.0, 63.8)):
         s += bx(24.5, 26.5, y0, y1, IN['z0'] - 0.1, PCB_T - 0.05)
@@ -232,8 +240,8 @@ def rear_shell():
     zl = REF_MIC_LID - MIC_GAP
     s += bx(mx - mw / 2 - 0.8, mx + mw / 2 + 0.8, my - mh / 2 - 0.8, my + mh / 2 + 0.8, IN['z0'] - 0.1, zl)
     hollow.append(cyl(*REF_MIC_PORT, OUT['z0'] - 0.1, zl + 0.1, REF_BORE_R))
-    for x0, x1, z0, z1 in CABLE_SLOTS.values():
-        hollow.append(bx(x0, x1, OUT['y0'] - 0.1, IN['y0'] + 0.1, z0, z1))
+    x0, x1, z0, z1 = CABLE_SLOT
+    hollow.append(bx(x0, x1, OUT['y0'] - 0.1, IN['y0'] + 0.1, z0, z1))
     return s.cut(*hollow, *vents())             # one boolean for every bore and vent
 
 
@@ -365,11 +373,26 @@ def screw(x, y):
 
 
 def housings():
-    """Female crimp housings on the right-angle headers (bought parts, checks and viewer)."""
+    """Female crimp housings on the right-angle headers and their cables
+    (bought parts, for the checks and the viewer)."""
     out = []
     for name, (yc, zc, w, h, l) in HOUSINGS.items():
         out.append((f'HOUSING {name}', bx(0.0, l, yc - w / 2, yc + w / 2, zc - h / 2, zc + h / 2)))
+    for name, (r, pts) in CABLES.items():
+        out.append((f'CABLE {name}', tube(pts, r)))
     return out
+
+
+def tube(pts, r):
+    """Round bundle along a polyline: cylinders joined by spheres."""
+    t = None
+    for a, b in zip(pts, pts[1:]):
+        a, b = Vector(a), Vector(b)
+        c = Solid.make_cylinder(r, (b - a).length, Plane(origin=a, z_dir=b - a))
+        t = c if t is None else t + c
+    for p in pts[1:-1]:
+        t += Solid.make_sphere(r).moved(Location(p))
+    return t
 
 
 def cap(x=0.0, y=0.0):
