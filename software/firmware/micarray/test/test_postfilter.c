@@ -119,32 +119,26 @@ static void whine_notch(void)
 	CHECK(whine - broad >= 6);
 }
 
+/* U6 and U1 share a slot, so the board carries one or the other: compare
+ * the two fittings in the same room, each with its matching layout. */
 static void ref_helps(void)
 {
-	struct sim_config c = sim_defaults();
-	c.layout = MICARRAY_LAYOUT_KEY3_REF;
-	struct sim_out s;
-	CHECK(sim_scene(&c, &s) == 0);
-	struct micarray_settings set = manual(0, MICARRAY_LAYOUT_KEY3_REF);
-	struct run r;
-	process_scene(&s, &set, 1, &r);
-	const double with_ref = snr_db(&s, r.comp[0], r.comp[1], r.n, LAG48);
-	run_free(&r);
-	/* A silent reference mic leaves the three Key mics on their own. */
-	for (unsigned i = 0; i < s.frames; i++) {
-		s.speech[i * 4 + 2] = 0;
-		s.noise[i * 4 + 2] = 0;
-		s.mix[i * 4 + 2] = 0;
+	double snr[2];
+	static const uint8_t layouts[2] = { MICARRAY_LAYOUT_KEY3_REF, MICARRAY_LAYOUT_KEY4 };
+	for (unsigned i = 0; i < 2; i++) {
+		struct sim_config c = sim_defaults();
+		c.layout = layouts[i];
+		struct sim_out s;
+		CHECK(sim_scene(&c, &s) == 0);
+		struct micarray_settings set = manual(0, layouts[i]);
+		struct run r;
+		process_scene(&s, &set, 1, &r);
+		snr[i] = snr_db(&s, r.comp[0], r.comp[1], r.n, LAG48);
+		run_free(&r);
+		sim_free(&s);
 	}
-	process_scene(&s, &set, 1, &r);
-	const double without = snr_db(&s, r.comp[0], r.comp[1], r.n, LAG48);
-	run_free(&r);
-	printf("  key3_ref SNR %.1f dB, three Key mics alone %.1f dB\n", with_ref, without);
-	sim_free(&s);
-	/* "Three Key mics alone" relies on dead-channel detection to drop the zeroed reference. */
-#if MICARRAY_DEAD_CHANNEL
-	CHECK(with_ref - without >= 3);
-#endif
+	printf("  U6 fitted (key3_ref) SNR %.1f dB, U1 fitted (key4) %.1f dB\n", snr[0], snr[1]);
+	CHECK(snr[0] - snr[1] >= 3);
 }
 
 static void auto_tracks_snr(void)
@@ -303,9 +297,6 @@ static void dead_channel(void)
 	CHECK(peak < 0.99 * FULL);
 	for (unsigned j = 0; j < total; j++)
 		CHECK(y[j] <= 8388607 && y[j] >= -8388607);
-#if MICARRAY_DEAD_CHANNEL
-	CHECK(level > -10 && level < 10);
-#endif
 	free(ok);
 	free(y);
 	sim_free(&s);

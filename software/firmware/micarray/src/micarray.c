@@ -21,11 +21,10 @@ static void point_steering(struct micarray *m)
 	steering(&m->geo, u, m->d);
 }
 
-/* Restart direction, covariance and cancellation for the current layout and
- * live mics. The streams keep running, so the output has no gap. */
+/* Restart direction, covariance and cancellation for the current layout. The streams keep running, so the output has no gap. */
 static void array_retune(struct micarray *m)
 {
-	geometry_set(&m->geo, m->set.layout, m->dead);
+	geometry_set(&m->geo, m->set.layout);
 	spp_reset(&m->spp);
 	whine_reset(&m->whine);
 	doa_reset(&m->doa, &m->geo);
@@ -45,38 +44,6 @@ static void array_reset(struct micarray *m)
 	array_retune(m);
 }
 
-#if MICARRAY_DEAD_CHANNEL
-/* A channel 40 dB below the loudest one is dead (unfitted or broken) and
- * leaves the beamformer; 30 dB brings it back. MVDR would otherwise put all
- * its weight on the one channel without noise. */
-#define LEVEL_SMOOTH 0.9f
-#define DEAD_BELOW 1e-4f
-#define ALIVE_ABOVE 1e-3f
-
-static void watch_channels(struct micarray *m)
-{
-	float top = 0;
-	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
-		float e = 0;
-		for (unsigned k = DOA_K0; k <= DOA_K1; k++)
-			e += m->X[ch][k].re * m->X[ch][k].re + m->X[ch][k].im * m->X[ch][k].im;
-		m->level[ch] = LEVEL_SMOOTH * m->level[ch] + (1 - LEVEL_SMOOTH) * e;
-		top = m->level[ch] > top ? m->level[ch] : top;
-	}
-	unsigned dead = m->dead;
-	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
-		if (m->level[ch] < DEAD_BELOW * top)
-			dead |= 1u << ch;
-		else if (m->level[ch] > ALIVE_ABOVE * top)
-			dead &= ~(1u << ch);
-	}
-	if (dead != m->dead) {
-		m->dead = dead;
-		array_retune(m);
-	}
-}
-#endif
-
 static float strength_now(const struct micarray *m)
 {
 	return m->set.denoise_auto ? m->post.s_auto : m->set.strength * 0.01f;
@@ -88,9 +55,6 @@ static void array_hop(struct micarray *m, struct stream *const extra[], unsigned
 	cf Y[NBINS];
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
 		stream_analyze(&m->fft, &m->mix, ch, m->X[ch]);
-#if MICARRAY_DEAD_CHANNEL
-	watch_channels(m);
-#endif
 	/* Presence from the delay-and-sum beam towards the tracked direction. */
 	const float inv = 1.0f / (float)m->geo.nkey;
 	for (unsigned k = 0; k < NBINS; k++) {

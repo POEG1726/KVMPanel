@@ -24,7 +24,7 @@ static const float key_mm[MICARRAY_CHANNELS][2] = {
 /* Core U6 in the same frame: on the main board back, port facing the rear. */
 static const float ref_mm[3] = { 39.96f, 103.665f, -1.0f };
 
-void geometry_set(struct geometry *g, unsigned layout, unsigned skip)
+void geometry_set(struct geometry *g, unsigned layout)
 {
 	float cx = 0, cy = 0;
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
@@ -38,10 +38,10 @@ void geometry_set(struct geometry *g, unsigned layout, unsigned skip)
 	}
 	g->nkey = 0;
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
-		if ((layout != MICARRAY_LAYOUT_KEY3_REF || ch != REF_CH) && !(skip >> ch & 1))
+		if (layout != MICARRAY_LAYOUT_KEY3_REF || ch != REF_CH)
 			g->mic[g->nkey++] = (uint8_t)ch;
 	g->nmics = g->nkey;
-	if (layout == MICARRAY_LAYOUT_KEY3_REF && !(skip >> REF_CH & 1)) {
+	if (layout == MICARRAY_LAYOUT_KEY3_REF) {
 		g->pos[REF_CH][0] = (ref_mm[0] - cx) * 1e-3f;
 		g->pos[REF_CH][1] = (ref_mm[1] - cy) * 1e-3f;
 		g->pos[REF_CH][2] = ref_mm[2] * 1e-3f;

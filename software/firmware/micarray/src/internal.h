@@ -14,11 +14,6 @@
 #define MICARRAY_NDSP 0
 #endif
 
-/* Dead-channel detection (a mic 40 dB below the loudest leaves the beamformer). Off for now. */
-#ifndef MICARRAY_DEAD_CHANNEL
-#define MICARRAY_DEAD_CHANNEL 0
-#endif
-
 #define MA_PI 3.14159265f
 #define MA_2PI 6.28318531f
 
@@ -148,8 +143,8 @@ struct geometry {
 	float pos[MICARRAY_CHANNELS][3];  /* metres from the Key array centre, by input channel */
 };
 
-/* Beamformer mics for @layout, leaving out the channels set in @skip. */
-void geometry_set(struct geometry *g, unsigned layout, unsigned skip);
+/* Beamformer mics for @layout. */
+void geometry_set(struct geometry *g, unsigned layout);
 /* Direction from lateral angle and elevation; x along the board, y up, z out of the front. */
 void direction_vector(float az_deg, float el_deg, float u[3]);
 void steering(const struct geometry *g, const float u[3], cf d[NBINS][MICARRAY_CHANNELS]);
@@ -239,8 +234,6 @@ struct micarray {
 	struct doa doa;
 	struct mvdr mvdr;
 	struct postfilter post;
-	float level[MICARRAY_CHANNELS]; /* smoothed band power per channel */
-	unsigned dead;                  /* channels left out of the beamformer */
 	int32_t raw_delay[FRAME_N];     /* raw path aligned with the STFT path */
 	unsigned raw_pos;
 	float fade; /* 1 outputs the STFT path, 0 the raw path */
