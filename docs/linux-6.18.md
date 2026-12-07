@@ -135,12 +135,13 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 - `KVC1` 和当前设置相同时不重新配置，音频桥可以每秒重发一次来读强度。固件启动时用库的默认设置（指向性开、自动降噪、强度 40、`key4`）。
 - `full_supported` 为 0 表示固件只有原始路径（GCC 构建）。完整处理要用 XCC 构建：`make -C software/firmware/t113-amp XCC=1 O=<输出目录> <输出目录>/hifi4-echo.elf`，前提是装好 XtensaTools RI-2020.4 并运行过 `software/firmware/micarray/hifi4/xcc.sh ndsp`。Buildroot 里跑不了 XCC，构建镜像时把 `KVMPANEL_AMP_HIFI4_ELF` 设为这个 ELF 的路径，包会装它而不是 GCC 版本。
 - 板级 DT 的 `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`），放约 100 KB 的处理状态和 32 KB 栈；已重编组合与 DVFS DTB，反编译对比只有这一项变化，基础和 DSI DTB 不变。不与 vring、buffer 和 FEL 镜像重叠。
-- 固件新增窗口溢出向量、数据缓存初始化和 0x60000000 区的写回缓存映射，私有数据经缓存访问，vring 和 buffer 仍不缓存。内存布局和模拟器验证见库的说明。
+- 固件新增窗口溢出向量、数据缓存初始化和 0x60000000 区的写回缓存映射，私有数据经缓存访问，vring 和 buffer 仍不缓存。启动时写 CPENABLE（全开）、FCR、FSR 和 PREFCTL，这几个寄存器在这颗核的配置里没有确定的复位值。内存布局和模拟器验证见库的说明。
+- 异常记录：HiFi4 遇到意外异常或中断时停住，并在不缓存的 `0x4fc00f00` 写 6 个字：`0x5845564b`（"KVEX"）、向量偏移（`0x1fc` 为内核异常，`0x23c` 为双重异常）、EXCCAUSE、EPC1、EXCVADDR、DEPC。启动时清零。HiFi4 不响应时在 Linux 上用 `devmem 0x4fc00f00 32`（依次加 4）读取；EPC1 可用 `xt-addr2line` 或 `nm` 对照固件 ELF。
 - 待实板验证：HiFi4 在新地址映射和缓存下能启动并收发，1 MB 预留生效，XCC 固件的实际负载（模拟器理想值约 40 MHz，峰值块约 55 MHz，DDR 缓存未命中约再多 3.5–5.5%），以及 1600 包/秒下不丢包。
 
 在 KVM 的「USB 功能」启用麦克风并应用后，Windows 10 1703 及以上可用内置 USB Audio 2.0 驱动识别 KVMPanel 麦克风。首次启动默认启用麦克风，默认组合合计 **5 IN / 1 OUT**。麦克风功能占一个等时 IN，USB 音频 OUT 和控制中断端点均关闭。合并鼠标后，麦克风与 NCM、RNDIS 或 ACM 同开仍需 6 个 IN，须再释放一个 IN。Dashboard 显示音频桥的启动、就绪和不可用状态。「就绪」表示桥已向 USB 音频播放进程送出 PCM。 [Windows USB Audio 2.0 驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers)
 
-使用包含本次 HiFi4 固件和 ALSA 工具的镜像。首次上板先测 PB12，用 `arecord -c 4` 分别对着四个声孔录音，核对 PCM 声道顺序、纯风扇和说话时的电平，并确认 1600 包/秒的 RPMsg 交换不丢帧。随后在 Windows 选择 KVMPanel 输入，验证录音、停止重开、USB 重枚举和默认组合的键鼠、遥测、虚拟介质。HiFi4 降噪候选是带语音保护的 NLMS。用参考通道估计与主通道相关的风扇噪声，人声出现时冻结自适应并降低抵消量。装好外壳后，用四路实录比较平均、单路和波束形成的效果，再定参数；需要背面参考麦克风时再贴 Core U6，并改接到空闲时隙。 [镜像准备](../software/os/debian/README.md)
+使用包含本次 HiFi4 固件和 ALSA 工具的镜像。首次上板先测 PB12，用 `arecord -c 4` 分别对着四个声孔录音，核对 PCM 声道顺序、纯风扇和说话时的电平，并确认 1600 包/秒的 RPMsg 交换不丢帧。随后在 Windows 选择 KVMPanel 输入，验证录音、停止重开、USB 重枚举和默认组合的键鼠、遥测、虚拟介质。HiFi4 按方向跟踪、MVDR 和后滤波处理（见库的说明），指向性关时输出四路平均后抽取的原始路径。Core U6 和 Key U1 在 DATA1 的同一时隙，二者只贴一颗：贴 U1 时布局用 `key4`，拆 U1、贴 U6 时用 `key3_ref`，ch2 变成背面参考麦，它在 2 kHz 以下作为 MVDR 的一路，用来抵消显卡噪声。布局必须和实际贴的麦克风一致；库不再自动检测坏掉或没贴的通道，布局设错时 MVDR 会用错误的几何。装好外壳后，用四路实录比较原始路径和指向性处理，再定参数。 [镜像准备](../software/os/debian/README.md)
 
 ## LT8619C 和并行 CSI
 

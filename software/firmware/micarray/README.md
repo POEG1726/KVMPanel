@@ -102,26 +102,29 @@ make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 �
 | 地址 | 内容 |
 |---|---|
 | `0x00400000` IRAM，64 KB | 窗口异常向量、启动代码和全部指令 |
-| `0x4fc00000`，4 KB，不缓存 | resource table，Linux 会改写其中的状态字 |
+| `0x4fc00000`，4 KB，不缓存 | resource table（Linux 会改写其中的状态字）；`0x4fc00f00` 起 6 个字是异常记录 |
 | `0x6fc01000`（物理 `0x4fc01000`），到 1 MB 为止，写回缓存 | 只读常量、状态缓冲区（浮点 128 KB，定点 2 KB）、栈（XCC 32 KB，GCC 4 KB） |
 
 - `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`）。下面紧挨的是 `0x4fb10000` 起的 HiFi4 vring 和 buffer，FEL 镜像在 `0x42000000`、`0x43000000` 和 `0x43400000` 起的 initramfs，都不重叠。
 - 缓存：启动代码先按索引作废整个数据缓存，再把 0x40000000 区（DDR）设为不缓存，用于 vring、RPMsg buffer 和 resource table；再把 0x60000000 区映射到同一段 DDR，属性 4（写回）。固件私有数据都链接在后者，ELF 按物理地址加载，Linux remoteproc 用 `p_paddr` 写入。两个视图不访问同一行，共享数据不需要刷缓存。RPMsg 包按 32 位字从不缓存区读入。
 - 只读常量不放 IRAM：IRAM 一般只支持 32 位字读写，字节读、`lsi` 和 HiFi 宽读写不保证可用。
-- 这颗核只有 32 个地址寄存器，call8 四层就会溢出，库的调用更深。启动代码设置 `VECBASE` 并提供标准的窗口溢出/回填处理，其他向量原地循环。`_start` 用 call4 进入 `echo_run`，根帧溢出时不读调用者的栈指针。
+- 这颗核只有 32 个地址寄存器，call8 四层就会溢出，库的调用更深。启动代码设置 `VECBASE` 并提供标准的窗口溢出/回填处理。`_start` 用 call4 进入 `echo_run`，根帧溢出时不读调用者的栈指针。
+- 其他向量（中断、NMI、内核、用户、双重异常）把 `"KVEX"`、向量偏移、EXCCAUSE、EPC1、EXCVADDR、DEPC 写到 `0x4fc00f00`，然后停住。Linux 可用 `devmem` 读，见 [麦克风与 USB 音频](../../../docs/linux-6.18.md#麦克风与-usb-音频)。
+- CPENABLE、FCR、FSR 和 PREFCTL 在核心配置里没有确定的复位值（模拟器恰好把 CPENABLE 复位成 0x3）。启动代码照 xtos 写 CPENABLE = 0xff（FPU 和 HiFi4 引擎是协处理器 1）、FCR = FSR = 0（就近舍入，不开浮点异常）、PREFCTL = 0x44（预取开，非激进）。没有这一步，第一条浮点或 HiFi 指令会触发 Coprocessor1Disabled。GCC 的汇编器不认识 FCR/FSR，这两条用字节写出。
 - 栈：`xt-run` 的 stackuse 客户端测得测试程序在模拟器上最深用 9600 字节（含 printf 和测试框架）。另一分支给 `spp_update`、`postfilter_update` 加块缓冲后约再多 5 KB，32 KB 留有余量。
 
 | 构建 | .text（IRAM 64 KB 内） | 常量 | resource table | bss（含状态和栈） |
 |---|---|---|---|---|
-| GCC，`MICARRAY_FLOAT=0` | 6906 B | 124 B | 88 B | 6672 B |
-| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 28577 B | 48 B | 88 B | 164368 B |
+| GCC，`MICARRAY_FLOAT=0` | 6998 B | 124 B | 88 B | 6672 B |
+| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 28673 B | 48 B | 88 B | 164368 B |
 
 模拟器验证：
 - 一个小程序在 `xt-run --mem_model` 中按启动代码的方式设置 TLB，确认 0x6 区读到 0x4 区写入的数据，写回前不缓存视图仍是旧值，`dhwb` 后可见，`dhi` 后重新读入。
 - 主机测试 `test/mic_test.c` 用 xt-clang 编译后在 `xt-run` 中运行，全部通过。
-- 用 `xt-gdb` 在模拟器里运行真实的 XCC 和 GCC 固件 ELF：从复位向量跳到 `_start`，按 Linux 的方式准备 vring，先发 `KVC1`（指向性关），再连续发 120 个 `KVA2`。两份固件的 `KVK1` 能力位分别为 1 和 0，最后一个 `KVO2` 回复 34 字节，30 字节样本与电脑上直接调用库的结果逐字节相同。这次运行没有打开缓存模型。
+- 用 `xt-gdb` 在模拟器里运行真实的 XCC 和 GCC 固件 ELF：从复位向量跳到 `_start`，并把 CPENABLE 先清零，按 Linux 的方式准备 vring，先发 `KVC1`（指向性关），再连续发 120 个 `KVA2`。两份固件的 `KVK1` 能力位分别为 1 和 0，最后一个 `KVO2` 回复 34 字节，30 字节样本与电脑上直接调用库的结果逐字节相同，异常记录为 0。这次运行没有打开缓存模型。
+- 在 `echo_run` 入口把 CPENABLE 清零再继续，固件在 `decim_design` 的第一条浮点指令进入内核异常向量，异常记录为 `KVEX`、`0x1fc`、EXCCAUSE 33（Coprocessor1Disabled）、EPC1 = `decim_design+3`。
 
-以下没有在实板验证：HiFi4 的 DTLB 区域映射和写回缓存、窗口向量、1 MB `dsp_data` 预留，以及实际的处理负载。
+以下没有在实板验证：HiFi4 的 DTLB 区域映射和写回缓存、窗口向量、协处理器和 PREFCTL 的初始化、异常记录、1 MB `dsp_data` 预留，以及实际的处理负载。
 
 `MICARRAY_TEST` 下的 `micarray_test_process()` 让人声和噪声分量按同样的权重单独处理，用来计算输出 SNR 和失真。
 

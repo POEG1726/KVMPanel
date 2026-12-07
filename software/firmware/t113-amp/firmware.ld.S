@@ -55,6 +55,11 @@ SECTIONS
 	.resource_table : ALIGN(8) {
 		KEEP(*(.resource_table))
 	} > ram :data
+#ifdef HIFI4
+	/* Six uncached words for the exception record (hifi4-start.S). */
+	__exc_diag = ORIGIN(ram) + 0xf00;
+	ASSERT(ADDR(.resource_table) + SIZEOF(.resource_table) <= __exc_diag, "resource table overlaps the exception record")
+#endif
 
 	.data : ALIGN(8) {
 		*(.data .data.* .sdata .sdata.*)

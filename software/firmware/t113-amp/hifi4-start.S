@@ -80,21 +80,31 @@ _vectors:
 	l32e a11, a11, -20
 	rfwu
 
-	/* Level 2-4, NMI, kernel, user and double exception vectors. */
+	/*
+	 * Level 2-4, NMI, kernel, user and double exception vectors: pass the
+	 * vector offset in a0 and leave a record for Linux (exc_common).
+	 */
 	.org 0x17c
-1:	j 1b
+	movi a0, 0x17c
+	j exc_common
 	.org 0x19c
-1:	j 1b
+	movi a0, 0x19c
+	j exc_common
 	.org 0x1bc
-1:	j 1b
+	movi a0, 0x1bc
+	j exc_common
 	.org 0x1dc
-1:	j 1b
+	movi a0, 0x1dc
+	j exc_common
 	.org 0x1fc
-1:	j 1b
+	movi a0, 0x1fc
+	j exc_common
 	.org 0x21c
-1:	j 1b
+	movi a0, 0x21c
+	j exc_common
 	.org 0x23c
-1:	j 1b
+	movi a0, 0x23c
+	j exc_common
 
 	.section .text.boot, "ax"
 	.literal_position
@@ -110,6 +120,27 @@ _start:
 	wsr a2, ps
 	movi a2, _vectors
 	wsr a2, vecbase
+	/*
+	 * CPENABLE, FCR, FSR and PREFCTL have no defined reset value in this
+	 * core config. Enable every coprocessor as xtos does (the FPU and the
+	 * HiFi4 engine are coprocessor 1), clear FCR (round to nearest, no
+	 * traps) and FSR, and set the xtos prefetch default 0x44 (enabled, not
+	 * aggressive). Numbers: CPENABLE 224, PREFCTL 40, FCR 232, FSR 233.
+	 */
+	movi a2, 0xff
+	wsr a2, 224
+	movi a2, 0x44
+	wsr a2, 40
+	rsync
+	movi a2, 0
+#ifdef __clang__
+	wur.fcr a2
+	wur.fsr a2
+#else
+	/* The GCC overlay has no FPU, so its assembler rejects these registers. */
+	.byte 0x20, 0xe8, 0xf3	/* wur.fcr a2 */
+	.byte 0x20, 0xe9, 0xf3	/* wur.fsr a2 */
+#endif
 	rsync
 
 	/*
@@ -147,7 +178,41 @@ _start:
 	addi a5, a2, 4
 	wdtlb a5, a4
 	dsync
+	/* Clear the exception record left by an earlier run. */
+	movi a3, __exc_diag
+	movi a2, 0
+	s32i a2, a3, 0
+	s32i a2, a3, 4
+	s32i a2, a3, 8
+	s32i a2, a3, 12
+	s32i a2, a3, 16
+	s32i a2, a3, 20
+	memw
 	movi a1, __stack_top
 	/* call4: the root frame then never spills its a4-a7 through a bogus caller sp. */
 	call4 echo_run
+1:	j 1b
+
+/*
+ * Unexpected exception or interrupt: store the vector offset, EXCCAUSE,
+ * EPC1, EXCVADDR and DEPC in the uncached block __exc_diag (0x4fc00f00 in
+ * dsp_data), then "KVEX" in its first word, and stop. Linux reads it with
+ * devmem. The registers are not restored: this never returns.
+ */
+	.balign 4
+exc_common:
+	movi a1, __exc_diag
+	s32i a0, a1, 4
+	rsr a3, exccause
+	s32i a3, a1, 8
+	rsr a3, epc1
+	s32i a3, a1, 12
+	rsr a3, excvaddr
+	s32i a3, a1, 16
+	rsr a3, depc
+	s32i a3, a1, 20
+	memw
+	movi a2, 0x5845564b
+	s32i a2, a1, 0
+	memw
 1:	j 1b
