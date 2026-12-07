@@ -5,6 +5,7 @@
 #   xcc.sh ndsp                    build NatureDSP 5.10 into $WORK/ndsp
 #   xcc.sh bench [ndsp] [blocks]   cycles per 10 ms block, four modes (ndsp 0 or 1)
 #   xcc.sh test <name>...          run host tests (test_raw, ...) on the simulator
+#   xcc.sh replay [ndsp]           compare the library against PC vectors (make vectors)
 #
 # The cycle-accurate simulator runs at a few MHz; the tests use --turbo and
 # still take minutes (test_raw), 40 min (test_array) or hours (test_postfilter),
@@ -52,6 +53,22 @@ bench() {
 	done
 }
 
+replay() {
+	local use=${1:-1} dir=$OUT/replay-ndsp${1:-1}
+	local flags="-std=gnu11 -DMICARRAY_FLOAT=1 -DMICARRAY_NDSP=$use -I$LIB/include -I$LIB/src -I$LIB/test -I$NDSP/library/include"
+	lsp_big
+	rm -rf "$dir"
+	mkdir -p "$dir"
+	for s in "$LIB"/src/*.c; do
+		$CC -O3 $flags -c "$s" -o "$dir/$(basename "$s" .c).o"
+	done
+	$CC -O2 $flags -c "$LIB/test/replay.c" -o "$dir/replay.o"
+	$CC -mlsp=$OUT/lsp-big "$dir"/*.o $([ "$use" = 1 ] && echo "$NDSP_A") -lm -o "$dir/replay"
+	cd "$LIB"
+	# The vectors sit next to speech.wav: ../../../build/micarray from here.
+	time xt-run $CORE --turbo "$dir/replay" ../../../build/micarray/vectors
+}
+
 lsp_big() {
 	local lsp=$OUT/lsp-big
 	rm -rf "$lsp"
@@ -77,5 +94,6 @@ case "$1" in
 ndsp) ndsp ;;
 bench) shift; bench "$@" ;;
 test) shift; tests "$@" ;;
+replay) shift; replay "$@" ;;
 *) sed -n '3,12p' "$0"; exit 1 ;;
 esac

@@ -82,7 +82,7 @@ software/firmware/micarray/hifi4/xcc.sh test test_raw  # 电脑端测试放到�
 
 剩下的大头：MVDR 约 15 MHz，两条抽取约 8 MHz。MVDR 再改成 `xtfloatx2` 两路浮点还能省一些，但现在已远低于 600 MHz 上限，暂不做。
 
-模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过；`test_postfilter` 在 `--turbo` 下要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件）。
+模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过。`test_postfilter` 原先在模拟器上要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件），现在改用重放流程：电脑端（WSL）`make vectors` 生成 raw/s0/s40/auto/ref 五组 4 秒场景的输入和电脑端输出到 `build/micarray/vectors`，再用 `hifi4/xcc.sh replay 1`（或 `0`）在模拟器上只跑处理并和电脑端结果比对。判据：raw 路径逐位相同，其余各组残差 10·log10(Σdiff²/Σout²) ≤ −40 dB。实测 `replay 1` 和 `replay 0` 各约 8.5 分钟，五组全过：raw 差 0 LSB，其余残差 −90 ～ −94 dB，单点最大差 3 ～ 7 LSB。
 
 周期数是理想情况。数据手册写 HiFi4 只有 64 KB I-RAM 和 64 KB D-RAM，核心配置写 IRAM0、DRAM0、DRAM1 各 128 KB，待核实；如果实际只有 64 KB，约 100 KB 的状态要放 DDR 经 32 KB 数据缓存访问，周期会增加。
 
