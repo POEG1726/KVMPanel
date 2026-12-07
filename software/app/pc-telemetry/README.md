@@ -22,6 +22,8 @@ Get-Content .\build\pc-telemetry\probe.json -Raw | ConvertFrom-Json
 
 在托盘菜单打开 KVMPanel USB 设置。用板端账号登录，初始账号可从这里更换密码。亮度、方向、息屏、告警阈值、指标、FUNC、KVM 和 USB 功能使用板端同一套设置。USB 页面保存后显示待应用状态，应用完成后自动重连和读取生效配置。遥测采集可以单独关闭，管理仍走 USB。 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)
 
+设置窗口下方的麦克风阵列分组有 **启用指向性**、**自适应降噪**、**降噪强度** 滑条（0–100，拖动按 5 对齐，旁边显示当前数值）和 **麦克风配置** 下拉框（**4 颗 Key 麦** 或 **3 颗 Key 麦 + 参考麦**）。未启用指向性时降噪选项不可用，启用自适应降噪时强度滑条不可用并把数值显示为 **自动 NN**，此时 NN 取板端 `microphone_status` 回报的实际生效强度。板端 DSP 固件无法运行阵列音频路径时只输出原始音频，并在 `microphone_status` 里回报 `raw_only`，分组旁显示 **板端仅支持原始音频**。保存只提交改动过的麦克风字段。
+
 ## Download/COMM USB 升级
 
 把 Windows PC 接到板上的 **Download/COMM** 数据口，在托盘菜单或遥测设置窗口打开 **USB 升级**。保持板端 USB 管理开启，输入有更新权限的 KVMPanel 账号和密码，再选择升级包。应用包使用 `.tar`，最大 256 MiB。系统包使用 `.kvs`，最大 1536 MiB。AUX-PWR / DBG 用于供电和调试。 [Debian 镜像](../../os/debian/README.md)

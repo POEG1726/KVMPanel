@@ -6,6 +6,7 @@
 
 #include "companion_ui.h"
 #include "../dashboard/lvgl/third_party/cjson/cJSON.h"
+#include <commctrl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,8 +18,10 @@ enum {
     IDC_SLEEP, IDC_LANGUAGE, IDC_SHORT, IDC_LONG, IDC_PAGES, IDC_START,
     IDC_THRESHOLDS, IDC_HIDDEN, IDC_REMOTE, IDC_NET_MODE, IDC_SAVE, IDC_USB_APPLY,
     IDC_NEW_LABEL, IDC_NEW_PASSWORD, IDC_PASSWORD_CHANGE,
-    IDC_USB_FIRST = 450, SETTINGS_TEXT = 4096, TOKEN_SIZE = 128,
+    IDC_USB_FIRST = 450, IDC_MIC_DIR = 460, IDC_MIC_AUTO, IDC_MIC_STRENGTH, IDC_MIC_VALUE,
+    IDC_MIC_LAYOUT, IDC_MIC_RAW, SETTINGS_TEXT = 4096, TOKEN_SIZE = 128,
 };
+enum { MIC_DEFAULT_STRENGTH = 40, MIC_STRENGTH_STEP = 5 };
 typedef enum { JOB_NONE, JOB_LOGIN, JOB_PASSWORD, JOB_GET, JOB_SAVE, JOB_APPLY, JOB_VERIFY } Operation;
 typedef struct {
     Operation operation;
@@ -38,6 +41,8 @@ static const char *const pages[] = {"home", "ai", "apps", "media"};
 static const wchar_t *const page_labels[] = {L"主页", L"AI 用量", L"应用资源", L"媒体"};
 static const char *const modes[] = {"ncm", "rndis"};
 static const wchar_t *const mode_labels[] = {L"NCM", L"RNDIS"};
+static const char *const layouts[] = {"key4", "key3_ref"};
+static const wchar_t *const layout_labels[] = {L"4 颗 Key 麦", L"3 颗 Key 麦 + 参考麦"};
 static const struct { const char *key; const wchar_t *name; } usb_options[] = {
     {"keyboard", L"键盘"}, {"mouse_rel", L"相对鼠标"}, {"mouse_abs", L"绝对鼠标"},
     {"mouse_merge", L"合并鼠标"}, {"storage", L"虚拟介质"}, {"net", L"USB 网络"},
@@ -48,6 +53,9 @@ static HWND owner, window, status, usb_state;
 static HANDLE worker_wake;
 static UINT dpi;
 static cJSON *current;
+static MicSettings mic_before;
+static BOOL mic_effective_known;
+static int mic_effective;
 static BOOL busy, needs_password;
 static SRWLOCK lock = SRWLOCK_INIT;
 static Message request, reply;
@@ -122,6 +130,8 @@ static void add_combo(int id, int x, int y, int width, const wchar_t *const *nam
     SendMessageW(combo, CB_SETCURSEL, 0, 0);
 }
 
+static void enable_audio_controls(void);
+
 static void enable_controls(void)
 {
     const BOOL ready = current && !busy && !needs_password;
@@ -133,6 +143,7 @@ static void enable_controls(void)
     ShowWindow(GetDlgItem(window, IDC_NEW_PASSWORD), needs_password ? SW_SHOW : SW_HIDE);
     ShowWindow(GetDlgItem(window, IDC_PASSWORD_CHANGE), needs_password ? SW_SHOW : SW_HIDE);
     EnableWindow(GetDlgItem(window, IDC_PASSWORD_CHANGE), needs_password && !busy);
+    enable_audio_controls();
 }
 
 /** Create the settings sheet using standard Windows controls. */
@@ -186,11 +197,29 @@ static void create_controls(void)
                     IDC_USB_FIRST + (int)i, 18 + (int)(i % 3) * 177,
                     340 + (int)(i / 3) * 26, 162, 22);
     usb_state = add_control(L"STATIC", L"", 0, 0, 18, 421, 530, 57);
-    add_control(L"STATIC", L"新密码", 0, IDC_NEW_LABEL, 18, 488, 56, 20);
-    add_edit(IDC_NEW_PASSWORD, 76, 484, 134, ES_PASSWORD, 256);
-    add_button(L"修改出厂密码", IDC_PASSWORD_CHANGE, 219, 482, 105);
-    add_button(L"保存设置", IDC_SAVE, 329, 482, 106);
-    add_button(L"应用 USB", IDC_USB_APPLY, 445, 482, 106);
+    add_label(L"麦克风阵列", 18, 489, 90);
+    add_control(L"STATIC", L"板端仅支持原始音频", SS_RIGHT, IDC_MIC_RAW, 400, 489, 150, 20);
+    ShowWindow(GetDlgItem(window, IDC_MIC_RAW), SW_HIDE);
+    add_control(L"BUTTON", L"启用指向性", WS_TABSTOP | BS_AUTOCHECKBOX, IDC_MIC_DIR, 18, 511, 105, 23);
+    add_control(L"BUTTON", L"自适应降噪", WS_TABSTOP | BS_AUTOCHECKBOX, IDC_MIC_AUTO, 135, 511, 100, 23);
+    const INITCOMMONCONTROLSEX bars = {.dwSize = sizeof(bars), .dwICC = ICC_BAR_CLASSES};
+    InitCommonControlsEx(&bars);
+    add_label(L"降噪强度", 252, 513, 68);
+    add_control(TRACKBAR_CLASSW, L"", WS_TABSTOP | TBS_HORZ | TBS_NOTICKS, IDC_MIC_STRENGTH,
+                322, 509, 170, 26);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETRANGEMIN, FALSE, 0);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETRANGEMAX, FALSE, 100);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETLINESIZE, 0, MIC_STRENGTH_STEP);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETPAGESIZE, 0, MIC_STRENGTH_STEP);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETPOS, TRUE, MIC_DEFAULT_STRENGTH);
+    add_control(L"STATIC", L"", SS_RIGHT, IDC_MIC_VALUE, 498, 513, 42, 20);
+    add_label(L"麦克风配置", 18, 547, 77);
+    add_combo(IDC_MIC_LAYOUT, 96, 543, 190, layout_labels, _countof(layout_labels));
+    add_control(L"STATIC", L"新密码", 0, IDC_NEW_LABEL, 18, 588, 56, 20);
+    add_edit(IDC_NEW_PASSWORD, 76, 584, 134, ES_PASSWORD, 256);
+    add_button(L"修改出厂密码", IDC_PASSWORD_CHANGE, 219, 582, 105);
+    add_button(L"保存设置", IDC_SAVE, 329, 582, 106);
+    add_button(L"应用 USB", IDC_USB_APPLY, 445, 582, 106);
     enable_controls();
 }
 
@@ -252,6 +281,110 @@ static cJSON *get_json(int id)
     return json;
 }
 
+static int clamp_percent(int value)
+{
+    return value < 0 ? 0 : (value > 100 ? 100 : value);
+}
+
+/** Take the microphone array section from a board config, keeping board defaults when absent. */
+void mic_settings_read(const cJSON *config, MicSettings *out)
+{
+    out->directional = TRUE;
+    out->denoise_auto = TRUE;
+    out->strength = MIC_DEFAULT_STRENGTH;
+    out->key3_ref = FALSE;
+    const cJSON *mic = cJSON_GetObjectItemCaseSensitive(config, "microphone");
+    if (!cJSON_IsObject(mic))
+        return;
+    const cJSON *flag = cJSON_GetObjectItemCaseSensitive(mic, "directional");
+    if (cJSON_IsBool(flag))
+        out->directional = cJSON_IsTrue(flag);
+    flag = cJSON_GetObjectItemCaseSensitive(mic, "denoise_auto");
+    if (cJSON_IsBool(flag))
+        out->denoise_auto = cJSON_IsTrue(flag);
+    const cJSON *strength = cJSON_GetObjectItemCaseSensitive(mic, "denoise_strength");
+    if (cJSON_IsNumber(strength))
+        out->strength = clamp_percent((int)cJSON_GetNumberValue(strength));
+    const char *layout = string_item(mic, "layout");
+    out->key3_ref = layout && strcmp(layout, layouts[1]) == 0;
+}
+
+/** Send only the microphone fields the operator changed so other clients' edits survive. */
+cJSON *mic_settings_patch(const MicSettings *before, const MicSettings *now)
+{
+    cJSON *patch = cJSON_CreateObject();
+    if (!patch)
+        return NULL;
+    if (before->directional != now->directional)
+        cJSON_AddBoolToObject(patch, "directional", now->directional);
+    if (before->denoise_auto != now->denoise_auto)
+        cJSON_AddBoolToObject(patch, "denoise_auto", now->denoise_auto);
+    if (before->strength != now->strength)
+        cJSON_AddNumberToObject(patch, "denoise_strength", now->strength);
+    if (before->key3_ref != now->key3_ref)
+        cJSON_AddStringToObject(patch, "layout", layouts[now->key3_ref ? 1 : 0]);
+    if (!patch->child) {
+        cJSON_Delete(patch);
+        return NULL;
+    }
+    return patch;
+}
+
+/** The board denoises with its array only while directional audio runs, and the manual level only
+ *  while the board is not choosing it itself. */
+void audio_controls_enabled(BOOL directional, BOOL denoise_auto, BOOL *strength_slider, BOOL *auto_box)
+{
+    if (auto_box)
+        *auto_box = directional;
+    if (strength_slider)
+        *strength_slider = directional && !denoise_auto;
+}
+
+/** Show the level the board applies itself while auto denoise runs, otherwise the slider level. */
+static void show_mic_strength(void)
+{
+    wchar_t text[24];
+    if (mic_effective_known && IsDlgButtonChecked(window, IDC_MIC_AUTO) == BST_CHECKED)
+        swprintf_s(text, _countof(text), L"自动 %d", mic_effective);
+    else
+        swprintf_s(text, _countof(text), L"%d",
+                   (int)SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_GETPOS, 0, 0));
+    SetDlgItemTextW(window, IDC_MIC_VALUE, text);
+}
+
+/** Grey the microphone controls the board cannot use for the selected audio path. */
+static void enable_audio_controls(void)
+{
+    BOOL slider, auto_box;
+    audio_controls_enabled(IsDlgButtonChecked(window, IDC_MIC_DIR) == BST_CHECKED,
+                           IsDlgButtonChecked(window, IDC_MIC_AUTO) == BST_CHECKED,
+                           &slider, &auto_box);
+    EnableWindow(GetDlgItem(window, IDC_MIC_STRENGTH), slider);
+    EnableWindow(GetDlgItem(window, IDC_MIC_AUTO), auto_box);
+    show_mic_strength();
+}
+
+/** Collect the microphone form into board configuration fields. */
+static void read_mic_controls(MicSettings *out)
+{
+    out->directional = IsDlgButtonChecked(window, IDC_MIC_DIR) == BST_CHECKED;
+    out->denoise_auto = IsDlgButtonChecked(window, IDC_MIC_AUTO) == BST_CHECKED;
+    out->strength = (int)SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_GETPOS, 0, 0);
+    out->key3_ref = SendDlgItemMessageW(window, IDC_MIC_LAYOUT, CB_GETCURSEL, 0, 0) == 1;
+}
+
+/** Show what the board reports about its microphone audio path next to the controls. */
+static void show_mic_status(const cJSON *data)
+{
+    const cJSON *mic_status = cJSON_GetObjectItemCaseSensitive(data, "microphone_status");
+    const cJSON *effective = cJSON_GetObjectItemCaseSensitive(mic_status, "effective_strength");
+    mic_effective_known = cJSON_IsNumber(effective);
+    if (mic_effective_known)
+        mic_effective = clamp_percent((int)cJSON_GetNumberValue(effective));
+    const BOOL raw_only = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(mic_status, "raw_only"));
+    ShowWindow(GetDlgItem(window, IDC_MIC_RAW), raw_only ? SW_SHOW : SW_HIDE);
+}
+
 /** Refresh the form from the selected board, keeping requested USB separate from applied USB. */
 static void read_settings(const cJSON *data)
 {
@@ -310,6 +443,13 @@ static void read_settings(const cJSON *data)
         CheckDlgButton(window, IDC_USB_FIRST + (int)i,
             cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(usb, usb_options[i].key))
             ? BST_CHECKED : BST_UNCHECKED);
+    mic_settings_read(cfg, &mic_before);
+    CheckDlgButton(window, IDC_MIC_DIR, mic_before.directional ? BST_CHECKED : BST_UNCHECKED);
+    CheckDlgButton(window, IDC_MIC_AUTO, mic_before.denoise_auto ? BST_CHECKED : BST_UNCHECKED);
+    SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETPOS, TRUE, mic_before.strength);
+    SendDlgItemMessageW(window, IDC_MIC_LAYOUT, CB_SETCURSEL, mic_before.key3_ref ? 1 : 0, 0);
+    show_mic_status(data);
+    enable_audio_controls();
     wchar_t applied_text[230] = L"当前启用：";
     for (unsigned i = 0; i < _countof(usb_options); ++i) {
         if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(applied, usb_options[i].key))) {
@@ -435,6 +575,11 @@ static cJSON *settings_patch(void)
         cJSON_AddBoolToObject(usb, usb_options[i].key,
             IsDlgButtonChecked(window, IDC_USB_FIRST + (int)i) == BST_CHECKED);
     cJSON_AddBoolToObject(kvm, "enabled", IsDlgButtonChecked(window, IDC_REMOTE) == BST_CHECKED);
+    MicSettings mic_now;
+    read_mic_controls(&mic_now);
+    cJSON *microphone = mic_settings_patch(&mic_before, &mic_now);
+    if (microphone)
+        cJSON_AddItemToObject(patch, "microphone", microphone);
     remove_equal(patch, current);
     if (!patch->child) {
         cJSON_Delete(root);
@@ -531,6 +676,22 @@ static LRESULT CALLBACK settings_proc(HWND peer_window, UINT message, WPARAM wp,
         ShowWindow(peer_window, SW_HIDE);
         return 0;
     }
+    if (message == WM_COMMAND && HIWORD(wp) == BN_CLICKED &&
+        (LOWORD(wp) == IDC_MIC_DIR || LOWORD(wp) == IDC_MIC_AUTO)) {
+        enable_audio_controls();
+        return 0;
+    }
+    if (message == WM_HSCROLL && GetDlgCtrlID((HWND)lp) == IDC_MIC_STRENGTH) {
+        int position = (int)SendDlgItemMessageW(peer_window, IDC_MIC_STRENGTH, TBM_GETPOS, 0, 0);
+        if (LOWORD(wp) == SB_THUMBTRACK || LOWORD(wp) == SB_THUMBPOSITION)
+            position = (SHORT)HIWORD(wp);
+        const int snapped = clamp_percent((position + MIC_STRENGTH_STEP / 2) / MIC_STRENGTH_STEP *
+                                          MIC_STRENGTH_STEP);
+        if (snapped != position)
+            SendDlgItemMessageW(peer_window, IDC_MIC_STRENGTH, TBM_SETPOS, TRUE, snapped);
+        show_mic_strength();
+        return 0;
+    }
     if (message == WM_COMMAND && !busy) {
         switch (LOWORD(wp)) {
         case IDC_LOGIN: queue_operation(JOB_LOGIN, login_request()); return 0;
@@ -554,7 +715,7 @@ void companion_ui_show(void)
             return;
         dpi = GetDpiForWindow(owner);
         const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
-        RECT size = {0, 0, scaled(568), scaled(512)};
+        RECT size = {0, 0, scaled(568), scaled(618)};
         AdjustWindowRectExForDpi(&size, style, FALSE, 0, dpi);
         window = CreateWindowW(class_name, L"KVMPanel USB 设置", style, CW_USEDEFAULT, CW_USEDEFAULT,
                                size.right - size.left, size.bottom - size.top, owner, NULL, instance, NULL);
@@ -812,6 +973,64 @@ int companion_update_test(void)
     }
     CloseHandle(cancel);
     return code;
+}
+
+/** Verify microphone defaults, the minimal patch fields and the control enabling rules. */
+int companion_audio_test(void)
+{
+    cJSON *config = cJSON_Parse("{\"panel\":{\"brightness\":50},\"usb\":{\"storage\":false}}");
+    if (!config)
+        return 1;
+    MicSettings now = {0}, before = {0};
+    mic_settings_read(config, &now);
+    cJSON_Delete(config);
+    if (!now.directional || !now.denoise_auto || now.strength != 40 || now.key3_ref)
+        return 2;
+
+    config = cJSON_Parse("{\"microphone\":{\"directional\":true,\"denoise_auto\":true,"
+                         "\"denoise_strength\":40,\"layout\":\"key4\"}}");
+    if (!config)
+        return 3;
+    mic_settings_read(config, &before);
+    cJSON_Delete(config);
+    if (!before.directional || !before.denoise_auto || before.strength != 40 || before.key3_ref)
+        return 4;
+    if (mic_settings_patch(&before, &before))
+        return 5;
+
+    now = before;
+    now.denoise_auto = FALSE;
+    now.strength = 70;
+    cJSON *patch = mic_settings_patch(&before, &now);
+    char *text = patch ? cJSON_PrintUnformatted(patch) : NULL;
+    const BOOL auto_patch = text &&
+        strcmp(text, "{\"denoise_auto\":false,\"denoise_strength\":70}") == 0;
+    free(text);
+    cJSON_Delete(patch);
+    if (!auto_patch)
+        return 6;
+
+    now = before;
+    now.key3_ref = TRUE;
+    patch = mic_settings_patch(&before, &now);
+    text = patch ? cJSON_PrintUnformatted(patch) : NULL;
+    const BOOL layout_patch = text && strcmp(text, "{\"layout\":\"key3_ref\"}") == 0;
+    free(text);
+    cJSON_Delete(patch);
+    if (!layout_patch)
+        return 7;
+
+    static const struct { BOOL directional, denoise_auto, slider, auto_box; } rules[] = {
+        {TRUE, TRUE, FALSE, TRUE}, {TRUE, FALSE, TRUE, TRUE},
+        {FALSE, TRUE, FALSE, FALSE}, {FALSE, FALSE, FALSE, FALSE},
+    };
+    for (unsigned i = 0; i < _countof(rules); ++i) {
+        BOOL slider = FALSE, auto_box = FALSE;
+        audio_controls_enabled(rules[i].directional, rules[i].denoise_auto, &slider, &auto_box);
+        if (slider != rules[i].slider || auto_box != rules[i].auto_box)
+            return 8 + (int)i;
+    }
+    return 0;
 }
 
 static UsbResult authorized_get(Usb *usb, cJSON **result, HANDLE cancel)

@@ -34,6 +34,7 @@ int main(void)
         {"HID host agent", host_agent_test},
         {"WinUSB transfer", usb_update_test},
         {"HID update enrollment", companion_update_test},
+        {"Microphone settings", companion_audio_test},
     };
     for (size_t i = 0; i < _countof(tests); ++i) {
         const int result = tests[i].run();
