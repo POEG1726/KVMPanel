@@ -58,6 +58,7 @@ int32_t soft_limit(int64_t v);
 #define DOA_K1 160
 #define DOA_PAIRS 6
 #define MAX_COMPS 2
+#define REF_CH 2 /* the Core back mic in MICARRAY_LAYOUT_KEY3_REF */
 
 typedef struct {
 	float re, im;
@@ -106,12 +107,14 @@ void stream_synth(const struct fft *f, const struct biquad hp[2], struct stream 
 float stream_pop(struct stream *s);
 
 struct geometry {
-	unsigned nmics;
+	unsigned nkey;  /* Key board slots: direction tracking and the presence beam */
+	unsigned nmics; /* beamformer slots: the Key mics, then the reference mic if any */
 	uint8_t mic[MICARRAY_CHANNELS]; /* input channels used by the beamformer */
 	float pos[MICARRAY_CHANNELS][3];  /* metres from the Key array centre, by input channel */
 };
 
-void geometry_set(struct geometry *g, unsigned layout);
+/* Beamformer mics for @layout, leaving out the channels set in @skip. */
+void geometry_set(struct geometry *g, unsigned layout, unsigned skip);
 /* Direction from lateral angle and elevation; x along the board, y up, z out of the front. */
 void direction_vector(float az_deg, float el_deg, float u[3]);
 void steering(const struct geometry *g, const float u[3], cf d[NBINS][MICARRAY_CHANNELS]);
@@ -129,7 +132,7 @@ void spp_update(struct spp *s, const cf Y[NBINS], const struct whine *w);
 
 /* Coil whine: a narrow peak in 2-6 kHz that persists while drifting slowly. */
 struct whine {
-	unsigned bin, run;
+	unsigned bin, run, miss;
 	int active;
 };
 
@@ -137,6 +140,8 @@ void whine_reset(struct whine *w);
 void whine_update(struct whine *w, const cf Y[NBINS]);
 /* 1 when bin @k is on the tracked whine or its second harmonic. */
 int whine_covers(const struct whine *w, unsigned k);
+/* 1 when bin @k is within @width bins of the whine, or twice that of its harmonic. */
+int whine_within(const struct whine *w, unsigned k, unsigned width);
 
 struct doa {
 	float map[DOA_POINTS];   /* this frame's normalised SRP-PHAT */
@@ -163,6 +168,22 @@ void mvdr_reset(struct mvdr *v, const struct geometry *g, const cf d[NBINS][MICA
 void mvdr_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
 		 const float p[NBINS], const cf d[NBINS][MICARRAY_CHANNELS]);
 void mvdr_apply(const struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS], cf Y[NBINS]);
+
+/* Post-filter on the beam output: its own noise estimate, decision-directed
+ * Wiener gain shaped by the strength, whine notch and automatic strength. */
+struct postfilter {
+	struct spp spp;
+	float g[NBINS];    /* gain for this frame */
+	float prev[NBINS]; /* last frame's speech power over noise */
+	float speech, noise; /* smoothed band powers for the automatic strength */
+	float snr_db;      /* their ratio, 300-3400 Hz */
+	float s_auto;
+};
+
+void postfilter_reset(struct postfilter *p);
+/* Gains for strength @s (0..1) and the automatic strength for later frames. */
+void postfilter_update(struct postfilter *p, const cf Y[NBINS], const struct whine *w, float s);
+void postfilter_apply(const struct postfilter *p, cf Y[NBINS]);
 #endif
 
 struct micarray {
@@ -182,6 +203,12 @@ struct micarray {
 	float pd[NBINS]; /* presence with whine bins removed, for DOA and covariance */
 	struct doa doa;
 	struct mvdr mvdr;
+	struct postfilter post;
+	float level[MICARRAY_CHANNELS]; /* smoothed band power per channel */
+	unsigned dead;                  /* channels left out of the beamformer */
+	int32_t raw_delay[FRAME_N];     /* raw path aligned with the STFT path */
+	unsigned raw_pos;
+	float fade; /* 1 outputs the STFT path, 0 the raw path */
 #ifdef MICARRAY_TEST
 	struct stream comp[MAX_COMPS];
 #endif

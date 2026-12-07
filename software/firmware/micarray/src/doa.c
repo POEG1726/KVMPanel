@@ -21,8 +21,10 @@
 static const float key_mm[MICARRAY_CHANNELS][2] = {
 	{ 45.762f, 13.209f }, { 67.309f, 1.779f }, { 2.668f, 1.779f }, { 24.215f, 13.209f },
 };
+/* Core U6 in the same frame: on the main board back, port facing the rear. */
+static const float ref_mm[3] = { 39.96f, 103.665f, -1.0f };
 
-void geometry_set(struct geometry *g, unsigned layout)
+void geometry_set(struct geometry *g, unsigned layout, unsigned skip)
 {
 	float cx = 0, cy = 0;
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
@@ -34,10 +36,17 @@ void geometry_set(struct geometry *g, unsigned layout)
 		g->pos[ch][1] = (key_mm[ch][1] - cy) * 1e-3f;
 		g->pos[ch][2] = 0;
 	}
-	g->nmics = 0;
+	g->nkey = 0;
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
-		if (layout != MICARRAY_LAYOUT_KEY3_REF || ch != 2)
-			g->mic[g->nmics++] = (uint8_t)ch;
+		if ((layout != MICARRAY_LAYOUT_KEY3_REF || ch != REF_CH) && !(skip >> ch & 1))
+			g->mic[g->nkey++] = (uint8_t)ch;
+	g->nmics = g->nkey;
+	if (layout == MICARRAY_LAYOUT_KEY3_REF && !(skip >> REF_CH & 1)) {
+		g->pos[REF_CH][0] = (ref_mm[0] - cx) * 1e-3f;
+		g->pos[REF_CH][1] = (ref_mm[1] - cy) * 1e-3f;
+		g->pos[REF_CH][2] = ref_mm[2] * 1e-3f;
+		g->mic[g->nmics++] = REF_CH;
+	}
 }
 
 /* Lateral angle and elevation: u = (sin az, sin el, sqrt(1 - ...)). The planar
@@ -74,8 +83,8 @@ void doa_grid(unsigned point, float *az_deg, float *el_deg)
 void doa_reset(struct doa *d, const struct geometry *g)
 {
 	d->npairs = 0;
-	for (unsigned a = 0; a < g->nmics; a++)
-		for (unsigned b = a + 1; b < g->nmics; b++) {
+	for (unsigned a = 0; a < g->nkey; a++)
+		for (unsigned b = a + 1; b < g->nkey; b++) {
 			d->pair[d->npairs][0] = (uint8_t)a;
 			d->pair[d->npairs][1] = (uint8_t)b;
 			d->npairs++;
@@ -103,7 +112,7 @@ void doa_reset(struct doa *d, const struct geometry *g)
 int doa_update(struct doa *d, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS], const float p[NBINS],
 	       float band_snr, const cf rn[NBINS][MICARRAY_CHANNELS][MICARRAY_CHANNELS])
 {
-	if (band_snr < DOA_GATE)
+	if (band_snr < DOA_GATE || !d->npairs)
 		return 0;
 	float weight = 0;
 	for (unsigned k = DOA_K0; k <= DOA_K1; k++)

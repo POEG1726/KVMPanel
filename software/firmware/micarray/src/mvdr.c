@@ -5,7 +5,9 @@
  * Author: @POEG1726
  *
  * Presence-weighted noise covariance and MVDR weights with diagonal loading
- * and a white-noise-gain floor of -10 dB.
+ * and a white-noise-gain floor of -10 dB. With the reference layout the Core
+ * back mic is one more slot below 2 kHz: the distortionless constraint keeps
+ * the speech it also hears, so it only helps to cancel the GPU.
  */
 
 #include "internal.h"
@@ -15,6 +17,12 @@
 #define LOADING 1e-3f
 #define MVDR_LOAD_STEPS 4 /* loading x1, x4, x16, x64 */
 #define WNG_MAX_NORM 10.0f /* |w|^2 <= 10 */
+#define REF_K 64 /* the reference mic joins below 2 kHz, where the board does not shadow it */
+
+static unsigned slots(const struct geometry *g, unsigned k)
+{
+	return k < REF_K ? g->nmics : g->nkey;
+}
 
 static inline cf cmul(cf a, cf b)
 {
@@ -29,12 +37,13 @@ static inline cf cmulc(cf a, cf b)
 
 void mvdr_reset(struct mvdr *v, const struct geometry *g, const cf d[NBINS][MICARRAY_CHANNELS])
 {
-	const float inv = 1.0f / (float)g->nmics;
 	for (unsigned k = 0; k < NBINS; k++) {
+		const unsigned n = slots(g, k);
+		const float inv = 1.0f / (float)n;
 		for (unsigned i = 0; i < MICARRAY_CHANNELS; i++) {
 			for (unsigned j = 0; j < MICARRAY_CHANNELS; j++)
 				v->rn[k][i][j] = (cf){ 0, 0 };
-			v->w[k][i] = i < g->nmics ? (cf){ d[k][i].re * inv, d[k][i].im * inv } : (cf){ 0, 0 };
+			v->w[k][i] = i < n ? (cf){ d[k][i].re * inv, d[k][i].im * inv } : (cf){ 0, 0 };
 		}
 	}
 	v->frames = 0;
@@ -90,10 +99,10 @@ static int solve(const cf r[MICARRAY_CHANNELS][MICARRAY_CHANNELS], unsigned n, f
 void mvdr_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
 		 const float p[NBINS], const cf d[NBINS][MICARRAY_CHANNELS])
 {
-	const unsigned n = g->nmics;
-	const float inv = 1.0f / (float)n;
 	v->frames++;
 	for (unsigned k = 0; k < NBINS; k++) {
+		const unsigned n = slots(g, k);
+		const float inv = 1.0f / (float)n;
 		/* The first frame seeds the covariance at full weight. */
 		const float a = v->frames == 1 ? 1.0f : RN_ALPHA * (1 - p[k]);
 		cf x[MICARRAY_CHANNELS];
@@ -158,7 +167,7 @@ void mvdr_apply(const struct mvdr *v, const struct geometry *g, const cf X[MICAR
 {
 	for (unsigned k = 0; k < NBINS; k++) {
 		cf y = { 0, 0 };
-		for (unsigned s = 0; s < g->nmics; s++) {
+		for (unsigned s = 0; s < slots(g, k); s++) {
 			const cf t = cmulc(X[g->mic[s]][k], v->w[k][s]); /* conj(w) x */
 			y.re += t.re;
 			y.im += t.im;

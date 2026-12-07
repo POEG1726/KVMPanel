@@ -60,10 +60,11 @@ void spp_update(struct spp *s, const cf Y[NBINS], const struct whine *w)
 #define WHINE_RATIO 10.0f /* 10 dB over the local median */
 #define WHINE_FRAMES 10
 #define WHINE_WIDTH 2
+#define WHINE_HOLD 15 /* frames a tracked whine may go unseen */
 
 void whine_reset(struct whine *w)
 {
-	w->bin = w->run = 0;
+	w->bin = w->run = w->miss = 0;
 	w->active = 0;
 }
 
@@ -116,24 +117,34 @@ void whine_update(struct whine *w, const cf Y[NBINS])
 		tonal = best > WHINE_RATIO * median_power(Y, peak);
 	}
 	const unsigned dist = peak > w->bin ? peak - w->bin : w->bin - peak;
-	if (tonal && w->run && dist <= WHINE_WIDTH)
+	if (tonal && w->run && dist <= WHINE_WIDTH) {
 		w->run++;
-	else
-		w->run = tonal ? 1 : 0;
-	if (tonal)
+		w->miss = 0;
 		w->bin = peak;
+	} else if (w->active && ++w->miss <= WHINE_HOLD) {
+		/* Speech can hide a tracked whine for a few frames: keep its bin. */
+	} else {
+		w->run = tonal ? 1 : 0;
+		w->miss = 0;
+		w->active = 0;
+		if (tonal)
+			w->bin = peak;
+	}
 	if (w->run >= WHINE_FRAMES)
 		w->active = 1;
-	else if (!w->run)
-		w->active = 0;
 }
 
-int whine_covers(const struct whine *w, unsigned k)
+int whine_within(const struct whine *w, unsigned k, unsigned width)
 {
 	if (!w->active)
 		return 0;
 	const unsigned d1 = k > w->bin ? k - w->bin : w->bin - k;
 	const unsigned d2 = k > 2 * w->bin ? k - 2 * w->bin : 2 * w->bin - k;
-	return d1 <= WHINE_WIDTH || d2 <= 2 * WHINE_WIDTH;
+	return d1 <= width || d2 <= 2 * width;
+}
+
+int whine_covers(const struct whine *w, unsigned k)
+{
+	return whine_within(w, k, WHINE_WIDTH);
 }
 #endif
