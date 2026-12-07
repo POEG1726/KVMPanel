@@ -32,8 +32,8 @@ HiFi4 资料（2026-12-07 下载）：
 | sunxi-mainline HiFi4 | 2c65654 | https://github.com/sunxi-mainline/t113-hifi4 | WSL `t113-hifi4` |
 | sunxi-mainline Linux | 6.18.39，78e6518 | https://github.com/sunxi-mainline/t113-linux-6.18.39 | WSL `t113-linux-6.18.39` |
 
-WSL 路径都在 `~/work/KVMPanel/upstream/` 下。XtensaTools（XCC）安装包和许可证没有下载，需要用户自行获取。
+WSL 路径都在 `~/work/KVMPanel/upstream/` 下。XtensaTools RI-2020.4（XCC、`xt-run`）2026-12-07 由用户自行安装在 WSL `~/opt/xtensa-ri-2020.4/RI-2020.4-linux/`，含 `XtensaTools` 和核心 `aw_axi_cfg0`，不提交到仓库。NatureDSP 5.10 用它构建的方法见 [麦克风阵列库](../software/firmware/micarray/README.md#hifi4xcc)。
 
-核心配置包核对结果：单精度 FPU（`XCHAL_HAVE_FP 1`，含除法、倒数、开方），HiFi4 VFPU，无双精度；I/D cache 各 32 KB；IRAM0 `0x00400000`、DRAM0 `0x00420000`、DRAM1 `0x00440000`，各 128 KB；构建类型 Evaluation。浮点指令 `add.s`、`madd.s` 等使用 HiFi4 的 `AE_DR` 寄存器堆，不是 GCC 支持的 `FR` 寄存器堆，所以包内 GCC overlay 写的是 `XCHAL_HAVE_FP 0`，用它重编 GCC 仍是软浮点。要用硬件浮点，需要 XCC，或者用包内 binutils overlay 手写汇编内核。
+核心配置包核对结果：单精度 FPU（`XCHAL_HAVE_FP 1`，含除法、倒数、开方），HiFi4 VFPU，无双精度；I/D cache 各 32 KB；IRAM0 `0x00400000`、DRAM0 `0x00420000`、DRAM1 `0x00440000`，各 128 KB；构建类型 Evaluation。浮点指令 `add.s`、`madd.s` 等使用 HiFi4 的 `AE_DR` 寄存器堆，不是 GCC 支持的 `FR` 寄存器堆，所以包内 GCC overlay 写的是 `XCHAL_HAVE_FP 0`，用它重编 GCC 仍是软浮点。要用硬件浮点，需要 XCC，或者用包内 binutils overlay 手写汇编内核。这些浮点指令作用在 64 位 `aed` 的两半，即 2 路单精度。数据手册（T113-i V1.4 第 2.2 节）写 HiFi4 有 64 KB I-RAM 和 64 KB D-RAM，与核心配置的 128 KB 不一致，待核实。HiFi4 最高 600 MHz（用户确认）。
 
 上游源码不提交到主仓库；改驱动时把自己的补丁放 `software/os/`。

@@ -9,8 +9,11 @@
 - `software/firmware/micarray/` 是可移植 C 库，按 [实现计划](docs/superpowers/plans/2026-12-07-mic-array.md) 完成 Task 1–3（最新提交 6ee28ac），执行记录在 `.superpowers/sdd/2026-12-07-mic-array/progress.md`（已被 Git 忽略，含全部裁定）。
 - 已验证：WSL 中 `make -C software/firmware/micarray test`，test_raw、test_array、test_postfilter 共 16 项通过，种子 2–5 也通过；`MICARRAY_FLOAT=0` 可编译。结果表见 [库说明](software/firmware/micarray/README.md#阵列路径)。`make render` 输出试听 WAV。
 - 与原设计不同：参考麦不再用 NLMS 对消，改为 2 kHz 以下加入 MVDR；新增坏通道检测。规格已注明。
-- HiFi4 资料已下载到 `sources/donors/xtensa-dsp/` 和 WSL `~/work/KVMPanel/upstream/`（见 [已下载源码](sources/README.md)）。核心配置有单精度 FPU，但只有 XCC 能用；XCC 和许可证未获取。
-- 下一步：先定阵列路径放 HiFi4（需 XCC）还是 A7（同一份 C 代码，有硬件浮点），再做 Task 4–7。浮点状态块约 100 KB，HiFi4 DRAM0 只有 128 KB。
+- XCC 已可用：用户把 XtensaTools RI-2020.4 装在 WSL `~/opt/xtensa-ri-2020.4/`。入口 `software/firmware/micarray/hifi4/xcc.sh`（`ndsp` 构建 NatureDSP 5.10，`bench` 量周期，`test` 在模拟器上跑电脑端测试），细节和坑见 [HiFi4 说明](software/firmware/micarray/README.md#hifi4xcc)。
+- 已验证（`xt-run`）：纯 C 的 XCC 构建 test_raw 4/4、test_array 4/4；逐周期约 70 MHz。`MICARRAY_NDSP=1`（NatureDSP FFT、VFPU 开方）约 61 MHz，FFT 正反变换与直接 DFT 对比误差 1e-7 级；该开关默认 0，电脑端 16 项和 `MICARRAY_FLOAT=0` 编译仍通过。test_postfilter 在模拟器上要几个小时，未跑完。
+- 用户决定：HiFi4 上限 600 MHz；指向性关闭时 STFT 路径照常运行（为了平滑切换）；GTCRN 权重放 DDR 可以。
+- 待确认：数据手册写 HiFi4 本地 RAM 64 KB，核心配置写 128 KB，影响 100 KB 状态放哪里。
+- 下一步：按 [软件进度 TODO](docs/software-progress.md#todo) 的「阵列库 HiFi4 优化」继续换热点（MVDR 32%、抽取 21%），或先做「麦克风阵列接入」Task 4–7；GTCRN 先做 NNLib 算力实测，再移植。
 
 ## Windows MSI SiTime BCLK（已停用）
 
