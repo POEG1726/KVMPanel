@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 四麦克风阵列处理库
+
+核对日期 2026-12-07。
+
+- `software/firmware/micarray/` 是可移植 C 库，按 [实现计划](docs/superpowers/plans/2026-12-07-mic-array.md) 完成 Task 1–3（最新提交 6ee28ac），执行记录在 `.superpowers/sdd/2026-12-07-mic-array/progress.md`（已被 Git 忽略，含全部裁定）。
+- 已验证：WSL 中 `make -C software/firmware/micarray test`，test_raw、test_array、test_postfilter 共 16 项通过，种子 2–5 也通过；`MICARRAY_FLOAT=0` 可编译。结果表见 [库说明](software/firmware/micarray/README.md#阵列路径)。`make render` 输出试听 WAV。
+- 与原设计不同：参考麦不再用 NLMS 对消，改为 2 kHz 以下加入 MVDR；新增坏通道检测。规格已注明。
+- HiFi4 资料已下载到 `sources/donors/xtensa-dsp/` 和 WSL `~/work/KVMPanel/upstream/`（见 [已下载源码](sources/README.md)）。核心配置有单精度 FPU，但只有 XCC 能用；XCC 和许可证未获取。
+- 下一步：先定阵列路径放 HiFi4（需 XCC）还是 A7（同一份 C 代码，有硬件浮点），再做 Task 4–7。浮点状态块约 100 KB，HiFi4 DRAM0 只有 128 KB。
+
 ## Windows MSI SiTime BCLK（已停用）
 
 核对日期 2026-12-07。
@@ -30,9 +40,3 @@
 核对日期 2026-11-25。
 
 - Windows 托盘与设置使用 Download/COMM；HID 登录后绑定同一物理位置的 WinUSB 维护设备，按实际管道大小确认高速。UI 显示安装与恢复结果。x64 严格构建和两项主机自测通过。实板 WinUSB 绑定与速率待测。 [上位机](software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
-
-## 标准外设时钟与 DDR3-1600
-
-核对日期 2026-11-25。
-
-- 默认 600/1200/800 MHz 外设 PLL、UART0 1.5 Mbaud；DDR3 CK 标称 800 MHz，恢复版为 792 MHz。普通 DTB 的 C906/HiFi4 为 1008/600 MHz，DVFS 测试 DTB 保留独立的 C906 800 MHz。核对了三种 SPL 构建、CCU、四份 DTB、整卡镜像和 QEMU 首次配置。实板待验证训练、时钟和串口收发。 [开发说明](docs/linux-6.18.md#t113-i-时钟与-uart0)
