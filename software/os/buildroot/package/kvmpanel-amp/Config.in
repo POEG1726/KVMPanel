@@ -5,3 +5,6 @@ config BR2_PACKAGE_KVMPANEL_AMP
 	  microphone bridge and RPMsg diagnostics.
 	  Set RISCV_CROSS_COMPILE and XTENSA_CROSS_COMPILE if the
 	  default cross-compiler prefixes are not on PATH.
+	  The GCC HiFi4 build only has the raw microphone path. Set
+	  KVMPANEL_AMP_HIFI4_ELF to a firmware built with `make XCC=1`
+	  to install that instead.

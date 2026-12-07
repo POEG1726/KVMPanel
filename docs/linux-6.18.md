@@ -62,7 +62,7 @@ PE16 先保持无上下拉输入。驱动以 **200 kHz** 配好 PWM7，按标注
 
 ## C906、HiFi4 与 GPADC
 
-C906 和 HiFi4 由 A7 上的 Linux remoteproc 加载。板级 DT 使用 CPUX mailbox 的通道 4 和 0，分别为 C906 和 HiFi4 预留固件、vring 和 RPMsg buffer。C906 固件从 `0x4fa00000` 加载，HiFi4 指令在 `0x00400000` 的 IRAM，数据从 `0x4fc00000` 加载。驱动沿用 MiniEVM 的寄存器、时钟和复位路径，内存分配使用本板的固定 DT carveout。默认手动启动。 [构建与上板命令](development.md#c906-和-hifi4) · [MiniEVM 驱动来源](https://github.com/nickfox-taterli/t113-linux/tree/4e1c29c35)
+C906 和 HiFi4 由 A7 上的 Linux remoteproc 加载。板级 DT 使用 CPUX mailbox 的通道 4 和 0，分别为 C906 和 HiFi4 预留固件、vring 和 RPMsg buffer。C906 固件从 `0x4fa00000` 加载，HiFi4 指令在 `0x00400000` 的 IRAM，数据在 `0x4fc00000` 起的 1 MB（2026-12-07 从 64 KB 扩大，见下文麦克风一节）。驱动沿用 MiniEVM 的寄存器、时钟和复位路径，内存分配使用本板的固定 DT carveout。默认手动启动。 [构建与上板命令](development.md#c906-和-hifi4) · [MiniEVM 驱动来源](https://github.com/nickfox-taterli/t113-linux/tree/4e1c29c35)
 
 三个驱动通过 ARMv7 `W=1` 编译，最终内核和板级 DTB 已生成。已核对两份 ELF 的加载段、RPMsg resource table 与 DT 的地址和大小，预留区和本次 FEL 镜像互不重叠。QEMU 的板外测试通过，覆盖 Buildroot 镜像启动、固件目录、诊断程序和既有基础服务。两个核的复位、时钟和 RPMsg 收发待在实板验证。
 
@@ -122,7 +122,21 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 
 按 2026-12-07 网表，Key 板 4 颗 ICS-41351 共用 PB12（DMIC_CLK），PB11（DMIC_DATA0）上是 U3（SELECT 接 GND）和 U2（接 3.3 V），PB10（DMIC_DATA1）上是 U13（接 GND）和 U1（接 3.3 V）。四颗在 Key 板上从左到右依次为 U1、U13、U2、U3，间距约 21.5 mm。Core U6 也接在 DATA1，SELECT 接 3.3 V，与 U1 占同一时隙，按不贴处理；以后需要参考麦克风时再启用。板级 DTS 不再设 `allwinner,data-lane`，驱动按 4 声道使能 DMIC_EN 的 bit 0–3，`CH_MAP` 保持复位值 `0x76543210`，PCM 通道 0/1 来自 DATA0 的两个时隙，2/3 来自 DATA1。沿用原假设，SELECT 接 3.3 V 的麦克风在每条数据线的前一个时隙，对应通道 0 为 U2、1 为 U3、2 为 U1、3 为 U13，实板待确认。补丁 0010 保留，单数据线的板子仍可用 `allwinner,data-lane`。板级内核配置禁用 GPIO 和 PWM 蜂鸣器驱动。 [麦克风手册](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf) · [DMIC 驱动补丁](../software/os/linux/patches/0010-sunxi-dmic-data-lane.patch)
 
-音频桥以 48 kHz 让 T113-i DMIC 使用 64× 硬件抽取，PB12 的目标 PDM 时钟是 3.072 MHz。这是 T113-i 标准采样档位的最高 PDM 时钟，也是在麦克风 2.97–3.3 MHz 高性能模式内的典型值。麦克风由时钟选模式，SELECT 用来选声道。Linux 输出 48 kHz 四声道 S24_LE，每 30 帧（480 字节）经一个 RPMsg 包送到 HiFi4，约 1600 包/秒。HiFi4 的阵列算法输出 16 kHz 单声道 S24_3LE（每包 10 帧），UAC2 采样率为 16 kHz。沿用 DMIC 驱动的硬件高通设置。软件抽取和滤波待定。 [T113-i 用户手册 §8.2.5.3](https://www.scribd.com/document/995591368/T113-i-Series-User-Manual-V2-2) · [麦克风手册表 2、6](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf)
+音频桥以 48 kHz 让 T113-i DMIC 使用 64× 硬件抽取，PB12 的目标 PDM 时钟是 3.072 MHz。这是 T113-i 标准采样档位的最高 PDM 时钟，也是在麦克风 2.97–3.3 MHz 高性能模式内的典型值。麦克风由时钟选模式，SELECT 用来选声道。Linux 输出 48 kHz 四声道 S24_LE，每 30 帧（480 字节）经一个 RPMsg 包送到 HiFi4，约 1600 包/秒。HiFi4 用 [阵列处理库](../software/firmware/micarray/README.md) 处理后输出 16 kHz 单声道 S24_3LE，再送入 UAC2。沿用 DMIC 驱动的硬件高通设置。 [T113-i 用户手册 §8.2.5.3](https://www.scribd.com/document/995591368/T113-i-Series-User-Manual-V2-2) · [麦克风手册表 2、6](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf)
+
+2026-12-07 起 HiFi4 固件和 `kvmd` 音频桥都用新协议，旧的 `KVA1` 包按未知包原样回显：
+
+| 请求 | 回复 |
+|---|---|
+| `KVA2` + 30 帧 × 4 声道 S24_LE（480 字节） | `KVO2` + 10 个 16 kHz 样本 S24_3LE（30 字节） |
+| `KVC1` + `{1, directional, denoise_auto, strength, layout, 0}` | `KVK1` + `{full_supported, effective_strength}` |
+
+- 长度不对、`KVC1` 版本不是 1、未知标签：不处理，按原 echo 回显。
+- `KVC1` 和当前设置相同时不重新配置，音频桥可以每秒重发一次来读强度。固件启动时用库的默认设置（指向性开、自动降噪、强度 40、`key4`）。
+- `full_supported` 为 0 表示固件只有原始路径（GCC 构建）。完整处理要用 XCC 构建：`make -C software/firmware/t113-amp XCC=1 O=<输出目录> <输出目录>/hifi4-echo.elf`，前提是装好 XtensaTools RI-2020.4 并运行过 `software/firmware/micarray/hifi4/xcc.sh ndsp`。Buildroot 里跑不了 XCC，构建镜像时把 `KVMPANEL_AMP_HIFI4_ELF` 设为这个 ELF 的路径，包会装它而不是 GCC 版本。
+- 板级 DT 的 `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`），放约 100 KB 的处理状态和 32 KB 栈；已重编组合与 DVFS DTB，反编译对比只有这一项变化，基础和 DSI DTB 不变。不与 vring、buffer 和 FEL 镜像重叠。
+- 固件新增窗口溢出向量、数据缓存初始化和 0x60000000 区的写回缓存映射，私有数据经缓存访问，vring 和 buffer 仍不缓存。内存布局和模拟器验证见库的说明。
+- 待实板验证：HiFi4 在新地址映射和缓存下能启动并收发，1 MB 预留生效，XCC 固件的实际负载（模拟器理想值约 40 MHz，峰值块约 55 MHz，DDR 缓存未命中约再多 3.5–5.5%），以及 1600 包/秒下不丢包。
 
 在 KVM 的「USB 功能」启用麦克风并应用后，Windows 10 1703 及以上可用内置 USB Audio 2.0 驱动识别 KVMPanel 麦克风。首次启动默认启用麦克风，默认组合合计 **5 IN / 1 OUT**。麦克风功能占一个等时 IN，USB 音频 OUT 和控制中断端点均关闭。合并鼠标后，麦克风与 NCM、RNDIS 或 ACM 同开仍需 6 个 IN，须再释放一个 IN。Dashboard 显示音频桥的启动、就绪和不可用状态。「就绪」表示桥已向 USB 音频播放进程送出 PCM。 [Windows USB Audio 2.0 驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers)
 

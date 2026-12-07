@@ -9,6 +9,8 @@
 #include <stdint.h>
 
 #ifdef HIFI4
+#include "micarray.h"
+
 #define SHARED_BASE 0x4fb10000u
 #define LOCAL_MBOX  0x01701000u
 #define ARM_BANK    0u
@@ -172,51 +174,104 @@ void kick_arm(void)
 }
 
 #ifdef HIFI4
+/*
+ * KVA2 + 30 frames of ALSA S24_LE four-channel capture  -> KVO2 + 10 samples S24_3LE
+ * KVC1 + {version 1, directional, denoise_auto, strength, layout, 0}
+ *                                                       -> KVK1 + {full_supported, strength}
+ */
+enum {
+	TAG_SIZE = 4, FRAMES = 30,
+	INPUT_WORDS = FRAMES * MICARRAY_CHANNELS,
+	OUTPUT_SAMPLES = FRAMES / MICARRAY_DECIMATION,
+	CONFIG_BYTES = 6, CONFIG_VERSION = 1,
+};
+
+#if MICARRAY_FLOAT
+#define MIC_STATE_BYTES (128u * 1024u)
+#else
+#define MIC_STATE_BYTES 2048u
+#endif
+
+static struct {
+	uint8_t state[MIC_STATE_BYTES] __attribute__((aligned(16)));
+	int32_t in[INPUT_WORDS], out[OUTPUT_SAMPLES];
+	struct micarray_settings settings; /* as last received, before clamping */
+	bool ready;
+} mic;
+
 /**
- * @brief Mix one block of ALSA S24_LE four-channel capture to packed USB S24_3LE mono.
- * @retval Reply size, or zero for an ordinary echo packet.
+ * @brief Reset the library to its defaults. False if the state buffer is too small.
+ */
+static bool microphone_init(void)
+{
+	mic.ready = micarray_state_size() <= sizeof(mic.state);
+	if (!mic.ready)
+		return false;
+	micarray_init(mic.state);
+	mic.settings = (struct micarray_settings){ .directional = 1, .denoise_auto = 1,
+						   .strength = 40, .layout = MICARRAY_LAYOUT_KEY4 };
+	return true;
+}
+
+static bool tag_is(volatile const uint8_t *in, const char *tag)
+{
+	for (unsigned i = 0; i < TAG_SIZE; i++)
+		if (in[i] != (uint8_t)tag[i])
+			return false;
+	return true;
+}
+
+static void put_tag(volatile uint8_t *out, const char *tag)
+{
+	for (unsigned i = 0; i < TAG_SIZE; i++)
+		out[i] = (uint8_t)tag[i];
+}
+
+/**
+ * @brief Handle one microphone packet.
+ * @retval Reply size, or zero for an unknown or malformed packet, which is echoed.
  */
 static unsigned microphone_packet(volatile const uint8_t *in, unsigned len,
-                                  volatile uint8_t *out)
+				  volatile uint8_t *out)
 {
-	static const uint8_t request[] = { 'K', 'V', 'A', '1' };
-	static const uint8_t response[] = { 'K', 'V', 'O', '1' };
-	enum {
-		TAG_SIZE = 4, CHANNELS = 4, FRAMES = 30,
-		INPUT_BYTES = FRAMES * CHANNELS * 4,
-	};
-
-	if (len != TAG_SIZE && len != TAG_SIZE + INPUT_BYTES)
+	if (!mic.ready || len < TAG_SIZE || ((uintptr_t)in & 3u))
 		return 0;
-	for (unsigned i = 0; i < TAG_SIZE; i++)
-		if (in[i] != request[i])
+
+	if (tag_is(in, "KVC1")) {
+		if (len != TAG_SIZE + CONFIG_BYTES || in[4] != CONFIG_VERSION)
 			return 0;
-	for (unsigned i = 0; i < TAG_SIZE; i++)
-		out[i] = response[i];
-	if (len == TAG_SIZE)
-		return TAG_SIZE;
 
-	/*
-	 * Average the four Key board mics. The sum of four 24-bit samples
-	 * fits in 26 bits, so the shift back to 24 bits cannot clip.
-	 */
-	for (unsigned frame = 0; frame < FRAMES; frame++) {
-		volatile const uint8_t *sample = in + TAG_SIZE + frame * CHANNELS * 4;
-		volatile uint8_t *mono = out + TAG_SIZE + frame * 3;
-		int32_t sum = 0;
-
-		for (unsigned ch = 0; ch < CHANNELS; ch++, sample += 4) {
-			uint32_t raw = sample[0] | (uint32_t)sample[1] << 8 |
-				       (uint32_t)sample[2] << 16;
-
-			sum += (int32_t)(raw << 8) >> 8;
+		const struct micarray_settings s = { in[5], in[6], in[7], in[8] };
+		/* kvmd resends the settings to poll the strength: only changes reconfigure. */
+		if (s.directional != mic.settings.directional ||
+		    s.denoise_auto != mic.settings.denoise_auto ||
+		    s.strength != mic.settings.strength || s.layout != mic.settings.layout) {
+			mic.settings = s;
+			micarray_configure(mic.state, &s);
 		}
-		sum >>= 2;
-		mono[0] = (uint8_t)sum;
-		mono[1] = (uint8_t)(sum >> 8);
-		mono[2] = (uint8_t)(sum >> 16);
+		put_tag(out, "KVK1");
+		out[TAG_SIZE] = (uint8_t)micarray_full_supported();
+		out[TAG_SIZE + 1] = micarray_effective_strength(mic.state);
+		return TAG_SIZE + 2;
 	}
-	return TAG_SIZE + FRAMES * 3;
+
+	if (!tag_is(in, "KVA2") || len != TAG_SIZE + INPUT_WORDS * 4)
+		return 0;
+	/* Word reads: the RPMsg buffers are uncached, and the payload is 4-byte aligned. */
+	volatile const uint32_t *words = (volatile const uint32_t *)(in + TAG_SIZE);
+	for (unsigned i = 0; i < INPUT_WORDS; i++)
+		mic.in[i] = (int32_t)(words[i] << 8) >> 8;
+
+	const unsigned n = micarray_process(mic.state, mic.in, FRAMES, mic.out);
+	put_tag(out, "KVO2");
+	for (unsigned i = 0; i < n; i++) {
+		volatile uint8_t *mono = out + TAG_SIZE + i * 3;
+
+		mono[0] = (uint8_t)mic.out[i];
+		mono[1] = (uint8_t)(mic.out[i] >> 8);
+		mono[2] = (uint8_t)(mic.out[i] >> 16);
+	}
+	return TAG_SIZE + n * 3;
 }
 #endif
 
@@ -228,6 +283,9 @@ __attribute__((noreturn)) void echo_run(void)
 	uint16_t tx_tail = 0, rx_tail = 0;
 	bool announced = false;
 
+#ifdef HIFI4
+	(void)microphone_init();
+#endif
 	/* Channel 0 in the local ARM-facing bank. RPMsg is polled in the demo. */
 	*reg(LOCAL_MBOX, MBOX_RX_ENABLE) |= 1u;
 	for (;;) {

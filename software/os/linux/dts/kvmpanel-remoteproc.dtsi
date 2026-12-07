@@ -48,8 +48,9 @@
 			no-map;
 		};
 
+		/* Resource table, then the microphone state and stack (firmware.ld.S). */
 		dsp_data: firmware@4fc00000 {
-			reg = <0x4fc00000 0x10000>;
+			reg = <0x4fc00000 0x100000>;
 			no-map;
 		};
 	};

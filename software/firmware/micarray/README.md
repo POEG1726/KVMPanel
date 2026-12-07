@@ -84,7 +84,44 @@ software/firmware/micarray/hifi4/xcc.sh test test_raw  # 电脑端测试放到�
 
 模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过。`test_postfilter` 原先在模拟器上要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件），现在改用重放流程：电脑端（WSL）`make vectors` 生成 raw/s0/s40/auto/ref 五组 4 秒场景的输入和电脑端输出到 `build/micarray/vectors`，再用 `hifi4/xcc.sh replay 1`（或 `0`）在模拟器上只跑处理并和电脑端结果比对。判据：raw 路径逐位相同，其余各组残差 10·log10(Σdiff²/Σout²) ≤ −40 dB。实测 `replay 1` 和 `replay 0` 各约 8.5 分钟，五组全过：raw 差 0 LSB，其余残差 −90 ～ −94 dB，单点最大差 3 ～ 7 LSB。
 
-周期数是理想情况。数据手册写 HiFi4 只有 64 KB I-RAM 和 64 KB D-RAM，核心配置写 IRAM0、DRAM0、DRAM1 各 128 KB，待核实；如果实际只有 64 KB，约 100 KB 的状态要放 DDR 经 32 KB 数据缓存访问，周期会增加。
+周期数是理想情况。数据手册写 HiFi4 只有 64 KB I-RAM 和 64 KB D-RAM，核心配置写 IRAM0、DRAM0、DRAM1 各 128 KB，待核实。固件不用 DRAM，约 100 KB 的状态放 DDR 经 32 KB 数据缓存访问，实板周期会比上表多，待实测。
+
+### 固件
+
+`software/firmware/t113-amp` 的 HiFi4 固件链接本库，协议见 [麦克风与 USB 音频](../../../docs/linux-6.18.md#麦克风与-usb-音频)。默认 GCC 构建是 `MICARRAY_FLOAT=0`，只有原始路径，`KVK1` 的能力位为 0。完整阵列路径用 XCC 构建（`xt-clang`、`MICARRAY_FLOAT=1`、`MICARRAY_NDSP=1`，链接 NatureDSP；先运行 `hifi4/xcc.sh ndsp`）：
+
+```bash
+cd software/firmware/t113-amp
+make O=../../../build/t113-amp/gcc XTENSA_CROSS_COMPILE=... RISCV_CROSS_COMPILE=...
+make XCC=1 O=../../../build/t113-amp/xcc ../../../build/t113-amp/xcc/hifi4-echo.elf
+make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 各跑一遍
+```
+
+内存布局（`firmware.ld.S`，与板级 DT 的 `dsp_data` 一致）：
+
+| 地址 | 内容 |
+|---|---|
+| `0x00400000` IRAM，64 KB | 窗口异常向量、启动代码和全部指令 |
+| `0x4fc00000`，4 KB，不缓存 | resource table，Linux 会改写其中的状态字 |
+| `0x6fc01000`（物理 `0x4fc01000`），到 1 MB 为止，写回缓存 | 只读常量、状态缓冲区（浮点 128 KB，定点 2 KB）、栈（XCC 32 KB，GCC 4 KB） |
+
+- `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`）。下面紧挨的是 `0x4fb10000` 起的 HiFi4 vring 和 buffer，FEL 镜像在 `0x42000000`、`0x43000000` 和 `0x43400000` 起的 initramfs，都不重叠。
+- 缓存：启动代码先按索引作废整个数据缓存，再把 0x40000000 区（DDR）设为不缓存，用于 vring、RPMsg buffer 和 resource table；再把 0x60000000 区映射到同一段 DDR，属性 4（写回）。固件私有数据都链接在后者，ELF 按物理地址加载，Linux remoteproc 用 `p_paddr` 写入。两个视图不访问同一行，共享数据不需要刷缓存。RPMsg 包按 32 位字从不缓存区读入。
+- 只读常量不放 IRAM：IRAM 一般只支持 32 位字读写，字节读、`lsi` 和 HiFi 宽读写不保证可用。
+- 这颗核只有 32 个地址寄存器，call8 四层就会溢出，库的调用更深。启动代码设置 `VECBASE` 并提供标准的窗口溢出/回填处理，其他向量原地循环。`_start` 用 call4 进入 `echo_run`，根帧溢出时不读调用者的栈指针。
+- 栈：`xt-run` 的 stackuse 客户端测得测试程序在模拟器上最深用 9600 字节（含 printf 和测试框架）。另一分支给 `spp_update`、`postfilter_update` 加块缓冲后约再多 5 KB，32 KB 留有余量。
+
+| 构建 | .text（IRAM 64 KB 内） | 常量 | resource table | bss（含状态和栈） |
+|---|---|---|---|---|
+| GCC，`MICARRAY_FLOAT=0` | 6906 B | 124 B | 88 B | 6672 B |
+| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 28577 B | 48 B | 88 B | 164368 B |
+
+模拟器验证：
+- 一个小程序在 `xt-run --mem_model` 中按启动代码的方式设置 TLB，确认 0x6 区读到 0x4 区写入的数据，写回前不缓存视图仍是旧值，`dhwb` 后可见，`dhi` 后重新读入。
+- 主机测试 `test/mic_test.c` 用 xt-clang 编译后在 `xt-run` 中运行，全部通过。
+- 用 `xt-gdb` 在模拟器里运行真实的 XCC 和 GCC 固件 ELF：从复位向量跳到 `_start`，按 Linux 的方式准备 vring，先发 `KVC1`（指向性关），再连续发 120 个 `KVA2`。两份固件的 `KVK1` 能力位分别为 1 和 0，最后一个 `KVO2` 回复 34 字节，30 字节样本与电脑上直接调用库的结果逐字节相同。这次运行没有打开缓存模型。
+
+以下没有在实板验证：HiFi4 的 DTLB 区域映射和写回缓存、窗口向量、1 MB `dsp_data` 预留，以及实际的处理负载。
 
 `MICARRAY_TEST` 下的 `micarray_test_process()` 让人声和噪声分量按同样的权重单独处理，用来计算输出 SNR 和失真。
 
