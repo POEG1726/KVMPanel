@@ -115,13 +115,13 @@ PCLK 单独选值。偏强芯片在 +20% 角要 22R 以上才能压住过冲，�
 2. SD：SPL、U-Boot 和 Linux 里的 SDC0 从 Level 3 改 Level 2。现在的配置见 [启动配置](../software/os/u-boot/README.md)。
 3. DDR：先保持 40 Ω。上板后如 CA 振铃明显，再试 `0x7979f9`（48 Ω 候选）。
 4. CSI：改线，在 LT8619C 侧加 11 个串联电阻。数据线、HSYNC、VSYNC 贴 33R，PCLK 贴 15R。
-5. 测试焊盘：CKE、A3（DRAM 端过孔引出）、PCLK（T113 端），各配一个 GND。
-6. 上板需要测量：
-   - DDR CA（如 A5、A7）的过冲。
-   - DDR 输出阻抗：CKE 静态为高，空载和挂 100 Ω 到 GND 各测一次电压，用两种 ZQ 编码各测一遍。
-   - RTL8211F 和 T113 GPIO 输出阻抗：链路强制 10 Mbps，RXC、TXC 降到 2.5 MHz，挂已知负载读高电平，再扣掉 R40 或 R11。
-   - 有 1 GHz 以上示波器时，测 RGMII TXC 在 PHY 端、RXC 在 T113 端的波形。
-   - CSI PCLK 的过冲。
+5. 测试焊盘：CKE、A3（DRAM 端过孔引出）、PCLK（T113 端），各配一个 GND。A3 只在借到 1 GHz 以上示波器时有用。
+6. 上板验证以功能压测为准，不追求实测波形和仿真对上：
+   - DDR：`memtester` 长时间跑。出错或不稳再试 `0x7979f9`。
+   - 网络：千兆下 `iperf3` 双向长时间跑，看 `ethtool -S` 的错误计数。有错再调 TX 或 RX 串联电阻。
+   - CSI：1080p30 长时间采集，看有无丢帧、同步错误或花屏。有问题时 PCLK 电阻在 10R 到 22R 之间换。
+   - SD：长时间读写。
+   - 手头的 SDS824X HD 带宽 200 MHz，量不准 DDR 和 PCLK 的过冲，只用来看 PCLK 频率和有无。功能压测出问题、需要定位时，再按需测 CKE 静态电压或 10 Mbps 下 RXC、TXC 的负载线。
 
 ## 未覆盖
 
