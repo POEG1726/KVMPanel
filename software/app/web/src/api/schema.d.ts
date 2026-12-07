@@ -1169,12 +1169,12 @@ export interface components {
                  */
                 denoise_auto: boolean;
                 /**
-                 * @description Manual strength, or the upper bound while denoise_auto is on
+                 * @description Manual noise suppression strength; ignored while denoise_auto is on (the firmware then picks its own, reported as effective_strength)
                  * @default 40
                  */
                 denoise_strength: number;
                 /**
-                 * @description key4 uses all four Key-board microphones; key3_ref uses three and treats the fourth as a noise reference
+                 * @description Must match the fitted parts. key4: all four Key-board microphones (Key U1 fitted); key3_ref: Key U1 removed and Core U6 fitted as a rear reference on channel 2
                  * @default key4
                  * @enum {string}
                  */

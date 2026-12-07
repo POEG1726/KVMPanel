@@ -1594,8 +1594,8 @@ components:
           properties:
             directional: { type: boolean, default: true, description: "Beamform toward the talker; needs the HiFi4 full build, otherwise the raw channel mix is sent" }
             denoise_auto: { type: boolean, default: true, description: "Pick the noise suppression strength from the measured noise" }
-            denoise_strength: { type: integer, minimum: 0, maximum: 100, default: 40, description: "Manual strength, or the upper bound while denoise_auto is on" }
-            layout: { type: string, enum: [key4, key3_ref], default: key4, description: "key4 uses all four Key-board microphones; key3_ref uses three and treats the fourth as a noise reference" }
+            denoise_strength: { type: integer, minimum: 0, maximum: 100, default: 40, description: "Manual noise suppression strength; ignored while denoise_auto is on (the firmware then picks its own, reported as effective_strength)" }
+            layout: { type: string, enum: [key4, key3_ref], default: key4, description: "Must match the fitted parts. key4: all four Key-board microphones (Key U1 fitted); key3_ref: Key U1 removed and Core U6 fitted as a rear reference on channel 2" }
         web:
           type: object
           required: [language, workspace_open, remember_float, menubar, title]

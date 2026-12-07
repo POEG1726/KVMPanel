@@ -115,8 +115,8 @@ make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 �
 
 | 构建 | .text（IRAM 64 KB 内） | 常量 | resource table | bss（含状态和栈） |
 |---|---|---|---|---|
-| GCC，`MICARRAY_FLOAT=0` | 6998 B | 124 B | 88 B | 6672 B |
-| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 28673 B | 48 B | 88 B | 164368 B |
+| GCC，`MICARRAY_FLOAT=0` | 7098 B | 124 B | 88 B | 6672 B |
+| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 35665 B | 244 B | 88 B | 164368 B |
 
 模拟器验证：
 - 一个小程序在 `xt-run --mem_model` 中按启动代码的方式设置 TLB，确认 0x6 区读到 0x4 区写入的数据，写回前不缓存视图仍是旧值，`dhwb` 后可见，`dhi` 后重新读入。

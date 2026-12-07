@@ -4,7 +4,7 @@
 
 ## 已完成
 
-- **四麦克风阵列处理与 HiFi4 接入**。阵列库（方向跟踪、MVDR、后滤波、参考麦、自适应强度）在 HiFi4 上运行：XCC 构建完整路径，GCC 构建只有原始路径并回报 `raw_only`。`kvmd` 用 `KVA2`/`KVC1` 协议和 16 kHz UAC2，网页和 Windows 上位机可设指向性、自适应降噪、强度和麦克风配置，`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1 或 U6 一致。HiFi4 优化后 `xt-run` 约 39–40 MHz（峰值块约 55 MHz，原约 57–60 MHz）。已验证：电脑端 17 项、PC 向量在模拟器上回放（原始路径逐位一致，其余 −90 至 −94 dB）、固件主机测试 5 项和 GCC/XCC 构建、模拟器中 CPENABLE 清零后的启动、`kvmd` 143 项（另 1 项是 WSL 缺 libturbojpeg 的既有失败）、Mock 84、网页 188、Windows 构建和麦克风设置夹具。实板未测。 [库说明](../software/firmware/micarray/README.md) · [协议与上板](linux-6.18.md#麦克风与-usb-音频)
+- **四麦克风阵列处理与 HiFi4 接入**。阵列库（方向跟踪、MVDR、后滤波、参考麦、自适应强度）在 HiFi4 上运行：XCC 构建完整路径，GCC 构建只有原始路径并回报 `raw_only`。`kvmd` 用 `KVA2`/`KVC1` 协议和 16 kHz UAC2，Windows 上位机可设指向性、自适应降噪、强度和麦克风配置（网页按规格不做这些设置），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1 或 U6 一致。HiFi4 优化后 `xt-run` 约 39–40 MHz（峰值块约 55 MHz，原约 57–60 MHz）。已验证：电脑端 17 项、PC 向量在模拟器上回放（原始路径逐位一致，其余 −90 至 −94 dB）、固件主机测试 5 项和 GCC/XCC 构建、模拟器中 CPENABLE 清零后的启动、`kvmd` 143 项（另 1 项是 WSL 缺 libturbojpeg 的既有失败）、Mock 84、网页 188、Windows 构建和麦克风设置夹具。实板未测。 [库说明](../software/firmware/micarray/README.md) · [协议与上板](linux-6.18.md#麦克风与-usb-音频)
 
 - **GTCRN 算力与 DDR 代价实测**。在 `xt-run` 上按真实层形状调用 NNLib 浮点内核（权重随机，未与 PyTorch 对照）：约 112 MHz（理想内存），状态和权重放 DDR 经缓存约 119–124 MHz；阵列库放 DDR 多 3.6–5.6%。权重 95 KB、状态 72 KB，1 MB 保留区够用。 [GTCRN 实测](../software/firmware/gtcrn/README.md)
 
