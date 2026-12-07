@@ -10,6 +10,10 @@
 
 #include "internal.h"
 
+#if MICARRAY_NDSP
+#include <xtensa/tie/xt_FP.h>
+#endif
+
 static float from_bits(uint32_t bits)
 {
 	union { uint32_t u; float f; } v = { .u = bits };
@@ -46,10 +50,14 @@ float ma_sqrtf(float x)
 {
 	if (!(x > 0))
 		return 0;
+#if MICARRAY_NDSP
+	return XT_SQRT_S(x); /* HiFi4 VFPU */
+#else
 	float y = from_bits((to_bits(x) >> 1) + 0x1fbd1df5u);
 	y = 0.5f * (y + x / y);
 	y = 0.5f * (y + x / y);
 	return 0.5f * (y + x / y);
+#endif
 }
 
 float ma_expf(float x)

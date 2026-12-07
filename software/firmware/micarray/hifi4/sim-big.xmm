@@ -1,0 +1,40 @@
+// Simulator memory map for running the host tests under xt-run: the stock
+// "sim" LSP keeps the heap in 128 KB DRAM0, too small for the test scenes,
+// so code, data, stack and heap go to a 256 MB system RAM at 0x60000000.
+BEGIN sram
+0x20000: sysram : sram : 0x20000 : executable, writable ;
+ sram0 : F : 0x20000 - 0x202df : .ResetVector.text .ResetHandler.literal .ResetHandler.text;
+ sram1 : C : 0x202e0 - 0x203ff : ;
+ sram2 : F : 0x20400 - 0x20577 : .WindowVectors.text;
+ sram3 : C : 0x20578 - 0x2057b : .Level2InterruptVector.literal;
+ sram4 : F : 0x2057c - 0x20597 : .Level2InterruptVector.text;
+ sram5 : C : 0x20598 - 0x2059b : .Level3InterruptVector.literal;
+ sram6 : F : 0x2059c - 0x205b7 : .Level3InterruptVector.text;
+ sram7 : C : 0x205b8 - 0x205bb : .DebugExceptionVector.literal;
+ sram8 : F : 0x205bc - 0x205d7 : .DebugExceptionVector.text;
+ sram9 : C : 0x205d8 - 0x205db : .NMIExceptionVector.literal;
+ sram10 : F : 0x205dc - 0x205f7 : .NMIExceptionVector.text;
+ sram11 : C : 0x205f8 - 0x205fb : .KernelExceptionVector.literal;
+ sram12 : F : 0x205fc - 0x20617 : .KernelExceptionVector.text;
+ sram13 : C : 0x20618 - 0x2061b : .UserExceptionVector.literal;
+ sram14 : F : 0x2061c - 0x20637 : .UserExceptionVector.text;
+ sram15 : C : 0x20638 - 0x2063b : .DoubleExceptionVector.literal;
+ sram16 : F : 0x2063c - 0x20657 : .DoubleExceptionVector.text;
+ sram17 : C : 0x20658 - 0x3ffff :  ;
+END sram
+BEGIN iram0
+0x400000: instRam : iram0 : 0x20000 : executable, writable ;
+ iram0_0 : C : 0x400000 - 0x41ffff : .iram0.literal .iram0.text;
+END iram0
+BEGIN dram0
+0x420000: dataRam : dram0 : 0x20000 : writable ;
+ dram0_0 : C : 0x420000 - 0x43ffff : .dram0.rodata .dram0.data .dram0.bss;
+END dram0
+BEGIN dram1
+0x440000: dataRam : dram1 : 0x20000 : writable ;
+ dram1_0 : C : 0x440000 - 0x45ffff : .dram1.rodata .dram1.data .dram1.bss;
+END dram1
+BEGIN ddr
+0x60000000: sysram : ddr : 0x10000000 : executable, writable ;
+ ddr0 : C : 0x60000000 - 0x6fffffff : STACK : HEAP : .sram.rodata .clib.rodata .rtos.rodata .rodata .sram.literal .literal .rtos.literal .clib.literal .sram.text .text .clib.text .rtos.text .sram.data .clib.data .clib.percpu.data .rtos.percpu.data .rtos.data .data __llvm_prf_names .sram.bss .clib.bss .clib.percpu.bss .rtos.percpu.bss .rtos.bss .bss;
+END ddr

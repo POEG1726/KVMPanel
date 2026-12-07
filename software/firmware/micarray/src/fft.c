@@ -9,9 +9,49 @@
 
 #include "internal.h"
 
+#if MICARRAY_NDSP
+#include "NatureDSP_Signal_fft.h"
+#endif
+
 #if MICARRAY_FLOAT
 #define HALF (FRAME_N / 2)
+#define NDSP_IFFT_SCALE 1.0f /* ifft_realf_ie already divides by FRAME_N */
 
+#if MICARRAY_NDSP
+void fft_init(struct fft *f)
+{
+	for (unsigned k = 0; k < FRAME_N / 4; k++)
+		for (unsigned j = 0; j < 3; j++) {
+			const float a = MA_2PI * (float)((j + 1) * k) / FRAME_N;
+			f->twd[3 * k + j] = (cf){ ma_cosf(a), -ma_sinf(a) };
+		}
+	for (unsigned n = 0; n < FRAME_N; n++)
+		f->win[n] = ma_sinf(MA_PI * (float)n / FRAME_N);
+}
+
+/* fft_realf_ie needs 8-byte aligned buffers and overwrites its input. */
+void fft_forward(const struct fft *f, const float x[FRAME_N], cf X[NBINS])
+{
+	float in[FRAME_N] __attribute__((aligned(8)));
+	cf out[NBINS] __attribute__((aligned(8)));
+	for (unsigned n = 0; n < FRAME_N; n++)
+		in[n] = x[n];
+	fft_realf_ie((complex_float *)out, in, (const complex_float *)f->twd, 1, FRAME_N);
+	for (unsigned k = 0; k < NBINS; k++)
+		X[k] = out[k];
+}
+
+void fft_inverse(const struct fft *f, const cf X[NBINS], float x[FRAME_N])
+{
+	cf in[NBINS] __attribute__((aligned(8)));
+	float out[FRAME_N] __attribute__((aligned(8)));
+	for (unsigned k = 0; k < NBINS; k++)
+		in[k] = X[k];
+	ifft_realf_ie(out, (complex_float *)in, (const complex_float *)f->twd, 1, FRAME_N);
+	for (unsigned n = 0; n < FRAME_N; n++)
+		x[n] = out[n] * NDSP_IFFT_SCALE;
+}
+#else
 void fft_init(struct fft *f)
 {
 	for (unsigned k = 0; k < HALF; k++) {
@@ -88,4 +128,5 @@ void fft_inverse(const struct fft *f, const cf X[NBINS], float x[FRAME_N])
 		x[2 * n + 1] = z[n].im * scale;
 	}
 }
+#endif
 #endif

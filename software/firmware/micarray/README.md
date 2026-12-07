@@ -45,7 +45,38 @@ make -C software/firmware/micarray test
 
 状态块：浮点构建约 100 KB，定点构建约 1 KB。
 
-HiFi4 的单精度浮点指令用 `AE_DR` 寄存器堆，开源 GCC 用不上（核心配置包自带的 GCC overlay 也是 `XCHAL_HAVE_FP 0`），见 [已下载源码](../../../sources/README.md)。因此 GCC 构建的 DSP 固件只编 `MICARRAY_FLOAT=0` 的原始路径，阵列路径要用 XCC 构建。
+HiFi4 的单精度浮点指令用 `AE_DR` 寄存器堆，开源 GCC 用不上（核心配置包自带的 GCC overlay 也是 `XCHAL_HAVE_FP 0`），见 [已下载源码](../../../sources/README.md)。因此 GCC 构建的 DSP 固件只编 `MICARRAY_FLOAT=0` 的原始路径，阵列路径要用 XCC 构建，见下节。
+
+## HiFi4（XCC）
+
+XtensaTools RI-2020.4 由用户安装在 WSL `~/opt/xtensa-ri-2020.4/RI-2020.4-linux/`（`XtensaTools` 和核心 `aw_axi_cfg0`），`xt-clang` 编译、`xt-run` 模拟都可用。`hifi4/xcc.sh` 收齐了下面几步：
+
+```bash
+software/firmware/micarray/hifi4/xcc.sh ndsp           # NatureDSP 5.10 → ~/work/KVMPanel/build/ndsp/v510
+software/firmware/micarray/hifi4/xcc.sh bench 1 100    # 周期数，1 = 用 NatureDSP
+software/firmware/micarray/hifi4/xcc.sh test test_raw  # 电脑端测试放到模拟器里跑
+```
+
+- `MICARRAY_NDSP=1` 时 FFT 用 NatureDSP 的 `fft_realf_ie`/`ifft_realf_ie`（twiddle 按 W^k、W^2k、W^3k 交错，逆变换已除以 512），`ma_sqrtf` 用 VFPU 开方。默认 0，电脑端构建和结果不变。
+- NatureDSP 5.x 用不带 `XT_` 前缀的浮点接口名，RI-2020.4 的头文件没有，由 `hifi4/ndsp_compat.h` 补上。编译时 `-Wimplicit-function-declaration` 必须是错误，否则缺的接口会被当成外部函数编进库。4.30 能直接编但缺 `XT_LSX2XC1`，块 FIR 三个文件要去掉，不用。
+- 这颗核有 2 路浮点：`madd.s` 等作用在 64 位 `aed` 寄存器的两半，反汇编里不显示 `.sx2`。XCC 不会把我们的 C 循环自动并成 2 路，用 `restrict` 的 `-O3` 标量点积约 1 次乘加/周期。
+- xt-clang 6.0 在 `-O3` 下编小测试文件时卡死过一次、崩溃过一次，脚本给每次编译加了超时，测试文件用 `-O2`。
+- 模拟器自带的 `sim` 内存布局把堆放在 128 KB DRAM0，测试场景放不下；`hifi4/sim-big.xmm` 另加 256 MB 系统内存。
+
+`xt-run` 逐周期结果（`hifi4/bench.c`，噪声加单音输入，状态放 DRAM1，代码在 IRAM，600 MHz 下的占用）：
+
+| 模式 | 纯 C | NatureDSP FFT + 硬件开方 |
+|---|---|---|
+| 原始（STFT 照常运行） | — | 60.8 MHz，峰值块 84 MHz |
+| 指向性 s = 0 | 68.8 MHz | 60.1 MHz |
+| 指向性 s = 40 | 72.1 MHz | 63.4 MHz |
+| 自动 + 参考麦 | 69.9 MHz | 61.8 MHz |
+
+表中是 100 块（统计后 70 块）的结果；块数太少时平均值不稳，40 块测得约 65 MHz，峰值相同。峰值块是正好做一次 STFT 帧处理的 10 ms 块，单帧约 90 万周期。纯 C 版的热点（`xt-gprof`）：`mvdr_update` 32%，两条抽取（`raw_decim_push`、`stream_push`）共 21%，开方 9%，FFT 11%，exp/log 6%。指向性关闭时 STFT 路径照样运行，以便平滑切换（用户确认保留）。
+
+模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过；`test_postfilter` 在 `--turbo` 下要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件）。
+
+周期数是理想情况。数据手册写 HiFi4 只有 64 KB I-RAM 和 64 KB D-RAM，核心配置写 IRAM0、DRAM0、DRAM1 各 128 KB，待核实；如果实际只有 64 KB，约 100 KB 的状态要放 DDR 经 32 KB 数据缓存访问，周期会增加。
 
 `MICARRAY_TEST` 下的 `micarray_test_process()` 让人声和噪声分量按同样的权重单独处理，用来计算输出 SNR 和失真。
 

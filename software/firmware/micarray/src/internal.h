@@ -9,6 +9,11 @@
 
 #include "micarray.h"
 
+/* MICARRAY_NDSP builds the hot loops on Cadence NatureDSP (HiFi4, XCC only). */
+#ifndef MICARRAY_NDSP
+#define MICARRAY_NDSP 0
+#endif
+
 #define MA_PI 3.14159265f
 #define MA_2PI 6.28318531f
 
@@ -68,6 +73,10 @@ struct fft {
 	cf tw[FRAME_N / 2]; /* e^(-2 pi i k / FRAME_N) */
 	uint16_t rev[FRAME_N / 2];
 	float win[FRAME_N]; /* sqrt-Hann */
+#if MICARRAY_NDSP
+	/* NatureDSP radix-4 twiddles: W^k, W^2k, W^3k for k < FRAME_N / 4 */
+	cf twd[FRAME_N * 3 / 4] __attribute__((aligned(8)));
+#endif
 };
 
 void fft_init(struct fft *f);
