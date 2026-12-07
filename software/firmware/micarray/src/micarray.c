@@ -45,6 +45,7 @@ static void array_reset(struct micarray *m)
 	array_retune(m);
 }
 
+#if MICARRAY_DEAD_CHANNEL
 /* A channel 40 dB below the loudest one is dead (unfitted or broken) and
  * leaves the beamformer; 30 dB brings it back. MVDR would otherwise put all
  * its weight on the one channel without noise. */
@@ -74,6 +75,7 @@ static void watch_channels(struct micarray *m)
 		array_retune(m);
 	}
 }
+#endif
 
 static float strength_now(const struct micarray *m)
 {
@@ -86,7 +88,9 @@ static void array_hop(struct micarray *m, struct stream *const extra[], unsigned
 	cf Y[NBINS];
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
 		stream_analyze(&m->fft, &m->mix, ch, m->X[ch]);
+#if MICARRAY_DEAD_CHANNEL
 	watch_channels(m);
+#endif
 	/* Presence from the delay-and-sum beam towards the tracked direction. */
 	const float inv = 1.0f / (float)m->geo.nkey;
 	for (unsigned k = 0; k < NBINS; k++) {

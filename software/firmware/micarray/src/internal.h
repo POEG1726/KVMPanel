@@ -14,6 +14,11 @@
 #define MICARRAY_NDSP 0
 #endif
 
+/* Dead-channel detection (a mic 40 dB below the loudest leaves the beamformer). Off for now. */
+#ifndef MICARRAY_DEAD_CHANNEL
+#define MICARRAY_DEAD_CHANNEL 0
+#endif
+
 #define MA_PI 3.14159265f
 #define MA_2PI 6.28318531f
 

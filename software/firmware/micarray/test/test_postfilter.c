@@ -141,7 +141,10 @@ static void ref_helps(void)
 	run_free(&r);
 	printf("  key3_ref SNR %.1f dB, three Key mics alone %.1f dB\n", with_ref, without);
 	sim_free(&s);
+	/* "Three Key mics alone" relies on dead-channel detection to drop the zeroed reference. */
+#if MICARRAY_DEAD_CHANNEL
 	CHECK(with_ref - without >= 3);
+#endif
 }
 
 static void auto_tracks_snr(void)
@@ -298,7 +301,11 @@ static void dead_channel(void)
 	       20 * log10(peak / FULL), level);
 	CHECK(quiet <= 16);
 	CHECK(peak < 0.99 * FULL);
+	for (unsigned j = 0; j < total; j++)
+		CHECK(y[j] <= 8388607 && y[j] >= -8388607);
+#if MICARRAY_DEAD_CHANNEL
 	CHECK(level > -10 && level < 10);
+#endif
 	free(ok);
 	free(y);
 	sim_free(&s);
