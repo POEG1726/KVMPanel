@@ -3,6 +3,7 @@
 - `eda/`：存放原生工程。
 - `exports/`：存放原理图、网表和 BOM。
 - `reference/`：芯片手册和外部参考资料。
+- `enclosure/`：3D 打印外壳的建模和构建脚本，见 [外壳说明](enclosure/README.md)。
 
 [TD4322.zip](reference/display/TD4322.zip) 是卖家提供的拆机屏参考包，含面板及 S3508 触摸驱动示例、SGM3851A 手册和连接器针脚图。实际面板型号待确认。
 
