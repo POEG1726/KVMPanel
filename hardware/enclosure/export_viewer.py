@@ -103,7 +103,7 @@ def _fit(rep, inst):
     lo, hi = r @ rmid - np.abs(r) @ rd / 2, r @ rmid + np.abs(r) @ rd / 2
     t = (ilo + ihi) / 2 - (lo + hi) / 2
     # seat on the board face: main board z 0..PCB_T, Key board just below the view origin
-    mid = E.PCB_T / 2 if (ilo[0] + ihi[0]) / 2 <= E.X_SPLIT else E.AUX_D[2] + E.PCB_T / 2
+    mid = E.PCB_T / 2 if (ilo[0] + ihi[0]) / 2 <= E.X_SPLIT else (E.Z_AUX_TOP + E.Z_AUX_BOT) / 2
     t[2] = ilo[2] - lo[2] if (ilo[2] + ihi[2]) / 2 > mid else ihi[2] - hi[2]
     m = np.eye(4)
     m[:3, :3], m[:3, 3] = r, t

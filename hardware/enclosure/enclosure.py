@@ -4,7 +4,7 @@ Printed parts and board placement only; build.py builds, checks and exports.
 
 Frame: the viewer looks at the screen. X right, Y up, Z toward the viewer.
 Main PCB: EDA (x, y) -> (-y, x), so HDMI/RJ45/USB-C/TF face +Y (up) and the
-USB-A faces -X (left). Top copper (screen side) is z = 1, bottom is z = 0.
+USB-A faces -X (left). Top copper (screen side) is z = PCB_T, bottom is z = 0.
 Key (aux) board, 70 x 15: KEY (x, y) -> (KEY_X0 - y, x + KEY_DY), so its long
 axis runs along Y right of the screen and the button edge (y = 0) faces +X.
 All dimensions mm.
@@ -13,9 +13,12 @@ from build123d import (Align, Axis, Box, Cylinder, Location, Plane, Rectangle,
                        RectangleRounded, Rot, Solid, Vector, extrude, import_step, loft)
 
 # ---------------------------------------------------------------- stack-up
-PCB_T = 1.0
+PCB_T = 1.6                    # main board (its STEP export: 1.586)
+AUX_T = 1.6                    # Key board
 GAP = 0.8                      # printed spacer between PCB top and screen back.
-                               # FPC reach at MIPI x=7.75: ~0.6 mm left at 0.8, ~0.27 at 1.0
+# FPC reach (estimate, FPC length not measured): it folds round the main board's
+# lower edge, so the furthest plug centre is about 11.40 - pi(PCB_T + 0.15 + GAP)/2
+# = 7.39 mm from that edge. MIPI1 sits at 6.48: ~0.9 mm left.
 SCR_T = 1.1
 Z_SCR0 = PCB_T + GAP           # screen back
 Z_SCR1 = Z_SCR0 + SCR_T        # screen front = bezel / cover inner face
@@ -31,7 +34,7 @@ FLOOR = 2.0
 IN = dict(x0=-100.25, x1=47.8, y0=-6.3, y1=64.2, z0=-14.0)   # RJ45 bottom -13.5
 OUT = dict(x0=IN['x0'] - WALL, x1=IN['x1'] + WALL, y0=IN['y0'] - WALL,
            y1=IN['y1'] + WALL, z0=IN['z0'] - FLOOR)
-Z_TOP = 5.5                    # frame front
+Z_TOP = 6.1                    # frame front, 0.8 above the bezel grooves
 BEZEL_T = 1.6
 CLR = 0.2
 GROOVE_D = 1.4                 # into top, bottom and left walls
@@ -44,7 +47,8 @@ PORT_SKIN = 1.2                # wall left in front of each connector face
 
 # ---------------------------------------------------------------- main board
 MAIN_HOLES = [(-9.040, 29.512), (-27.813, 60.833)]   # 3.0 mm NPTH
-POST_R, PIN_R, PIN_TOP = 2.5, 1.3, Z_SCR0 - 0.1     # pins also locate the spacer
+POST_R, PIN_R, PIN_TOP = 2.2, 1.3, Z_SCR0 - 0.1     # pins also locate the spacer
+# POST_R 2.2 keeps the (-9.04, 29.51) shoulder 0.5 off the R0402 pair added there
 # Hollow pillars under the main board, at free spots (>= 0.5 mm from every bottom
 # part): two by the DDR3, one by R15, the rest at the corners and middle.
 PADS = [(-83.5, 3.0), (-73.5, 18.5), (-70.5, 50.5), (-86.0, 43.5),
@@ -97,7 +101,7 @@ CABLE_ARCH = (1.0, 24.5, -3.5)  # the bottom spacer rib bridges x0..x1, open bel
 PAD_R, PAD_IN_R = 2.0, 1.0
 TUBE_WALL = 0.8                # wall of the hollow MIPI clamp and post shoulders
 AUX_BOSS = 4.0                 # solid bosses behind the aux buttons
-MIPI = (-92.46, 7.75)          # plug centre, long axis X
+MIPI = (-92.46, 6.48)          # plug centre, long axis X
 MIPI_PAD = (10.0, 3.0)
 MIPI_PAD_TOP = -1.5            # plug back ~-1.0; add ~1 mm foam on the pad
 # connector faces: (x0, x1, z0, z1) for +Y ports, (y0, y1, z0, z1) for USB-A
@@ -111,11 +115,13 @@ PORTS_TOP = {
 PORT_USBA = ((30.41, 43.51, -5.70, 0.00), 1.5)
 
 # ---------------------------------------------------------------- aux board
-# JLCEDA "Key" board (PCB3), 70 x 15 x 1.0 (its STEP export says 1.6: default
-# stack-up, ignored). Parts sit on the top face at z 1.59 in that export.
+# JLCEDA "Key" board (PCB3), 70 x 15 x AUX_T. Parts sit on the top face at
+# z 1.59 in its STEP export.
 KEY_X0, KEY_DY = 45.5, -6.05          # board centred in the 70.5 mm cavity
 KEY_STEP_TOP = 1.59
-AUX_D = (0.0, 0.0, -(PCB_T + 0.05))          # board top at z = -0.05
+Z_AUX_TOP = -0.05                     # Key board top, just under the main board's back
+Z_AUX_BOT = Z_AUX_TOP - AUX_T
+AUX_D = (0.0, 0.0, Z_AUX_TOP - KEY_STEP_TOP)
 def aux(x, y):
     return KEY_X0 - y, x + KEY_DY
 AUX_HOLES = [aux(20.0, 7.5), aux(50.0, 7.5)]                  # Ø3.1, multi-layer fills
@@ -141,10 +147,8 @@ REF_MIC_PORT = (REF_MIC[0], REF_MIC[1] + MIC_PORT_OFF)
 # Back panel vents
 VENT = dict(w=4.0, l=24.0, lmin=8.0, px=14.0, gap=8.0, keep=2.0)
 VENT_AREA = (-100.0, 0.0, 0.0, 64.0)     # main board outline, view frame: only it needs air
-Z_AUX_TOP = PCB_T + AUX_D[2]                  # -0.05
-Z_AUX_BOT = Z_AUX_TOP - PCB_T
-Z_SW_TOP = 2.95 + AUX_D[2]                    # 1.9
-Z_MIC_TOP = 2.01 + AUX_D[2]                   # 0.96
+Z_SW_TOP = Z_AUX_TOP + 1.95                   # 1.9
+Z_MIC_TOP = Z_AUX_TOP + 1.01                  # 0.96
 CAP = dict(stem=5.5, stem_r=1.8, flange=6.5, flange_r=2.3, flange_t=0.8, proud=0.8)
 CAP_HOLE = (CAP['stem'] + 0.4, CAP['stem_r'] + 0.2)
 CAP_FLANGE_CLR = 0.25
@@ -157,7 +161,7 @@ SCREW_TUBE_R, M3_CLR_R, M3_PILOT_R = 3.0, 1.65, 1.3
 SCREW_L = 10.0                     # M3 x 10 (the user's stock)
 COVER_SKIN = 1.0
 SCREW_TIP = Z_TOP - COVER_SKIN - 0.5
-SCREW_SEAT = SCREW_TIP - SCREW_L   # -6.0: head bears on the post here
+SCREW_SEAT = SCREW_TIP - SCREW_L   # -5.4: head bears on the post here
 AUX_POST_R = 4.5
 HEAD_CB_R = 3.2                    # head up to Ø6
 SCREW_HEAD = (2.75, 2.0)           # model only: ISO 7045 M3 pan head, Ø5.5 x 2
@@ -428,14 +432,13 @@ def load_boards(step, key_step):
             continue
         elif g.bounding_box().max.X > -2.5:      # the old aux strip (x < -2.5) is gone
             placed.append((name, g.rotate(Axis.Z, 90)))
-    # Key board: rotate +90 about z, shift into place, top face to z = -0.05
-    dz = AUX_D[2] + PCB_T - KEY_STEP_TOP
-    loc = Location((KEY_X0, KEY_DY, dz)) * Rot(0, 0, 90)
+    # Key board: rotate +90 about z, shift into place, top face to Z_AUX_TOP
+    loc = Location((KEY_X0, KEY_DY, AUX_D[2])) * Rot(0, 0, 90)
     for name, g in _leaves(key_step):
         if name.startswith('HDR'):                # header not fitted, wires soldered instead
             continue
-        if name.startswith('Board'):              # export is 1.6 thick; the real board is 1.0
-            name, g = 'AuxPCB', g & bx(-1, 71, -1, 16, KEY_STEP_TOP - PCB_T, KEY_STEP_TOP)
+        if name.startswith('Board'):
+            name, g = 'AuxPCB', g & bx(-1, 71, -1, 16, KEY_STEP_TOP - AUX_T, KEY_STEP_TOP)
         placed.append((name, g.moved(loc)))
     placed.append(('Screen', bx(SCR[0], SCR[1], SCR[2], SCR[3], Z_SCR0, Z_SCR1)))
     return placed

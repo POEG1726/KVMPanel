@@ -54,7 +54,7 @@ def _src(*fns):
 
 def boards_key(step, key):
     return _digest(_stat(step), _stat(key), _src(E.load_boards, E._leaves), E.KEY_X0, E.KEY_DY,
-                   E.AUX_D, E.PCB_T, E.KEY_STEP_TOP, E.SCR, E.Z_SCR0, E.Z_SCR1)
+                   E.AUX_D, E.PCB_T, E.AUX_T, E.KEY_STEP_TOP, E.SCR, E.Z_SCR0, E.Z_SCR1)
 
 
 def _cached(path, make):
