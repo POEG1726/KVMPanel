@@ -1,6 +1,6 @@
 # kvmd
 
-在「USB 功能」应用麦克风设置后，板上 kvmd 启动 HiFi4 PCM 桥。Windows 通过 USB Audio 2.0 接收 Key 板四颗麦克风平均后的 48 kHz、24 位单声道。首次启动默认启用麦克风，占一个等时 IN 端点；已保存的 USB 设置优先。 [接线、模式和端点预算](../../../docs/linux-6.18.md#麦克风与-usb-音频)
+在「USB 功能」应用麦克风设置后，板上 kvmd 启动 HiFi4 PCM 桥。Windows 通过 USB Audio 2.0 接收 HiFi4 处理后的 16 kHz、24 位单声道。首次启动默认启用麦克风，占一个等时 IN 端点；已保存的 USB 设置优先。 [接线、模式和端点预算](../../../docs/linux-6.18.md#麦克风与-usb-音频)
 
 在 Linux/WSL 中使用 Rust stable。初始账号为 `admin`，密码为 `admin`，首次登录返回 `must_change_password`。在仓库根目录运行以下命令，HTTP 监听 127.0.0.1:8800。
 
@@ -82,6 +82,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 software/app/ipkvm/tests/keys_sim.py "$CARGO_T
 ## MCP 服务
 
 网页 MCP 设置页生成分权限的 Bearer key。客户端连接同一 HTTP/HTTPS 监听上的 `/api/mcp/v1`，使用 Streamable HTTP JSON。管理接口、工具 Schema、权限和现有 REST 兼容入口见 [API 契约](../api/README.md#mcp)。Windows 端与板端使用同一 [HID 协议](../api/host-agent.md)。
+
+音频桥（`--usb-audio-worker`）用 `arecord` 以 48 kHz 采 4 路 S24_LE，每 30 帧打成一个 `KVA2` 包送 HiFi4，收回 `KVO2` 里 10 帧 16 kHz S24_3LE，由 `aplay` 写入 UAC2；写管道只写整样本（3 字节），写不下的整包丢弃。配置段 `microphone` 为 `directional`（默认开）、`denoise_auto`（默认开）、`denoise_strength`（0–100，默认 40）和 `layout`（`key4` 或 `key3_ref`，默认 `key4`）。kvmd 启动和配置变化时把设置写成一行 `/run/kvmpanel-microphone.conf`（`directional=1 denoise_auto=1 strength=40 layout=key4`）。桥启动时、之后约每 1600 包（约 1 秒）读该文件并发 `KVC1`，固件在设置不变时跳过重配置；每个 `KVK1` 回复（`full_supported`、`effective_strength`）写入 `/run/kvmpanel-microphone.status`（`full=1 strength=40`）。Windows 上位机的 `config.get` 和 `config.patch` 回复带 `microphone_status`：`raw_only`（指向性开而固件只有原始混音时为真）和 `effective_strength`（桥尚无回复时为 `null`）。
 
 截图沿用现有 MJPEG 帧。需要裁剪或缩放时用 libjpeg-turbo 解码，再对输出图像编码。等待工具比较 1/8 分辨率的亮度图。回看有网页订阅时复用视频流，只有回看订阅时约每秒采一帧。带 MCP 的 ARM 构建仍沿用 Bootlin sysroot 的静态 libturbojpeg。运行原生 Linux 模拟器时，截图及帧差需要 `libturbojpeg.so.0`，Ubuntu 24.04 对应的包名为 `libturbojpeg`。
 

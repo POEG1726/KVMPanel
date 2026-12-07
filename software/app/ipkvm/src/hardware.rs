@@ -33,6 +33,12 @@ pub trait Hardware: Send + Sync {
     fn resume_usb_io(&self, _mic: bool) -> io::Result<()> {
         Ok(())
     }
+    /// Last HiFi4 report as (full_supported, effective_strength).
+    fn microphone_report(&self) -> Option<(bool, u8)> {
+        None
+    }
+    /// The `microphone` config section changed (or kvmd started).
+    fn set_microphone(&self, _: &Value) {}
     fn microphone_status(&self) -> &'static str {
         "ready"
     }

@@ -154,7 +154,7 @@ impl App {
             for key in patch.as_object().unwrap().keys() {
                 let perm = match key.as_str() {
                     "panel" | "function_key" => "panel",
-                    "usb" => "usb",
+                    "usb" | "microphone" => "usb",
                     "video" | "hid" => "console",
                     "serial" => "terminal",
                     _ => "device",
@@ -171,6 +171,9 @@ impl App {
             ));
         }
         save(&self.data_dir.join("config.json"), &next)?;
+        if next["microphone"] != old["microphone"] {
+            self.hw.set_microphone(&next["microphone"]);
+        }
         let paused = old["kvm"]["enabled"] == true && next["kvm"]["enabled"] == false;
         let next = Arc::new(next);
         {
@@ -312,6 +315,26 @@ mod tests {
         assert_eq!(cfg["usb"]["microphone"], false);
         assert_eq!(usb_budget(&cfg["usb"])["in"], 5);
         assert_eq!(defaults["usb"]["microphone"], true);
+    }
+
+    #[test]
+    fn saved_config_without_microphone_gets_defaults_and_bad_values_are_reset() {
+        let defaults = schema::default_config();
+        assert_eq!(
+            defaults["microphone"],
+            json!({"directional":true,"denoise_auto":true,"denoise_strength":40,"layout":"key4"})
+        );
+        let cfg = migrate(&defaults, &json!({"panel":{"brightness":30}}));
+        assert_eq!(cfg["microphone"], defaults["microphone"]);
+        let cfg = migrate(
+            &defaults,
+            &json!({"microphone":{"denoise_strength":70,"directional":false}}),
+        );
+        assert_eq!(cfg["microphone"]["denoise_strength"], 70);
+        assert_eq!(cfg["microphone"]["directional"], false);
+        assert_eq!(cfg["microphone"]["layout"], "key4");
+        let cfg = migrate(&defaults, &json!({"microphone":{"denoise_strength":200}}));
+        assert_eq!(cfg["microphone"], defaults["microphone"]);
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -339,10 +339,21 @@ async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<AfterReply>) {
     (reply, after_reply)
 }
 
+/// Live HiFi4 report for the Windows companion. `raw_only` means the directional
+/// processing is on but the firmware cannot do it, so the raw channel mix is sent.
+fn microphone_status(config: &Value, report: Option<(bool, u8)>) -> Value {
+    let directional = config["microphone"]["directional"] == true;
+    json!({
+        "raw_only": report.is_some_and(|(full, _)| !full) && directional,
+        "effective_strength": report.map(|(_, strength)| strength),
+    })
+}
+
 fn config(app: &App) -> Value {
     let config = app.config();
     let budget = crate::usb_budget(&config["usb"]);
-    json!({"config":config,"applied_usb":app.applied_usb(),"budget":budget})
+    let microphone = microphone_status(&config, app.hw.microphone_report());
+    json!({"config":config,"applied_usb":app.applied_usb(),"microphone_status":microphone,"budget":budget})
 }
 
 fn patch(app: &App, token: &str, patch: &Value) -> Reply {
@@ -350,10 +361,12 @@ fn patch(app: &App, token: &str, patch: &Value) -> Reply {
     let Some(fields) = patch.as_object() else {
         return Err(ApiError::new(400, "invalid_config"));
     };
-    if fields
-        .keys()
-        .any(|key| !matches!(key.as_str(), "panel" | "function_key" | "usb" | "kvm"))
-    {
+    if fields.keys().any(|key| {
+        !matches!(
+            key.as_str(),
+            "panel" | "function_key" | "usb" | "microphone" | "kvm"
+        )
+    }) {
         return Err(ApiError::new(400, "unsupported_config_section"));
     }
     if patch["usb"]["companion"] == false {
@@ -539,5 +552,65 @@ mod tests {
         app.companion.expire(&app);
         let (pong, _) = exchange(&app, 34, json!({"method":"ping"}), true).await;
         assert_eq!(pong["data"]["protocol"], 1);
+    }
+
+    #[test]
+    fn microphone_status_reports_raw_only_and_the_effective_strength() {
+        let on = json!({"microphone":{"directional":true}});
+        let off = json!({"microphone":{"directional":false}});
+        assert_eq!(
+            microphone_status(&on, None),
+            json!({"raw_only":false,"effective_strength":null})
+        );
+        assert_eq!(
+            microphone_status(&on, Some((false, 0))),
+            json!({"raw_only":true,"effective_strength":0})
+        );
+        assert_eq!(
+            microphone_status(&on, Some((true, 63))),
+            json!({"raw_only":false,"effective_strength":63})
+        );
+        assert_eq!(
+            microphone_status(&off, Some((false, 40))),
+            json!({"raw_only":false,"effective_strength":40})
+        );
+    }
+
+    #[tokio::test]
+    async fn microphone_section_is_patchable_validated_and_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        let login = app
+            .usb_login(json!({"username":"admin","password":"admin"}))
+            .await
+            .unwrap();
+        let token = login["token"].as_str().unwrap();
+        app.usb_password(
+            token,
+            json!({"old":"admin","new":"local-mic-test-password"}),
+        )
+        .await
+        .unwrap();
+        let reply = patch(
+            &app,
+            token,
+            &json!({"microphone":{"denoise_strength":70,"layout":"key3_ref"}}),
+        )
+        .unwrap();
+        assert_eq!(reply["config"]["microphone"]["denoise_strength"], 70);
+        assert_eq!(reply["config"]["microphone"]["layout"], "key3_ref");
+        assert_eq!(reply["config"]["microphone"]["directional"], true);
+        assert_eq!(
+            reply["microphone_status"],
+            json!({"raw_only":false,"effective_strength":null})
+        );
+        for bad in [
+            json!({"microphone":{"denoise_strength":101}}),
+            json!({"microphone":{"denoise_strength":-1}}),
+            json!({"microphone":{"layout":"key5"}}),
+        ] {
+            assert_eq!(patch(&app, token, &bad).unwrap_err().code, "invalid_config");
+        }
+        assert_eq!(app.config()["microphone"]["denoise_strength"], 70);
     }
 }

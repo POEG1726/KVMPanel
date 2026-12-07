@@ -171,7 +171,7 @@ impl App {
     pub fn new(data_dir: &Path, sim: bool) -> io::Result<Self> {
         fs::create_dir_all(data_dir)?;
         let hw = hardware::open(sim)?;
-        Ok(Self(Arc::new(Inner {
+        let app = Self(Arc::new(Inner {
             storage: Arc::new(storage::Storage::new(data_dir, sim)?),
             system: system::System::new(data_dir)?,
             console: console::Console::new(data_dir)?,
@@ -190,7 +190,9 @@ impl App {
             auth: Mutex::new(auth::Auth::open(data_dir)?),
             cfg: config::ConfigState::open(data_dir)?,
             companion: Default::default(),
-        })))
+        }));
+        app.hw.set_microphone(&app.config()["microphone"]);
+        Ok(app)
     }
     pub fn media_status(&self) -> Value {
         self.storage.status()

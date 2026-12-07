@@ -138,7 +138,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb→usb, video/hid→console, serial→terminal, web/device/kvm/host→device). */
+        /** Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device). */
         patch: operations["patchConfig"];
         trace?: never;
     };
@@ -1156,6 +1156,29 @@ export interface components {
                  * @default true
                  */
                 companion: boolean;
+            };
+            microphone: {
+                /**
+                 * @description Beamform toward the talker; needs the HiFi4 full build
+                 * @default true
+                 */
+                directional: boolean;
+                /**
+                 * @description Pick the noise suppression strength from the measured noise
+                 * @default true
+                 */
+                denoise_auto: boolean;
+                /**
+                 * @description Manual strength
+                 * @default 40
+                 */
+                denoise_strength: number;
+                /**
+                 * @description key4 uses all four Key-board microphones; key3_ref uses three and treats the fourth as a noise reference
+                 * @default key4
+                 * @enum {string}
+                 */
+                layout: "key4" | "key3_ref";
             };
             web: {
                 /**

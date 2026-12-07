@@ -134,6 +134,12 @@ impl Hardware for Board {
     fn microphone_status(&self) -> &'static str {
         self.audio.lock().unwrap().status()
     }
+    fn microphone_report(&self) -> Option<(bool, u8)> {
+        self.audio.lock().unwrap().report()
+    }
+    fn set_microphone(&self, cfg: &Value) {
+        super::audio::write_settings(cfg);
+    }
 
     fn usb_bound(&self) -> io::Result<bool> {
         match fs::read_to_string("/sys/kernel/config/usb_gadget/kvmpanel/UDC") {

@@ -7,7 +7,7 @@ import { hasPerm, requirePerm, sendError } from './auth.js';
 
 /** Permission each top-level config section needs to be changed. */
 export const SECTION_PERM: Record<string, Permission> = {
-  panel: 'panel', function_key: 'panel', usb: 'usb', video: 'console', hid: 'console',
+  panel: 'panel', function_key: 'panel', usb: 'usb', microphone: 'usb', video: 'console', hid: 'console',
   serial: 'terminal', web: 'device', device: 'device', kvm: 'device', host: 'device',
 };
 

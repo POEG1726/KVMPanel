@@ -235,7 +235,7 @@ paths:
         '401': *unauthenticated
     patch:
       operationId: patchConfig
-      summary: Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb→usb, video/hid→console, serial→terminal, web/device/kvm/host→device).
+      summary: Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device).
       requestBody:
         required: true
         content:
@@ -1523,7 +1523,7 @@ components:
       description: Ready means the board PCM bridge is feeding the gadget.
     Config:
       type: object
-      required: [panel, function_key, usb, web, video, hid, serial, device, kvm, host]
+      required: [panel, function_key, usb, microphone, web, video, hid, serial, device, kvm, host]
       additionalProperties: false
       properties:
         host:
@@ -1587,6 +1587,15 @@ components:
             acm: { type: boolean, default: false }
             telemetry: { type: boolean, default: true }
             companion: { type: boolean, default: true, description: USB companion management and dashboard cards }
+        microphone:
+          type: object
+          required: [directional, denoise_auto, denoise_strength, layout]
+          additionalProperties: false
+          properties:
+            directional: { type: boolean, default: true, description: Beamform toward the talker; needs the HiFi4 full build, otherwise the raw channel mix is sent }
+            denoise_auto: { type: boolean, default: true, description: Pick the noise suppression strength from the measured noise }
+            denoise_strength: { type: integer, minimum: 0, maximum: 100, default: 40, description: Manual strength, or the upper bound while denoise_auto is on }
+            layout: { type: string, enum: [key4, key3_ref], default: key4, description: key4 uses all four Key-board microphones; key3_ref uses three and treats the fourth as a noise reference }
         web:
           type: object
           required: [language, workspace_open, remember_float, menubar, title]
