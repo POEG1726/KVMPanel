@@ -2,7 +2,7 @@
 
 SD 镜像使用带 SMHC0 节点的 DTB，构建和写卡见 [Debian SD 镜像](../debian/README.md)。
 
-`configs/kvmpanel_fel_defconfig` 用于 U-Boot 2026.10。SD 和 FEL 均使用这份配置，在 SPL 启用 T113 DDR PHY 读端 ODT，并用 `MR1=0x40` 设置 DDR3 颗粒的 40 Ω 输出和 120 Ω RTT_NOM。SD 启动的 SPL 和 U-Boot 控制 DT 都将 SDC0 的 PF0–PF5 设为 Level 3，典型 45 Ω。 [T113-i 启动链与 DDR 参数](../vendor/tina/README.md)
+`configs/kvmpanel_fel_defconfig` 用于 U-Boot 2026.10。SD 和 FEL 均使用这份配置，在 SPL 启用 T113 DDR PHY 读端 ODT，并用 `MR1=0x40` 设置 DDR3 颗粒的 40 Ω 输出和 120 Ω RTT_NOM。SD 启动的 SPL 和 U-Boot 控制 DT 都将 SDC0 的 PF0–PF5 设为 Level 2，典型 60 Ω。2026-12-07 起按 [PCB2 的 7628 仿真](../../../hardware/si-pcb2.md) 从 Level 3 降档：Level 3 在标称和 +20% 阻抗角过冲 0.31–0.41 V，Level 2 三个角都能通过。 [T113-i 启动链与 DDR 参数](../vendor/tina/README.md)
 
 新版 SPL 和 U-Boot 使用 USB2 的 UART0，参数为 **1,500,000、8N1、无流控**。SPL 以 24 MHz 晶振驱动 APB1，外设 PLL 采用标准配置。Linux 沿用该时钟。实板验证前保留独立的 115200 恢复镜像。 [时钟与实板验证](../../../docs/linux-6.18.md#t113-i-时钟与-uart0)
 

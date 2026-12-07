@@ -111,8 +111,8 @@ PCLK 单独选值。偏强芯片在 +20% 角要 22R 以上才能压住过冲，�
 
 ## 换 7628 时的改动清单
 
-1. BOM：R11 改 27R，R12–R16 改 33R。RX 的 R40–R45 保持 33R。
-2. SD：SPL、U-Boot 和 Linux 里的 SDC0 从 Level 3 改 Level 2。现在的配置见 [启动配置](../software/os/u-boot/README.md)。
+1. BOM：R11 改 27R，R12–R16 改 33R。RX 的 R40–R45 保持 33R。2026-12-07 网表中 R11–R16 均为 33R，R11 没有用推荐的 27R。按上表，TXC 配 33R 在 −20% 角的低电平余量约 0.01 V，T113 已是最强的 L3 档，软件无法补偿；实板按千兆压测结果决定是否换 22–27R。
+2. SD：SPL、U-Boot 和 Linux 里的 SDC0 从 Level 3 改 Level 2。2026-12-07 已改，见 [启动配置](../software/os/u-boot/README.md)。
 3. DDR：先保持 40 Ω。上板后如 CA 振铃明显，再试 `0x7979f9`（48 Ω 候选）。
 4. CSI：改线，在 LT8619C 侧加 11 个串联电阻。数据线、HSYNC、VSYNC 贴 33R，PCLK 贴 15R。
 5. 测试焊盘：CKE、A3（DRAM 端过孔引出）、PCLK（T113 端），各配一个 GND。A3 只在借到 1 GHz 以上示波器时有用。

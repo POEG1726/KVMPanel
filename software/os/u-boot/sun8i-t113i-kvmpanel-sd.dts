@@ -2,7 +2,8 @@
 #include "sun8i-t113i-kvmpanel.dts"
 
 &mmc0_pins {
-	drive-strength = <40>;
+	/* Level 2 (about 60 ohm) passes all three 7628 impedance corners. */
+	drive-strength = <30>;
 };
 
 &mmc0 {
