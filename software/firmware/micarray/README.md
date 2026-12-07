@@ -63,16 +63,24 @@ software/firmware/micarray/hifi4/xcc.sh test test_raw  # 电脑端测试放到�
 - xt-clang 6.0 在 `-O3` 下编小测试文件时卡死过一次、崩溃过一次，脚本给每次编译加了超时，测试文件用 `-O2`。
 - 模拟器自带的 `sim` 内存布局把堆放在 128 KB DRAM0，测试场景放不下；`hifi4/sim-big.xmm` 另加 256 MB 系统内存。
 
-`xt-run` 逐周期结果（`hifi4/bench.c`，噪声加单音输入，状态放 DRAM1，代码在 IRAM，600 MHz 下的占用）：
+`xt-run` 逐周期结果（`hifi4/bench.c`，噪声加单音输入，状态放 DRAM1，代码在 IRAM，100 块中统计后 70 块，600 MHz 下的平均占用，括号里是峰值块）：
 
-| 模式 | 纯 C | NatureDSP FFT + 硬件开方 |
-|---|---|---|
-| 原始（STFT 照常运行） | — | 60.8 MHz，峰值块 84 MHz |
-| 指向性 s = 0 | 68.8 MHz | 60.1 MHz |
-| 指向性 s = 40 | 72.1 MHz | 63.4 MHz |
-| 自动 + 参考麦 | 69.9 MHz | 61.8 MHz |
+| 模式 | 纯 C | NatureDSP，优化前 | NatureDSP，优化后 |
+|---|---|---|---|
+| 原始（STFT 照常运行） | 55.9 MHz | 57.2 MHz | 39.5 MHz（54 MHz） |
+| 指向性 s = 0 | 55.3 MHz | 56.5 MHz | 38.9 MHz（54 MHz） |
+| 指向性 s = 40 | 57.6 MHz | 59.8 MHz | 39.8 MHz（55 MHz） |
+| 自动 + 参考麦 | 57.0 MHz | 58.7 MHz | 40.2 MHz（53 MHz） |
 
-表中是 100 块（统计后 70 块）的结果；块数太少时平均值不稳，40 块测得约 65 MHz，峰值相同。峰值块是正好做一次 STFT 帧处理的 10 ms 块，单帧约 90 万周期。纯 C 版的热点（`xt-gprof`）：`mvdr_update` 32%，两条抽取（`raw_decim_push`、`stream_push`）共 21%，开方 9%，FFT 11%，exp/log 6%。指向性关闭时 STFT 路径照样运行，以便平滑切换（用户确认保留）。
+“NatureDSP”指 `MICARRAY_NDSP=1`：FFT 用 NatureDSP，开方、倒数开方用 VFPU，原始路径点积用 HiFi4 的 32×16 乘加，SPP 和后滤波的 exp/log 整块走 NatureDSP 向量函数。“纯 C”是同一份源码不开这些（含下面与平台无关的改动）。“优化前”是 2026-12-07 优化前在同一台机器上测的，比更早记录的 60–63 MHz 略低。峰值块是正好做一次 STFT 帧处理的 10 ms 块。指向性关闭时 STFT 路径照样运行，以便平滑切换（用户确认保留）。
+
+优化项（电脑端测试结果不变，原始路径逐位不变）：
+
+- MVDR：协方差只算上三角再镜像；Cholesky 里的除法改乘倒数开方；每个频点按 3 路或 4 路用常量展开；两个频点交错求解，让两条依赖链互相填空。4 路时每频点 1228 → 920 周期（`build/` 里的单独测量）。
+- 抽取：72 抽头对称 FIR 折叠，乘法减半。原始路径是整数运算，结果与直接卷积逐位相同（`test_raw` 的 `folded_fir_exact`）。
+- exp/log：每帧 257 个频点先算好参数，再整块调用 `vec_antilognf`/`vec_lognf`。
+
+剩下的大头：MVDR 约 15 MHz，两条抽取约 8 MHz。MVDR 再改成 `xtfloatx2` 两路浮点还能省一些，但现在已远低于 600 MHz 上限，暂不做。
 
 模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过；`test_postfilter` 在 `--turbo` 下要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件）。
 

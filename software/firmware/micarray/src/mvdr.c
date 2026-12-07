@@ -101,12 +101,73 @@ ALWAYS_INLINE int solve(const cf r[MICARRAY_CHANNELS][MICARRAY_CHANNELS], const 
 	return 1;
 }
 
-/* One bin. Inlined with a constant slot count, so the small loops unroll:
- * with a run-time n the HiFi4 build spent ~1300 cycles per bin. */
-ALWAYS_INLINE void bin_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
-			      unsigned k, float a, const cf d[NBINS][MICARRAY_CHANNELS], const unsigned n)
+/* Two bins' Cholesky solves interleaved step by step. Each solve is one long
+ * dependency chain that leaves the FPU idle between operations; two
+ * independent chains fill those gaps. The arithmetic per bin is the same as
+ * solve(), so the result is too. ok[b] = 0 if bin b is not positive definite. */
+ALWAYS_INLINE void solve2(const cf (*const r[2])[MICARRAY_CHANNELS], const unsigned n, const float load[2],
+			  const cf *const d[2], cf x[2][MICARRAY_CHANNELS], int ok[2])
 {
-	const float inv = 1.0f / (float)n;
+	cf l[2][MICARRAY_CHANNELS][MICARRAY_CHANNELS];
+	float idiag[2][MICARRAY_CHANNELS];
+	ok[0] = ok[1] = 1;
+	for (unsigned i = 0; i < n; i++) {
+		for (unsigned j = 0; j <= i; j++) {
+			cf s[2];
+			for (unsigned b = 0; b < 2; b++) {
+				s[b] = r[b][i][j];
+				if (i == j)
+					s[b].re += load[b];
+			}
+			for (unsigned k = 0; k < j; k++)
+				for (unsigned b = 0; b < 2; b++) {
+					const cf t = cmulc(l[b][i][k], l[b][j][k]);
+					s[b].re -= t.re;
+					s[b].im -= t.im;
+				}
+			for (unsigned b = 0; b < 2; b++) {
+				if (i == j) {
+					if (!(s[b].re > 0)) {
+						ok[b] = 0;
+						s[b].re = 1; /* keep the lane finite; its result is dropped */
+					}
+					idiag[b][i] = ma_rsqrtf(s[b].re);
+					l[b][i][i] = (cf){ s[b].re * idiag[b][i], 0 };
+				} else {
+					l[b][i][j] = (cf){ s[b].re * idiag[b][j], s[b].im * idiag[b][j] };
+				}
+			}
+		}
+	}
+	cf y[2][MICARRAY_CHANNELS];
+	for (unsigned i = 0; i < n; i++) {
+		cf s[2] = { d[0][i], d[1][i] };
+		for (unsigned k = 0; k < i; k++)
+			for (unsigned b = 0; b < 2; b++) {
+				const cf t = cmul(l[b][i][k], y[b][k]);
+				s[b].re -= t.re;
+				s[b].im -= t.im;
+			}
+		for (unsigned b = 0; b < 2; b++)
+			y[b][i] = (cf){ s[b].re * idiag[b][i], s[b].im * idiag[b][i] };
+	}
+	for (unsigned i = n; i-- > 0;) {
+		cf s[2] = { y[0][i], y[1][i] };
+		for (unsigned k = i + 1; k < n; k++)
+			for (unsigned b = 0; b < 2; b++) {
+				const cf t = cmulc(x[b][k], l[b][k][i]); /* conj(L[k][i]) x[k] */
+				s[b].re -= t.re;
+				s[b].im -= t.im;
+			}
+		for (unsigned b = 0; b < 2; b++)
+			x[b][i] = (cf){ s[b].re * idiag[b][i], s[b].im * idiag[b][i] };
+	}
+}
+
+/* Update one bin's noise covariance; returns the base diagonal loading. */
+ALWAYS_INLINE float covariance(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
+			       unsigned k, float a, const unsigned n)
+{
 	cf x[MICARRAY_CHANNELS];
 	for (unsigned s = 0; s < n; s++)
 		x[s] = X[g->mic[s]][k];
@@ -124,28 +185,44 @@ ALWAYS_INLINE void bin_update(struct mvdr *v, const struct geometry *g, const cf
 		}
 		trace += rn[i][i].re;
 	}
+	return LOADING * trace / (float)n + 1e-30f;
+}
+
+/* w = sol / Re(d^H sol); returns 1 if |w|^2 <= WNG_MAX_NORM, 0 if not, -1 if the gain is degenerate. */
+ALWAYS_INLINE int normalise(const cf *sol, const cf *d, cf *w, const unsigned n)
+{
+	float den = 0;
+	for (unsigned s = 0; s < n; s++)
+		den += d[s].re * sol[s].re + d[s].im * sol[s].im; /* Re(d^H x) */
+	if (!(den > 1e-30f))
+		return -1;
+	float norm = 0;
+	const float iden = 1.0f / den;
+	for (unsigned s = 0; s < n; s++) {
+		w[s] = (cf){ sol[s].re * iden, sol[s].im * iden };
+		norm += w[s].re * w[s].re + w[s].im * w[s].im;
+	}
+	return norm <= WNG_MAX_NORM;
+}
+
+/* Weights for one bin from loading step `first` on: raise the loading until
+ * |w|^2 <= WNG_MAX_NORM; mix towards delay-and-sum only if that still is not
+ * enough. Most bins pass at step 0 inside the paired solve and never get here. */
+static void weights_from(struct mvdr *v, unsigned k, const cf d[NBINS][MICARRAY_CHANNELS], const unsigned n,
+			 float base, unsigned first)
+{
+	const float inv = 1.0f / (float)n;
 	cf *w = v->w[k];
-	const float base = LOADING * trace * inv + 1e-30f;
 	int ok = 0;
-	/* Raise the loading until |w|^2 <= WNG_MAX_NORM; mix towards
-	 * delay-and-sum only if that still is not enough. */
-	for (unsigned step = 0; step < MVDR_LOAD_STEPS && !ok; step++) {
+	for (unsigned step = first; step < MVDR_LOAD_STEPS && !ok; step++) {
 		const float load = base * (float)(1u << (2 * step));
 		cf sol[MICARRAY_CHANNELS];
-		float den = 0;
 		if (!solve(v->rn[k], n, load, d[k], sol))
 			break;
-		for (unsigned s = 0; s < n; s++)
-			den += d[k][s].re * sol[s].re + d[k][s].im * sol[s].im; /* Re(d^H x) */
-		if (!(den > 1e-30f))
+		const int r = normalise(sol, d[k], w, n);
+		if (r < 0)
 			break;
-		float norm = 0;
-		const float iden = 1.0f / den;
-		for (unsigned s = 0; s < n; s++) {
-			w[s] = (cf){ sol[s].re * iden, sol[s].im * iden };
-			norm += w[s].re * w[s].re + w[s].im * w[s].im;
-		}
-		ok = norm <= WNG_MAX_NORM ? 1 : step + 1 == MVDR_LOAD_STEPS ? 2 : 0;
+		ok = r ? 1 : step + 1 == MVDR_LOAD_STEPS ? 2 : 0;
 	}
 	if (!ok) {
 		for (unsigned s = 0; s < n; s++)
@@ -169,20 +246,47 @@ ALWAYS_INLINE void bin_update(struct mvdr *v, const struct geometry *g, const cf
 	}
 }
 
+/* Bins k and k + 1 with the same slot count, inlined with n constant so the
+ * small loops unroll. */
+ALWAYS_INLINE void pair_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
+			       unsigned k, const float a[2], const cf d[NBINS][MICARRAY_CHANNELS], const unsigned n)
+{
+	const float base[2] = { covariance(v, g, X, k, a[0], n), covariance(v, g, X, k + 1, a[1], n) };
+	const cf(*const r[2])[MICARRAY_CHANNELS] = { (const cf(*)[MICARRAY_CHANNELS])v->rn[k],
+						      (const cf(*)[MICARRAY_CHANNELS])v->rn[k + 1] };
+	const cf *const dd[2] = { d[k], d[k + 1] };
+	cf sol[2][MICARRAY_CHANNELS];
+	int ok[2];
+	solve2(r, n, base, dd, sol, ok);
+	for (unsigned b = 0; b < 2; b++) {
+		/* Step 0 done; a failure or a too-large norm retries alone. */
+		const int res = ok[b] ? normalise(sol[b], d[k + b], v->w[k + b], n) : -1;
+		if (res != 1)
+			weights_from(v, k + b, d, n, base[b], ok[b] && res == 0 ? 1 : MVDR_LOAD_STEPS);
+	}
+}
+
 void mvdr_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
 		 const float p[NBINS], const cf d[NBINS][MICARRAY_CHANNELS])
 {
 	v->frames++;
-	for (unsigned k = 0; k < NBINS; k++) {
+	unsigned k = 0;
+	while (k < NBINS) {
 		/* The first frame seeds the covariance at full weight. */
-		const float a = v->frames == 1 ? 1.0f : RN_ALPHA * (1 - p[k]);
+		float a[2];
+		for (unsigned b = 0; b < 2 && k + b < NBINS; b++)
+			a[b] = v->frames == 1 ? 1.0f : RN_ALPHA * (1 - p[k + b]);
 		const unsigned n = slots(g, k);
-		if (n == 4)
-			bin_update(v, g, X, k, a, d, 4);
-		else if (n == 3)
-			bin_update(v, g, X, k, a, d, 3);
-		else
-			bin_update(v, g, X, k, a, d, n);
+		if (k + 1 < NBINS && slots(g, k + 1) == n && (n == 3 || n == 4)) {
+			if (n == 4)
+				pair_update(v, g, X, k, a, d, 4);
+			else
+				pair_update(v, g, X, k, a, d, 3);
+			k += 2;
+		} else {
+			weights_from(v, k, d, n, covariance(v, g, X, k, a[0], n), 0);
+			k++;
+		}
 	}
 }
 
