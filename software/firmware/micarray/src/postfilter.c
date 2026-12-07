@@ -68,20 +68,30 @@ void postfilter_update(struct postfilter *p, const cf Y[NBINS], const struct whi
 	track_snr(p, Y);
 	const float alpha = 0.5f + 0.7f * s, over = 1 + s;
 	const float floor = ma_db_to_lin(-PF_FLOOR_DB * s), notch = ma_db_to_lin(-PF_NOTCH_DB * s);
+	/* Wiener gains for all bins first, so the power law runs as one vector
+	 * log and exp. prev[] holds this frame's gamma until the gains are known. */
+	float gw[NBINS] __attribute__((aligned(8))), lg[NBINS] __attribute__((aligned(8)));
 	for (unsigned k = 0; k < NBINS; k++) {
 		const float y2 = Y[k].re * Y[k].re + Y[k].im * Y[k].im;
 		const float n = p->spp.noise[k] * over;
 		const float gamma = n > 1e-30f ? y2 / n : 0;
 		float xi = PF_DD * p->prev[k] + (1 - PF_DD) * (gamma > 1 ? gamma - 1 : 0);
 		xi = xi > PF_XI_MIN ? xi : PF_XI_MIN;
-		const float gw = xi / (1 + xi);
+		gw[k] = xi / (1 + xi);
+		p->prev[k] = gamma;
+	}
+	if (s > 0) {
+		ma_vec_logf(lg, gw, NBINS);
+		for (unsigned k = 0; k < NBINS; k++)
+			lg[k] *= alpha;
+		ma_vec_expf(gw, lg, NBINS);
+	}
+	for (unsigned k = 0; k < NBINS; k++) {
 		float g = 1;
-		if (s > 0) {
-			g = ma_expf(alpha * ma_logf(gw));
-			g = g > floor ? g : floor;
-		}
+		if (s > 0)
+			g = gw[k] > floor ? gw[k] : floor;
 		/* The decision-directed estimate follows the speech actually kept. */
-		p->prev[k] = g * g * gamma;
+		p->prev[k] = g * g * p->prev[k];
 		p->g[k] = s > 0 && whine_within(w, k, PF_NOTCH_WIDTH) ? floor * notch : g;
 	}
 }

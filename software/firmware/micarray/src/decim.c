@@ -56,11 +56,21 @@ int raw_decim_push(struct raw_decim *d, const int16_t *q15, int32_t x, int64_t *
 	d->phase = 0;
 	/* hist[pos .. pos + TAPS) runs oldest to newest. */
 	const int32_t *x0 = &d->hist[d->pos];
-	int64_t acc = 0;
-	for (int k = 0; k < DECIM_TAPS; k++)
-		acc += (int64_t)q15[k] * x0[DECIM_TAPS - 1 - k];
-	*y = acc;
+	*y = raw_decim_dot(q15, x0);
 	return 1;
+}
+
+/* sum q15[k] * x0[TAPS - 1 - k], folded on the symmetric taps: half the
+ * multiplies, same integer result. Only the middle pair differs (decim_design
+ * moves the rounding error onto tap TAPS / 2), so it gets a correction term.
+ * Samples carry at most 28 bits, so a pair sum fits in 32. */
+int64_t raw_decim_dot(const int16_t *q15, const int32_t *x0)
+{
+	enum { HALF = DECIM_TAPS / 2 };
+	int64_t acc = (int64_t)(q15[HALF] - q15[HALF - 1]) * x0[HALF - 1];
+	for (int k = 0; k < HALF; k++)
+		acc += (int64_t)q15[k] * (x0[DECIM_TAPS - 1 - k] + x0[k]);
+	return acc;
 }
 
 int32_t soft_limit(int64_t v)

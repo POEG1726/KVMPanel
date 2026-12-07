@@ -28,11 +28,12 @@ int stream_push(struct stream *s, const float *fir, const float x[MICARRAY_CHANN
 	if (++s->phase < MICARRAY_DECIMATION)
 		return 0;
 	s->phase = 0;
+	/* The float taps are exactly symmetric: fold them, half the multiplies. */
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
 		const float *x0 = &s->hist[ch][s->pos];
 		float acc = 0;
-		for (int k = 0; k < DECIM_TAPS; k++)
-			acc += fir[k] * x0[DECIM_TAPS - 1 - k];
+		for (int k = 0; k < DECIM_TAPS / 2; k++)
+			acc += fir[k] * (x0[DECIM_TAPS - 1 - k] + x0[k]);
 		s->frame[ch][HOP + s->fill] = acc;
 	}
 	s->fill++;

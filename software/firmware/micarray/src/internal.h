@@ -34,9 +34,29 @@
 
 float ma_sinf(float x);
 float ma_cosf(float x);
+#if MICARRAY_NDSP
+#include <xtensa/tie/xt_FP.h>
+/* HiFi4 VFPU square root and reciprocal square root, inlined. */
+static inline float ma_sqrtf(float x)
+{
+	return x > 0 ? XT_SQRT_S(x) : 0;
+}
+static inline float ma_rsqrtf(float x) /* x > 0 */
+{
+	return XT_RSQRT_S(x);
+}
+#else
 float ma_sqrtf(float x);
+static inline float ma_rsqrtf(float x) /* x > 0 */
+{
+	return 1.0f / ma_sqrtf(x);
+}
+#endif
 float ma_expf(float x);
 float ma_logf(float x);
+/* y[i] = e^x[i] and ln x[i] over a block (NatureDSP vectors on the HiFi4); x and y must not overlap. */
+void ma_vec_expf(float *y, const float *x, unsigned n);
+void ma_vec_logf(float *y, const float *x, unsigned n);
 float ma_db_to_lin(float db);
 float ma_lin_to_db(float power);
 
@@ -46,6 +66,7 @@ struct raw_decim {
 };
 
 void decim_design(float h[DECIM_TAPS], int16_t q15[DECIM_TAPS]);
+int64_t raw_decim_dot(const int16_t *q15, const int32_t *x0);
 int raw_decim_push(struct raw_decim *d, const int16_t *q15, int32_t x, int64_t *y);
 int32_t soft_limit(int64_t v);
 

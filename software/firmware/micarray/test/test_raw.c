@@ -1,5 +1,6 @@
 /* Raw path: four-mic average, 48 to 16 kHz decimation, output gain and soft limit. */
 #include "micarray.h"
+#include "internal.h"
 #include "check.h"
 #include <math.h>
 #include <stdlib.h>
@@ -41,6 +42,36 @@ static double run_sine(void *m, double hz, double amp, unsigned mask, double sec
 		}
 	}
 	return sqrt(sum / count);
+}
+
+/* The folded FIR gives the direct convolution's integer result, and the
+ * float taps it folds are exactly symmetric. */
+static void folded_fir_exact(void)
+{
+	float h[DECIM_TAPS];
+	int16_t q[DECIM_TAPS];
+	decim_design(h, q);
+	unsigned asym = 0;
+	for (unsigned k = 0; k < DECIM_TAPS / 2; k++) {
+		CHECK(h[k] == h[DECIM_TAPS - 1 - k]);
+		asym += q[k] != q[DECIM_TAPS - 1 - k];
+	}
+	CHECK(asym <= 1); /* only the middle pair carries the rounding fix */
+	int32_t x[DECIM_TAPS];
+	unsigned seed = 7, bad = 0;
+	for (unsigned trial = 0; trial < 2000; trial++) {
+		for (unsigned k = 0; k < DECIM_TAPS; k++) {
+			seed = seed * 1664525u + 1013904223u;
+			/* full-scale 24-bit samples with 4 fraction bits, extremes included */
+			x[k] = trial < 2 ? (trial ? -(1 << 27) : (1 << 27) - 1) : (int32_t)seed >> 4;
+		}
+		int64_t direct = 0;
+		for (unsigned k = 0; k < DECIM_TAPS; k++)
+			direct += (int64_t)q[k] * x[DECIM_TAPS - 1 - k];
+		bad += raw_decim_dot(q, x) != direct;
+	}
+	printf("  folded FIR mismatches: %u of 2000\n", bad);
+	CHECK(bad == 0);
 }
 
 static void passband_gain(void)
@@ -101,6 +132,7 @@ static void reference_mic_left_out(void)
 
 int main(void)
 {
+	RUN(folded_fir_exact);
 	RUN(passband_gain);
 	RUN(stopband_rejected);
 	RUN(full_scale_raw);

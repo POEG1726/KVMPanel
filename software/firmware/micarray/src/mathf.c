@@ -11,7 +11,7 @@
 #include "internal.h"
 
 #if MICARRAY_NDSP
-#include <xtensa/tie/xt_FP.h>
+#include "NatureDSP_Signal_math.h"
 #endif
 
 static float from_bits(uint32_t bits)
@@ -46,19 +46,17 @@ float ma_cosf(float x)
 	return ma_sinf(x + MA_PI / 2);
 }
 
+#if !MICARRAY_NDSP
 float ma_sqrtf(float x)
 {
 	if (!(x > 0))
 		return 0;
-#if MICARRAY_NDSP
-	return XT_SQRT_S(x); /* HiFi4 VFPU */
-#else
 	float y = from_bits((to_bits(x) >> 1) + 0x1fbd1df5u);
 	y = 0.5f * (y + x / y);
 	y = 0.5f * (y + x / y);
 	return 0.5f * (y + x / y);
-#endif
 }
+#endif
 
 float ma_expf(float x)
 {
@@ -90,6 +88,26 @@ float ma_logf(float x)
 	const float s = (m - 1) / (m + 1), s2 = s * s;
 	const float l = 2 * s * (1 + s2 * (1.0f / 3 + s2 * (1.0f / 5 + s2 * (1.0f / 7 + s2 * (1.0f / 9)))));
 	return l + (float)e * 0.69314718f;
+}
+
+void ma_vec_expf(float *y, const float *x, unsigned n)
+{
+#if MICARRAY_NDSP
+	vec_antilognf(y, x, (int)n);
+#else
+	for (unsigned i = 0; i < n; i++)
+		y[i] = ma_expf(x[i]);
+#endif
+}
+
+void ma_vec_logf(float *y, const float *x, unsigned n)
+{
+#if MICARRAY_NDSP
+	vec_lognf(y, x, (int)n);
+#else
+	for (unsigned i = 0; i < n; i++)
+		y[i] = ma_logf(x[i]);
+#endif
 }
 
 float ma_db_to_lin(float db)

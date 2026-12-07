@@ -28,28 +28,37 @@ void spp_update(struct spp *s, const cf Y[NBINS], const struct whine *w)
 	/* The first frame is half empty; the next few seed the noise PSD. */
 	float py = 0, pn = 0;
 	s->frames++;
+	const int seeding = s->frames <= 1 + SPP_INIT_FRAMES;
+	/* Exponent arguments for all bins first, then one vector exp. */
+	float y2[NBINS], arg[NBINS] __attribute__((aligned(8))), e[NBINS] __attribute__((aligned(8)));
 	for (unsigned k = 0; k < NBINS; k++) {
-		const float y2 = Y[k].re * Y[k].re + Y[k].im * Y[k].im;
+		y2[k] = Y[k].re * Y[k].re + Y[k].im * Y[k].im;
 		if (k >= DOA_K0 && k <= DOA_K1 && !whine_covers(w, k)) {
-			py += y2;
+			py += y2[k];
 			pn += s->noise[k];
 		}
-		if (s->frames <= 1 + SPP_INIT_FRAMES) {
+		if (seeding) {
 			const float n = (float)(s->frames > 1 ? s->frames - 1 : 1);
-			s->noise[k] = s->frames > 1 ? s->noise[k] + (y2 - s->noise[k]) / n : y2;
+			s->noise[k] = s->frames > 1 ? s->noise[k] + (y2[k] - s->noise[k]) / n : y2[k];
 			s->p[k] = 0;
 			continue;
 		}
 		const float noise = s->noise[k] > 1e-30f ? s->noise[k] : 1e-30f;
-		float x = y2 / noise * (SPP_XI / (1 + SPP_XI));
-		x = x > 80 ? 80 : x;
-		float p = 1 / (1 + (1 + SPP_XI) * ma_expf(-x));
-		s->pbar[k] = 0.9f * s->pbar[k] + 0.1f * p;
-		if (s->pbar[k] > SPP_GUARD && p > SPP_GUARD)
-			p = SPP_GUARD;
-		s->p[k] = p;
-		const float n2 = (1 - p) * y2 + p * noise;
-		s->noise[k] = SPP_NOISE_SMOOTH * noise + (1 - SPP_NOISE_SMOOTH) * n2;
+		float x = y2[k] / noise * (SPP_XI / (1 + SPP_XI));
+		arg[k] = -(x > 80 ? 80 : x);
+	}
+	if (!seeding) {
+		ma_vec_expf(e, arg, NBINS);
+		for (unsigned k = 0; k < NBINS; k++) {
+			const float noise = s->noise[k] > 1e-30f ? s->noise[k] : 1e-30f;
+			float p = 1 / (1 + (1 + SPP_XI) * e[k]);
+			s->pbar[k] = 0.9f * s->pbar[k] + 0.1f * p;
+			if (s->pbar[k] > SPP_GUARD && p > SPP_GUARD)
+				p = SPP_GUARD;
+			s->p[k] = p;
+			const float n2 = (1 - p) * y2[k] + p * noise;
+			s->noise[k] = SPP_NOISE_SMOOTH * noise + (1 - SPP_NOISE_SMOOTH) * n2;
+		}
 	}
 	s->band_snr = s->frames > 1 + SPP_INIT_FRAMES && pn > 0 ? py / pn : 0;
 }
