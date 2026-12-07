@@ -34,6 +34,8 @@ make -C software/firmware/micarray test
    - 对角加载为 1e-3·tr/M。不满足 ‖w‖² ≤ 10（白噪声增益 −10 dB）时，加载依次放大到 4、16、64 倍，仍不满足才把权重往延迟求和方向混合。
 6. 逆变换叠加后，过 80 Hz 四阶 Butterworth 高通，去掉阵列压不动的风扇低频隆隆声；再乘 +24 dB 增益，经软限幅输出。
 
+HiFi4 的单精度浮点指令用 `AE_DR` 寄存器堆，开源 GCC 用不上（核心配置包自带的 GCC overlay 也是 `XCHAL_HAVE_FP 0`），见 [已下载源码](../../../sources/README.md)。因此 GCC 构建的 DSP 固件只编 `MICARRAY_FLOAT=0` 的原始路径，阵列路径要用 XCC 构建。
+
 `MICARRAY_TEST` 下的 `micarray_test_process()` 让人声和噪声分量按同样的权重单独处理，用来计算输出 SNR 和失真。
 
 仿真场景在 `test/sim.c`：
