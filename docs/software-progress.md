@@ -1,8 +1,16 @@
 # KVMPanel 软件进度
 
-最近更新 2026-11-29。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
+最近更新 2026-12-07。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
 
 ## 已完成
+
+- **SiTime BCLK 调频停用**。2026-12-07 起不再使用。代码保留，由 `KVMPANEL_BCLK_CONTROL` 控制，默认关闭。默认构建不启动 SiTime 监视，不声明 `bclk` 能力，网页隐藏 PC BCLK 状态卡。FCH `cpu.bclk` 读数保留。MSVC 默认构建和 `test.cmd` 夹具通过，开关打开的构建可编译，网页 settings 44 项通过。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+
+- **四麦克风采集**。Key 板 4 颗 ICS-41351 经 DATA0（PB11）和 DATA1（PB10）接入，ALSA 采集 4 通道。`kvmd` 每包发 30 帧给 HiFi4，HiFi4 四路平均后送 UAC2。Core U6 按不贴处理。DTB 反编译比对、HiFi4 交叉构建、主机混音测试和 `kvmd` 全部测试通过。通道顺序和录音效果待实板。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
+
+- **PCB2 7628 驱动档位**。按 [7628 仿真](../hardware/si-pcb2.md)，SD 启动的 SPL、U-Boot 和 Linux 将 SDC0 改为 Level 2（约 60 Ω），RGMII 保持 `<40>`，DDR 保持 40 Ω。SD/FEL U-Boot 和四份 DTB 构建通过，DTB 比对只有 SDC0 驱动变化。网表中 TX 串联电阻均为 33R，未采用 TXC 27R 的建议，千兆压力测试后再定。实板待测。 [启动配置](../software/os/u-boot/README.md)
+
+- **2026-12-07 PCB2 网表适配**。归档 Core 和 Key 板原理图与网表。电源键、复位键改为 PE3、PE13（GPIO 131、141）。SGM3851A 的 CTRL、EN_VO3 改回 PD12、PD13，修正旧设备树的对调。位号和接线说明已同步。四份 DTB 比对只有 SGM3851A 引脚变化。实板待测。 [硬件归档](../hardware/README.md#2026-12-07-pcb2-版本)
 
 - **MS-7E92 Rev 2 Direct OC 读回修正**。实板 CLI 在 BIOS 102 MHz 时两次读到 `SELECT=0xC8`、分频图像 `32000000`。Windows 在已知 Direct OC 状态留空 CPU 外频并拒绝软件写入，HID 公布原因。MSVC x64 构建、假端口和 HID 夹具通过。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
 
@@ -45,7 +53,7 @@
 - **MCP 服务离线实现**。板端提供标准 Streamable HTTP、22 个工具、分权限密钥、审计和网页及副屏急停。Windows 上位机通过厂商 HID 提供窗口和显示器信息、受限剪贴板和共享盘安全弹出。Rust、Mock、网页测试与 Windows x64、WSL ARM 构建通过。全部工具通过原生及 ARM Linux 来宾 HTTP 模拟。MCP Inspector 和无屏副屏验证通过。 [板端验证](../software/app/ipkvm/README.md#mcp-服务) · [上位机验证](../software/app/pc-telemetry/README.md#mcp-主机端通道)
 - **MCP 人工输入优先设置**。网页可设置优先开关及 1–60 秒交还等待，默认开启及两秒。原生模拟验证默认拦截与到期放行、关闭后输入交错、急停仍生效和 `host_status` 返回设置。Rust 104 项、Mock 80 项、网页构建及 181 项测试通过。实板键鼠交错待测。 [接口与默认值](../software/app/api/README.md#mcp)
 - **全志 DDR PHY ZQ 寄存器对照**。离线核对 R528、D1、V853 与 T113 Tina SPL 的 ZQ 写入，复核 D1 板级配置、Centauri Boot0 的 ZQ 参数和全志公开手册。已追出 H3 六个半字节到三个 ZQDR 的校准路径，并核对 T113-i 的 DX0/DX1 引脚和 240 Ω ZQ 参考。 [ZQ 查证](../software/os/vendor/tina/README.md#主控-zq-编码查证)
-- **SDC0、RGMII 与 DDR3 颗粒驱动配置**。SD 启动的 SPL、U-Boot 和 Linux 将 SDC0 设为 Level 3（典型 45 Ω），RGMII 的 PG 引脚设为 `drive-strength = <40>`。SD/FEL SPL 启用主控读端 ODT，三星 DDR3 用 `MR1=0x40` 选 40 Ω 输出和 120 Ω RTT_NOM。SD/FEL U-Boot 与三份板级 DTB 构建通过，核对了 SPL 指令和 DTB 属性。实板待复测。 [启动配置](../software/os/u-boot/README.md) · [板级设备树](linux-6.18.md#触摸sd-和-gpio)
+- **SDC0、RGMII 与 DDR3 颗粒驱动配置**。SD 启动的 SPL、U-Boot 和 Linux 将 SDC0 设为 Level 3（典型 45 Ω，PCB2 已改 Level 2，见上），RGMII 的 PG 引脚设为 `drive-strength = <40>`。SD/FEL SPL 启用主控读端 ODT，三星 DDR3 用 `MR1=0x40` 选 40 Ω 输出和 120 Ω RTT_NOM。SD/FEL U-Boot 与三份板级 DTB 构建通过，核对了 SPL 指令和 DTB 属性。实板待复测。 [启动配置](../software/os/u-boot/README.md) · [板级设备树](linux-6.18.md#触摸sd-和-gpio)
 - **Windows 遥测缺值保留**。已知指标缺测时上报 `null`，副屏保留行并显示 `—`。Windows x64 构建、本机 BCLK 和 DRAM 有无读取组件的探测、HID 编码模拟及板端缺值恢复测试通过。实板 USB 待测。 [遥测协议](../software/app/pc-telemetry/README.md#usb-与-panel)
 - **Windows Ryzen DRAM 带宽**。通过已有 SMU 表独立采集实际读写流量，Panel 使用 B/s。Windows x64 构建、板端 Panel 测试及 9950X3D 顺序读写负载验证通过，实板 USB、9800X3D 和 5600X 待复测。 [带宽来源与验证](../software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
 - **Windows Ryzen BCLK**。从 FCH 内部 PLL 读取超频参考频率。Windows x64 构建及 9950X3D 实测通过，读到 100 MHz。板端 Panel 测试通过，实板 USB、其它主板和非默认频率待测。 [BCLK 采集](../software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
@@ -65,20 +73,18 @@
 
 ## In Progress
 
-- **MS-7E92 Rev 2 Windows BCLK 实机验证**。实板 CLI 已采集 BIOS 102 MHz 的 SiTime ID、CMOS 和 FCH 路由。KVMPanel 待实板核对 Direct OC 提示、HID 空值和拒写，以及分频模式的单步、渐变、HWiNFO 并发和自动模式。 [首次验证](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
-
-- **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343K 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
+- **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 
-- **双麦克风实板验证**。验证 3.072 MHz PDM 时钟、两路 PCM、HiFi4 持续传输和 Windows 录音。外壳装好后录制两路样本，再定滤波和降噪。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
+- **四麦克风实板验证**。验证 3.072 MHz PDM 时钟、四路 PCM 的通道顺序、HiFi4 持续传输和 Windows 录音。外壳装好后录制四路样本，再定滤波和降噪。需要参考麦克风时启用 Core U6，它与 Key U1 同在 DATA1 右时隙，需改 SELECT 或拆掉 U1。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
-- **板级适配**。2026-11-24 Core 网表已确认 RTL8211F-CG 使用 X4 本地 25 MHz 无源晶体。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD 的电压和速率。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
+- **板级适配**。2026-12-07 Core 网表确认 RTL8211F-CG 使用 X3 本地 25 MHz 无源晶体，RGMII 串联电阻均为 33R。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD Level 2 下的电压和速率。千兆压力测试同时确认 TXC 33R 的余量。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
 
-- **板端 BCLK 设频**。现有 HID 事务最多 2 秒空闲、10 秒总时长，板端急停和断连无法撤销 Windows 已接收的渐变操作。待本机写入验证后，增加与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [HID 主机端协议](../software/app/api/host-agent.md)
+- **SiTime BCLK 调频（已停用）**。需要时再用 `KVMPANEL_BCLK_CONTROL=1` 构建。重新启用前先在 MS-7E92 实机核对 Direct OC 提示、HID 空值和拒写，以及分频模式单步、渐变、HWiNFO 并发和自动模式。板端设频还需与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk) [HID 主机端协议](../software/app/api/host-agent.md)
 
 - **CPU DVFS 实板验证**。待有可用板卡时核对 PE16 接管前的 `VDD_CPU`，确认 eFuse 分档，再测 PWM 波形、调压稳定时间和各档负载稳定性。 [DVFS 实测入口](linux-6.18.md#cpu-dvfs)
 

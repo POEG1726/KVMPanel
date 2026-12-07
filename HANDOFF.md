@@ -2,14 +2,21 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
-## Windows MSI SiTime BCLK
+## Windows MSI SiTime BCLK（已停用）
 
-核对日期 2026-11-29。
+核对日期 2026-12-07。
 
-- 实板 CLI 的 BIOS 102 MHz 快照两次读到 `SELECT=0xC8`、步进字 `0x0348`、分频字 `32000000`。Windows 已知 Direct OC 状态返回 `not_divider_mode` 和空频率，并拒绝手动和自动调节。MSVC x64 构建、假端口和独立 HID 夹具通过。新版 Windows 界面和实体 HID 待实板核对。 [读回及写入入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- 2026-12-07 停用 SiTime 调频。代码保留，由 `host_agent.h` 的 `KVMPANEL_BCLK_CONTROL` 控制，默认 0。默认构建不显示 BCLK 设置和托盘菜单，能力声明不含 `bclk`，网页隐藏 PC BCLK 卡片。板端 `/api/host/bclk` 和 MCP 字段保留，没有能力声明时不返回数据。FCH `cpu.bclk` 读数不变。MSVC 默认构建和 `test.cmd` 夹具通过，开关打开的构建可编译，网页 settings 44 项通过。 [停用说明](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- 停用前的状态：实板 CLI 在 BIOS 102 MHz 时读到 Direct OC 的 `SELECT=0xC8`。新版界面、分频模式写入、自动模式和实体 HID 均未实机验证。重新启用前的待办见 [软件进度 TODO](docs/software-progress.md#todo)。
 
-- MS-7E92 Rev 2 / 5.A12 的控制核心、Windows 设置、托盘快捷操作与自动模式已接入。MSVC x64 严格构建，假端口、自动模式策略和独立 HID/WinUSB 自测通过。新版 KVMPanel 的实机只读、分频模式单步、渐变、HWiNFO 并发和自动模式待授权。 [操作与验证入口](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
-- 网页和 MCP 已用原有 HID 读取缓存状态，模拟验证通过。实体 USB 双向状态待联调。远程写入待验证 Windows 调频后接入跨端取消和急停。 [主机端协议](software/app/api/host-agent.md) · [远程调频待办](docs/software-progress.md#todo)
+## PCB2 2026-12-07 网表适配
+
+核对日期 2026-12-07。
+
+- 已从嘉立创 EDA 导出 Core、Key 原理图和网表，归档在 `hardware/exports/2026-12-07/`，接线表见 [硬件说明](hardware/README.md#2026-12-07-pcb2-版本)。T113-i 引脚只变三处：PE3/PE13 的电源键和复位键对调（`kvmd` 用 GPIO 131/141），PB11 新增 DMIC_D0。另修正旧设备树中 SGM3851A CTRL/EN_VO3 的对调。DTB 反编译比对通过，实板待测。
+- 按 [7628 仿真](hardware/si-pcb2.md)，SDC0 改为 Level 2，RGMII 和 DDR 驱动不变。SD/FEL U-Boot 和四份 DTB 已构建。网表 TX 串联电阻全为 33R，TXC 在 −20% 阻抗角点只剩约 0.01 V 余量，实板做千兆压力测试后再决定是否改 27R。
+- 麦克风改为 Key 板四颗：DATA0 为 U3/U2，DATA1 为 U13/U1。ALSA 4 通道，`kvmd` 每包 30 帧，HiFi4 四路平均后送 UAC2。Core U6 与 Key U1 占同一时隙，按不贴处理。HiFi4 主机混音测试、交叉构建和 `kvmd` 测试通过。通道顺序（暂定 ch0–3 为 U2、U3、U1、U13）待用 `arecord -c 4` 逐颗遮挡确认。 [音频验证入口](docs/linux-6.18.md#麦克风与-usb-音频)
+- 其余硬件问题：LT8619C 复位仍有 R86 1 kΩ 下拉，SAFEBOOT 光继电器已删除（PB2 只剩标签）。
 
 ## 升级期间独占 USB0
 
@@ -29,9 +36,3 @@
 核对日期 2026-11-25。
 
 - 默认 600/1200/800 MHz 外设 PLL、UART0 1.5 Mbaud；DDR3 CK 标称 800 MHz，恢复版为 792 MHz。普通 DTB 的 C906/HiFi4 为 1008/600 MHz，DVFS 测试 DTB 保留独立的 C906 800 MHz。核对了三种 SPL 构建、CCU、四份 DTB、整卡镜像和 QEMU 首次配置。实板待验证训练、时钟和串口收发。 [开发说明](docs/linux-6.18.md#t113-i-时钟与-uart0)
-
-## 默认启用 USB 麦克风
-
-核对日期 2026-11-25。
-
-- 新配置的键鼠、虚拟盘及 UAC2 共用 5 IN / 1 OUT。已保存的开关和缺少旧字段的既有 USB 组合保持原状态。离线回归及 ARM QEMU 首次配置检查通过，需用实板确认 Windows 录音及吞吐。 [USB 音频](docs/linux-6.18.md#麦克风与-usb-音频)
