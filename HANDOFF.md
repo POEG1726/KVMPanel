@@ -2,18 +2,25 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
-## 四麦克风阵列处理库
+## MCP OCR 资源对比
 
 核对日期 2026-12-07。
 
-- `software/firmware/micarray/` 是可移植 C 库，按 [实现计划](docs/superpowers/plans/2026-12-07-mic-array.md) 完成 Task 1–3（最新提交 6ee28ac），执行记录在 `.superpowers/sdd/2026-12-07-mic-array/progress.md`（已被 Git 忽略，含全部裁定）。
-- 已验证：WSL 中 `make -C software/firmware/micarray test`，test_raw、test_array、test_postfilter 共 16 项通过，种子 2–5 也通过；`MICARRAY_FLOAT=0` 可编译。结果表见 [库说明](software/firmware/micarray/README.md#阵列路径)。`make render` 输出试听 WAV。
-- 与原设计不同：参考麦不再用 NLMS 对消，改为 2 kHz 以下加入 MVDR；新增坏通道检测。规格已注明。
-- XCC 已可用：用户把 XtensaTools RI-2020.4 装在 WSL `~/opt/xtensa-ri-2020.4/`。入口 `software/firmware/micarray/hifi4/xcc.sh`（`ndsp` 构建 NatureDSP 5.10，`bench` 量周期，`test` 在模拟器上跑电脑端测试），细节和坑见 [HiFi4 说明](software/firmware/micarray/README.md#hifi4xcc)。
-- 已验证（`xt-run`）：纯 C 的 XCC 构建 test_raw 4/4、test_array 4/4；逐周期约 70 MHz。`MICARRAY_NDSP=1`（NatureDSP FFT、VFPU 开方）约 61 MHz，FFT 正反变换与直接 DFT 对比误差 1e-7 级；该开关默认 0，电脑端 16 项和 `MICARRAY_FLOAT=0` 编译仍通过。test_postfilter 在模拟器上要几个小时，未跑完。
-- 用户决定：HiFi4 上限 600 MHz；指向性关闭时 STFT 路径照常运行（为了平滑切换）；GTCRN 权重放 DDR 可以。
-- 待确认：数据手册写 HiFi4 本地 RAM 64 KB，核心配置写 128 KB，影响 100 KB 状态放哪里。
-- 下一步：按 [软件进度 TODO](docs/software-progress.md#todo) 的「阵列库 HiFi4 优化」继续换热点（MVDR 32%、抽取 21%），或先做「麦克风阵列接入」Task 4–7；GTCRN 先做 NNLib 算力实测，再移植。
+- 候选：PP-OCRv6 tiny、small、medium（2026-06，Apache-2.0），六个 ONNX 已用 `software/ocr-bench/fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，版本固定在脚本里；Python 环境用 `fetch.sh venv` 建在 `~/work/KVMPanel/build/ocr-venv`（uv，WSL 没有 python3-venv）。PP-OCRv6 只有 det + rec 两段，没有单模型同时检测和识别。
+- 对比方案：单档 det+rec；tiny 先认、置信度低的行交给 small 或 medium 的 rec（级联）。主要看峰值 RSS，其次延迟；另估算 HiFi4 方案（TFLite Micro 的 Xtensa 内核，底层 nnlib-hifi4，需 int8）的乘加数和内存。
+- 状态：脚本在分支 `ocr-bench`（`.worktrees/ocr-bench`）编写中：`gen_screens.py` 合成 BIOS、对话框、终端和密集文字画面，`count.py` 静态分析，`bench.py` 每配置一个进程测内存和各阶段延迟，`run_all.sh`、`summary.py` 汇总。尚未验证、未提交。
+- 下一步：核对脚本、在 WSL 跑出对比表并提交；之后在 T113 上用同一套脚本实测（armhf 推理框架待选：ONNX Runtime、ncnn 或 Paddle Lite），再另起 MCP `screen_text` 设计。
+
+## 四麦克风阵列处理与 HiFi4 接入
+
+核对日期 2026-12-07。
+
+- 计划 Task 1–7 全部完成并合入 `main`（`7da2f9a..` 之后的提交），执行记录和全部裁定在 `.superpowers/sdd/2026-12-07-mic-array/progress.md`（被 Git 忽略）。阵列处理在 HiFi4 上运行，协议 `KVA2`/`KVO2`、`KVC1`/`KVK1`，设置在网页「USB 功能」和 Windows 上位机，`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1（`key4`）或 U6（`key3_ref`）一致。
+- 已验证（不含实板）：电脑端 17 项；`make vectors` 后 `hifi4/xcc.sh replay 1` 原始路径逐位一致、其余 −90 至 −94 dB；`xcc.sh bench` 约 39–40 MHz、峰值块约 55 MHz；t113-amp 主机测试 5 项、GCC 和 XCC 构建、模拟器里 CPENABLE 清零后仍能启动；`kvmd` 143 项通过（1 项 libturbojpeg 为 WSL 环境问题）；Mock 84、网页 188；Windows 构建和麦克风设置夹具。
+- 完整处理要用 XCC 构建固件：`make -C software/firmware/t113-amp XCC=1 O=<目录> <目录>/hifi4-echo.elf`，Buildroot 里设 `KVMPANEL_AMP_HIFI4_ELF` 指向它。`dsp_data` 已扩到 1 MB；异常记录在 `0x4fc00f00`。
+- GTCRN 已在模拟器实测约 119–124 MHz（DDR），移植等实板录到显卡噪声后再做。
+- 接手入口：上板按 [协议与上板](docs/linux-6.18.md#麦克风与-usb-音频) 测通道顺序、HiFi4 启动与负载、1600 包/秒、Windows 录音和 Whisper 对比；其余见 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」「麦克风阵列实板验证」「GTCRN 降噪移植」。
+
 
 ## Windows MSI SiTime BCLK（已停用）
 
@@ -38,8 +45,3 @@
 - Download/COMM 升级期间只枚举 WinUSB Bulk；网口安装期间完全解绑 USB0。若电脑仍挂着可写虚拟盘，先安全弹出。更新退出后恢复原 USB 配置和只读介质，系统槽试启动确认后再开放普通 USB。
 - ARM QEMU 通过 HID 登录后切换到高速 Bulk，实际传输了应用包和系统包并重传坏块，核对了应用试运行、备用槽写入读回，以及新槽确认后重新枚举。网口取消和校验失败时已验证普通 USB 恢复。需用实体 Windows 和 T113-i 测包含麦克风的配置、实际耗时、断电与看门狗回退。 [更新接口](software/os/debian/usb-update.md) · [镜像与双槽](software/os/debian/README.md#升级包与回滚)
 
-## Windows USB 高速更新
-
-核对日期 2026-11-25。
-
-- Windows 托盘与设置使用 Download/COMM；HID 登录后绑定同一物理位置的 WinUSB 维护设备，按实际管道大小确认高速。UI 显示安装与恢复结果。x64 严格构建和两项主机自测通过。实板 WinUSB 绑定与速率待测。 [上位机](software/app/pc-telemetry/README.md#downloadcomm-usb-升级)

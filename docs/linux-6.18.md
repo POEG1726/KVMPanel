@@ -141,7 +141,7 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 
 在 KVM 的「USB 功能」启用麦克风并应用后，Windows 10 1703 及以上可用内置 USB Audio 2.0 驱动识别 KVMPanel 麦克风。首次启动默认启用麦克风，默认组合合计 **5 IN / 1 OUT**。麦克风功能占一个等时 IN，USB 音频 OUT 和控制中断端点均关闭。合并鼠标后，麦克风与 NCM、RNDIS 或 ACM 同开仍需 6 个 IN，须再释放一个 IN。Dashboard 显示音频桥的启动、就绪和不可用状态。「就绪」表示桥已向 USB 音频播放进程送出 PCM。 [Windows USB Audio 2.0 驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers)
 
-使用包含本次 HiFi4 固件和 ALSA 工具的镜像。首次上板先测 PB12，用 `arecord -c 4` 分别对着四个声孔录音，核对 PCM 声道顺序、纯风扇和说话时的电平，并确认 1600 包/秒的 RPMsg 交换不丢帧。随后在 Windows 选择 KVMPanel 输入，验证录音、停止重开、USB 重枚举和默认组合的键鼠、遥测、虚拟介质。HiFi4 按方向跟踪、MVDR 和后滤波处理（见库的说明），指向性关时输出四路平均后抽取的原始路径。Core U6 和 Key U1 在 DATA1 的同一时隙，二者只贴一颗：贴 U1 时布局用 `key4`，拆 U1、贴 U6 时用 `key3_ref`，ch2 变成背面参考麦，它在 2 kHz 以下作为 MVDR 的一路，用来抵消显卡噪声。布局必须和实际贴的麦克风一致；库不再自动检测坏掉或没贴的通道，布局设错时 MVDR 会用错误的几何。装好外壳后，用四路实录比较原始路径和指向性处理，再定参数。 [镜像准备](../software/os/debian/README.md)
+使用包含本次 HiFi4 固件和 ALSA 工具的镜像。首次上板先测 PB12，用 `arecord -c 4` 分别对着四个声孔录音，核对 PCM 声道顺序、纯风扇和说话时的电平，并确认 1600 包/秒的 RPMsg 交换不丢帧。随后在 Windows 选择 KVMPanel 输入，验证录音、停止重开、USB 重枚举和默认组合的键鼠、遥测、虚拟介质。HiFi4 按方向跟踪、MVDR 和后滤波处理（见库的说明），指向性关时输出四路平均后抽取的原始路径。Core U6 和 Key U1 在 DATA1 的同一时隙，二者只贴一颗：贴 U1 时布局用 `key4`，拆 U1、贴 U6 时用 `key3_ref`，ch2 变成背面参考麦，它在 2 kHz 以下作为 MVDR 的一路，用来抵消显卡噪声。布局必须和实际贴的麦克风一致；库不再自动检测坏掉或没贴的通道，布局设错时 MVDR 会用错误的几何。装好外壳后，用四路实录比较原始路径和指向性处理，并用 Whisper 对比原始、指向性和几档强度下的识别结果，再定参数。指向性、自适应降噪、强度和布局在网页「USB 功能」或 Windows 上位机里设置，`kvmd` 每秒经 `KVC1` 发给 HiFi4，并从 `KVK1` 读回实际强度。 [镜像准备](../software/os/debian/README.md)
 
 ## LT8619C 和并行 CSI
 
