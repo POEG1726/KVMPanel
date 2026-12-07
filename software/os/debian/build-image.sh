@@ -116,8 +116,8 @@ ln -s /data/kvmd/ssh "$root/etc/dropbear"
 
 cat >"$root/etc/default/kvmd" <<'EOF'
 KVMD_GPIO_CHIP=2000000.pinctrl
-KVMD_GPIO_POWER=141
-KVMD_GPIO_RESET=131
+KVMD_GPIO_POWER=131
+KVMD_GPIO_RESET=141
 KVMD_GPIO_POWER_LED=140
 EOF
 install -Dm0644 "$files/firstboot.conf" "$root/etc/systemd/system/systemd-firstboot.service.d/kvmpanel.conf"

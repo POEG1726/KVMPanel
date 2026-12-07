@@ -20,7 +20,7 @@ cargo run --manifest-path software/app/ipkvm/Cargo.toml -- --sim \
 
 [Windows 采集器](../pc-telemetry/README.md) 沿用 HID Output report 3。支持批量 `id=value`、会话心跳和设备名，也兼容原有单项报告。新版会话按采样周期判断缺样，支持低频采集、多个 GPU、磁盘和网卡。动态设备指标通过现有 panel socket 的 `telemetry` 消息上报。
 
-`board` 每秒上报板子自身状态，PC 遥测离线时也继续发送。`pc_power_on` 读取 PE12 后才短按 PE13，电源灯亮或刚发过开机脉冲时返回 `pc_on`，读不到灯时返回 `device_unavailable`。副屏用 `metric_catalogue` 获取已知字段，包括隐藏项。 [副屏程序](../dashboard/README.md)
+`board` 每秒上报板子自身状态，PC 遥测离线时也继续发送。`pc_power_on` 读取 PE12 后才短按 PE3，电源灯亮或刚发过开机脉冲时返回 `pc_on`，读不到灯时返回 `device_unavailable`。副屏用 `metric_catalogue` 获取已知字段，包括隐藏项。 [副屏程序](../dashboard/README.md)
 
 sim 同时监听 TCP `127.0.0.1:7701`，板上监听 Unix socket `/run/kvmd/panel.sock`。可用 `--panel` 或 `KVMPANEL_PANEL_SOCK` 指定地址。TCP panel 信任本机进程，仅接受回环监听地址。
 
@@ -34,7 +34,7 @@ sim 同时监听 TCP `127.0.0.1:7701`，板上监听 Unix socket `/run/kvmd/pane
 |---|---|
 | 视频 | `kvmd` 查询 LT8619C 时序并通过 CSI 采集 YU12。发现 `cedrus-enc` 时将 YU12 整理成 NV12，交给 T113 VE 编码。节点缺失、格式不支持或编码失败时用 libjpeg-turbo。编码复用输入和输出 mmap 缓冲，画质变化时重新配置。EDID reset 恢复板级默认值，首选 1080p30，并提供 720p60 和 VGA。最后一个订阅者离开后释放采集和编码。 |
 | USB | 枚举时从 configfs 读取设备号，打开并复用 hidg 描述符，重建或显式重置时刷新。键盘灯和上位机遥测使用 HID Output report。应用 USB 设置时调用镜像内的 `/usr/sbin/kvmpanel-gadget`。开机恢复最近一次 apply 的组合。 |
-| 主板控制 | 使用 libgpiod 1.x 的 `gpioget`、`gpioset`。板级部署用 `KVMD_GPIO_CHIP` 选择主 PIO（默认 gpiochip0）。按新版接线，`KVMD_GPIO_POWER=141`（PE13）、`KVMD_GPIO_RESET=131`（PE3）、`KVMD_GPIO_POWER_LED=140`（PE12）均为高有效。电源状态接口读取 PE12，返回 `{"on":true}` 或 `{"on":false}`。HDD 灯在 H1/H3 间直通。 |
+| 主板控制 | 使用 libgpiod 1.x 的 `gpioget`、`gpioset`。板级部署用 `KVMD_GPIO_CHIP` 选择主 PIO（默认 gpiochip0）。按 2026-12-07 接线，`KVMD_GPIO_POWER=131`（PE3）、`KVMD_GPIO_RESET=141`（PE13）、`KVMD_GPIO_POWER_LED=140`（PE12）均为高有效。电源状态接口读取 PE12，返回 `{"on":true}` 或 `{"on":false}`。HDD 灯在 H3/H4 间直通。 |
 | 显示和传感器 | 自动查找 cpu-thermal 区。背光从 max_brightness 换算，存在多个设备时用 `KVMD_BACKLIGHT` 指定 sysfs 目录。 |
 | 文件和介质 | `KVMD_SD_ROOT=/mnt/sd`、`KVMD_SHARE_ROOT=/mnt/share`、`KVMD_SYSTEM_ROOT=/`。共享盘需要事先将 `KVMD_SHARE_IMAGE`（默认 SD 根目录的 share.img）挂成独立 loop 文件系统。导出时将冻结的镜像复制到同一文件系统，板端挂载这份只读快照，主机通过 LUN2 读写原镜像。导出需要约一份镜像大小的额外空间。主机刷新写缓存并卸载后，可收回共享盘。本地重新挂载原盘，主机写入的内容此时可见。存在活跃写入时切换返回 409 `share_busy`。 |
 | HTTP/HTTPS | 板端读取已保存的 bind、端口和证书。首次开启 HTTPS 且未指定证书时在数据目录 tls/ 下生成证书对。显式 `--listen` 选择固定 HTTP 地址。关闭 KVM 后通过 panel socket 重新启用。 |

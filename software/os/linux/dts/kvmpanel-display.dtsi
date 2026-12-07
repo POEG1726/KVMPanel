@@ -12,8 +12,9 @@
 	pmic {
 		compatible = "sgmicro,sgm3851a";
 		vin-supply = <&reg_3v3_disp>;
-		ctrl-gpios = <&pio 3 13 GPIO_ACTIVE_HIGH>;
-		en-vo3-gpios = <&pio 3 12 GPIO_ACTIVE_HIGH>;
+		/* PD12 drives CTRL (U1.9) and PD13 drives EN_VO3 (U1.8). */
+		ctrl-gpios = <&pio 3 12 GPIO_ACTIVE_HIGH>;
+		en-vo3-gpios = <&pio 3 13 GPIO_ACTIVE_HIGH>;
 		/* Enable at the factory voltages. No SWIRE commands by default. */
 	};
 };
@@ -28,9 +29,9 @@
 		vddi-supply = <&reg_1v8>;
 		vci-supply = <&reg_3v3_main>;
 		/*
-		 * CN2.28 (DISP_RST) and CN2.26 (DISP_TE) reach PD18 and PD15.
+		 * MIPI1.28 (DISP_RST) and MIPI1.26 (DISP_TE) reach PD14 and PD18.
 		 * Confirm panel reset and TE polarity before adding GPIO properties.
-		 * PD12 and PD13 share the SGM3851A controls with CN2.
+		 * PD12 and PD13 share the SGM3851A controls with MIPI1.
 		 */
 		status = "disabled";
 	};

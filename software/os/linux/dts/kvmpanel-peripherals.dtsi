@@ -141,7 +141,7 @@
 		vio-supply = <&reg_1v8>;
 		#address-cells = <1>;
 		#size-cells = <0>;
-		/* MIPI1.35 (IRQ) and MIPI1.5 (reset) reach PD14 and PD19. */
+		/* MIPI1.35 (IRQ) and MIPI1.5 (reset) reach PD15 and PD19. */
 		status = "disabled";
 
 		rmi4-f12@12 {

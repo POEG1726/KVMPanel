@@ -278,7 +278,7 @@
       "properties": { "t": { "const": "patch_config" }, "id": { "$ref": "#/$defs/Id" }, "patch": { "type": "object" } }
     },
     "Action": {
-      "description": "pc_power_on is a short press of the PC power button (PE13). It is refused with error pc_on while the power LED is lit, so the panel can never switch the PC off.",
+      "description": "pc_power_on is a short press of the PC power button (PE3). It is refused with error pc_on while the power LED is lit, so the panel can never switch the PC off.",
       "type": "object", "required": ["t", "id", "action"], "additionalProperties": false,
       "properties": {
         "t": { "const": "action" },
