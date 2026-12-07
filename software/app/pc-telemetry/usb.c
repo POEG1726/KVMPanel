@@ -191,7 +191,11 @@ UsbResult usb_announce(Usb *usb, HANDLE interrupt)
             return gap;
     }
     if (usb->read.hEvent && now >= usb->next_caps) {
+#if KVMPANEL_BCLK_CONTROL
         const char *caps = usb->clipboard ? "^caps=info,clipboard,eject,bclk" : "^caps=info,eject,bclk";
+#else
+        const char *caps = usb->clipboard ? "^caps=info,clipboard,eject" : "^caps=info,eject";
+#endif
         if (!report(usb, caps, strlen(caps)))
             return USB_LOST;
         usb->next_caps = now + HOST_CAPABILITIES_MS;

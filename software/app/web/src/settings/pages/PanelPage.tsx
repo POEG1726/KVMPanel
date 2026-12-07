@@ -5,7 +5,7 @@ import { Button, Select, Slider } from '../../ui';
 import { Group, Row, TextField } from '../fields';
 import { METRIC_GROUPS } from '../registry';
 import { useConfigSection } from '../useConfigSection';
-import { HostBclkStatus } from './HostBclkStatus';
+import { HOST_BCLK_STATUS_VISIBLE, HostBclkStatus } from './HostBclkStatus';
 import s from '../settings.module.css';
 
 const SLEEP_MINUTES = [0, 1, 2, 5, 10, 15, 30, 60, 120];
@@ -65,7 +65,7 @@ export function PanelPage() {
         </Row>
       </Group>
 
-      <HostBclkStatus />
+      {HOST_BCLK_STATUS_VISIBLE && <HostBclkStatus />}
 
       <Group title={t('settings.panel.thresholds')}>
         <p className={s.muted}>{t('settings.panel.thresholdsHint')}</p>

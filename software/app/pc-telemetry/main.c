@@ -152,7 +152,9 @@ static DWORD WINAPI sample_worker(void *context)
         const Options settings = read_options();
         const ULONGLONG started = GetTickCount64();
         sources_sample(sources, sample, settings.groups);
+#if KVMPANEL_BCLK_CONTROL
         bclk_control_sample(sample);
+#endif
         AcquireSRWLockExclusive(&sample_lock);
         latest.count = sample->count;
         memcpy(latest.metrics, sample->metrics, sample->count * sizeof(sample->metrics[0]));
@@ -226,7 +228,9 @@ static DWORD WINAPI transmit_worker(void *context)
         }
         if (usb) {
             HostSettings host = settings.host;
+#if KVMPANEL_BCLK_CONTROL
             host.bclk = bclk_control_host_status();
+#endif
             const UsbResult agent = usb_service_agent(usb, &host, usb_cancel);
             if (agent == USB_LOST) {
                 disconnect_usb(&usb);
@@ -338,8 +342,10 @@ static void create_controls(HWND window)
     SendMessageW(edit, EM_SETLIMITTEXT, 5, 0);
     control(window, 0, L"STATIC", L"250–60000", 0, 284, 18, 100, 22);
     control(window, 0, L"STATIC", L"采集内容", 0, 18, 58, 190, 22);
+#if KVMPANEL_BCLK_CONTROL
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"BCLK 设置", IDC_BCLK,
             319, 49, 113, 28);
+#endif
     for (unsigned i = 0; i < _countof(group_names); ++i) {
         HWND button = control(window, WS_TABSTOP | BS_AUTOCHECKBOX, L"BUTTON", group_names[i],
                               IDC_GROUP + (int)i, 18, 82 + (int)i * 25, 416, 22);
@@ -431,6 +437,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             AppendMenuW(menu, MF_STRING, IDC_SETTINGS, L"设置");
             AppendMenuW(menu, MF_STRING, IDC_COMPANION, L"KVMPanel USB 设置");
             AppendMenuW(menu, MF_STRING, IDC_USB_UPDATE, L"USB 升级");
+#if KVMPANEL_BCLK_CONTROL
             const BclkView bclk = bclk_control_view();
             const UINT can_set = MF_STRING | (bclk.armed && !bclk.busy ? MF_ENABLED : MF_GRAYED);
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -439,6 +446,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
             AppendMenuW(menu, can_set, IDC_BCLK_DOWN, L"BCLK −");
             AppendMenuW(menu, can_set, IDC_BCLK_100, L"BCLK 回到 100 MHz");
             AppendMenuW(menu, MF_STRING, IDC_BCLK_STOP, L"BCLK 急停");
+#endif
             AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
             AppendMenuW(menu, MF_STRING, IDC_EXIT, L"退出");
             SetForegroundWindow(window);
@@ -474,11 +482,13 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         case IDC_SETTINGS: show_settings(window); return 0;
         case IDC_COMPANION: companion_ui_show(); return 0;
         case IDC_USB_UPDATE: usb_update_ui_show(window); return 0;
+#if KVMPANEL_BCLK_CONTROL
         case IDC_BCLK: bclk_ui_show(window); return 0;
         case IDC_BCLK_UP: bclk_ui_action(window, BCLK_RAISE, 0); return 0;
         case IDC_BCLK_DOWN: bclk_ui_action(window, BCLK_LOWER, 0); return 0;
         case IDC_BCLK_100: bclk_ui_action(window, BCLK_SET, SIT_BCLK_BASE); return 0;
         case IDC_BCLK_STOP: bclk_control_disarm(); return 0;
+#endif
         case IDC_EXIT: DestroyWindow(window); return 0;
         }
         break;
@@ -490,7 +500,9 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         break;
     case WM_DESTROY:
         InterlockedExchange(&stopping, 1);
+#if KVMPANEL_BCLK_CONTROL
         bclk_control_disarm();
+#endif
         usb_update_ui_stop();
         SetEvent(wake);
         SetEvent(usb_cancel);
@@ -622,7 +634,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                                size.bottom - size.top, NULL, NULL, instance, NULL);
     }
     if (window) {
+#if KVMPANEL_BCLK_CONTROL
         bclk_control_start();
+#endif
         companion_ui_init(window, usb_ready);
         usb_update_ui_init(usb_ready);
         companion_cards_start();
@@ -633,7 +647,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
                 ShowWindow(window, show == SW_HIDE ? SW_SHOW : show);
             MSG message;
             while (GetMessageW(&message, NULL, 0, 0) > 0) {
-                if (!bclk_ui_dialog_message(&message) && !usb_update_ui_dialog_message(&message) &&
+                if (
+#if KVMPANEL_BCLK_CONTROL
+                    !bclk_ui_dialog_message(&message) &&
+#endif
+                    !usb_update_ui_dialog_message(&message) &&
                     !companion_ui_dialog_message(&message) &&
                     !IsDialogMessageW(window, &message)) {
                     TranslateMessage(&message);
@@ -656,7 +674,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
             CloseHandle(usb_worker);
         }
         companion_cards_stop();
+#if KVMPANEL_BCLK_CONTROL
         bclk_control_close();
+#endif
         companion_ui_close();
         usb_update_ui_close();
     }

@@ -72,6 +72,8 @@ Windows x64 的 MSVC 严格构建及现有主机通道自测通过。模拟测�
 
 ## MS-7E92 Rev 2 BCLK
 
+2026-12-07 起不再使用 SiTime BCLK 调频。代码保留，由 `host_agent.h` 的 `KVMPANEL_BCLK_CONTROL` 开关控制，默认 0。默认构建不启动 SiTime 监视，不显示 **BCLK 设置** 和托盘 BCLK 菜单，能力声明不含 `bclk`，`info` 也不附带 BCLK 状态。网页同时隐藏 **PC BCLK** 状态卡。上节的 FCH `cpu.bclk` 读数不受影响。需要恢复时用 `set CL=/DKVMPANEL_BCLK_CONTROL=1` 后再运行 `build.cmd`。下文记录开关打开时的行为。
+
 SiTime SiT95951 后端根据 Windows 缓存的 SMBIOS 验证 MSI MS-7E92 和已核对的 5.A12 BIOS。Rev 1 的 RC26008A 使用同一板号和 SMBus 地址，SiTime 两个探测字节也只用于存在性判断，因此保留 BIOS 门槛。访问 EC 使用现有 PawnIO 和官方签名 `LpcIO.bin`。CMOS CA 的读取与 FCH 路由复核使用同目录的 `InpOutx64.dll` 和已可打开的 InpOut 设备。缺少后者时写入门槛保持关闭。 [Windows SMBIOS API](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getsystemfirmwaretable) · [PawnIO LPC 模块](https://github.com/namazso/PawnIO.Modules/blob/0.2.12/LpcIO.p) · [InpOut 接口](https://www.highrez.co.uk/downloads/inpout32/)
 
 只读取 ID 和当前窗口时，D0/D1 是间接地址选择，SiTime 数据寄存器通过 D2 读取。CPU 窗口未选中时返回无读数。5.A12 的 Direct OC 选择值 `0xC8` 或 `0x88` 返回 `not_divider_mode`，界面留空 CPU 外频，手动和自动调频均拒绝写入。实板在 BIOS 102 MHz 时以 `0xC8` 读到 100 MHz 的分频图像，Direct OC 的累计偏移和触发来源仍待确认。设频要求 CMOS CA 的 bit3/bit4 和 FCH eCLK1 路由吻合。CPU 设频按 MSI Center 2.0.76.0 的 `0020 → 001B–001E → 0020/0023` 顺序编程，并先确认 `0020` 的 CPU 选择值生效，再写分频。每步比对完整分频字。失败后在总线可访问且芯片身份与路由仍有效时尝试恢复起始分频字。实际输出频率需另行测量。ISA、SMBus 和 MSI EC 三把具名锁涵盖每次读或写步骤。未使用这些锁的采集器和 Direct OC 排针可能影响结果。

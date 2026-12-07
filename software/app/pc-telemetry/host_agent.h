@@ -35,6 +35,16 @@ typedef struct {
     BOOL truncated;
 } HostDisplays;
 
+/*
+ * MSI SiTime BCLK control is retired. With 0 the build keeps compiling the
+ * control code but starts no worker, shows no tray or settings entries and
+ * publishes no BCLK capability or status over HID. The Ryzen FCH BCLK
+ * reading in the cpu.bclk metric is not affected.
+ */
+#ifndef KVMPANEL_BCLK_CONTROL
+#define KVMPANEL_BCLK_CONTROL 0
+#endif
+
 typedef struct {
     const char *state;
     uint64_t age_ms;

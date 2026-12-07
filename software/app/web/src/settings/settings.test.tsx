@@ -11,6 +11,7 @@ import { configureSockets, type SocketFactory } from '../api/socket';
 import { useUi } from '../state/ui';
 import { browserFetch, changePasswordAs, loginAs, startMock } from '../../test/mock';
 import { SettingsWindow } from './SettingsWindow';
+import { HostBclkStatus } from './pages/HostBclkStatus';
 import type { SettingsPageId } from './registry';
 
 let mock: Awaited<ReturnType<typeof startMock>>;
@@ -240,8 +241,15 @@ describe('USB functions page', () => {
 });
 
 describe('Panel page', () => {
-  it('reads cached BCLK on request and displays the available clock and mode', async () => {
+  it('leaves out the retired BCLK status', async () => {
     mount('panel');
+    expect(await screen.findByRole('checkbox', { name: 'gpu.temp' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('settings.panel.bclk.refresh') })).not.toBeInTheDocument();
+    expect(requests.some((request) => request.key === 'GET /api/host/bclk')).toBe(false);
+  });
+
+  it('keeps the BCLK status component able to read cached BCLK on request', async () => {
+    render(<HostBclkStatus />);
     const button = await screen.findByRole('button', { name: t('settings.panel.bclk.refresh') });
     expect(requests.some((request) => request.key === 'GET /api/host/bclk')).toBe(false);
     fireEvent.click(button);

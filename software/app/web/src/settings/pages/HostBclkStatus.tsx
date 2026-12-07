@@ -8,6 +8,9 @@ import s from '../settings.module.css';
 
 type Status = components['schemas']['HostBclkStatus'];
 
+/** BCLK control is retired. The Windows companion no longer publishes this status. */
+export const HOST_BCLK_STATUS_VISIBLE = false;
+
 export function HostBclkStatus() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<Status>();
