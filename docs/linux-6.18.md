@@ -54,7 +54,7 @@ DVFS 使用单独的 `sun8i-t113i-kvmpanel-dvfs.dtb` 和 `kvmpanel-dvfs.fragment
 
 PE16 先保持无上下拉输入。驱动以 **200 kHz** 配好 PWM7，按标注值映射到 **1.05 V** 的启动目标，再切换引脚复用并等待 **8 ms** 后注册 regulator。这个目标用于现有 1008 MHz U-Boot 启动配置。后续电压切换也使用 8 ms 的等待值，按 C59 的一阶响应估算，到目标阶跃的 99% 约需 7.7 ms。PWM 提供者选择 HOSC 和 APB0 中较快的时钟，若 PWM6 已运行则沿用配对时钟配置。若有效计数时钟为 24 MHz，每个 PWM 计数约 2.98 mV，实际分辨率取决于实板时钟和分频。 [PWM 驱动来源](https://lore.kernel.org/linux-pwm/20260221183609.95403-1-privatesub2@gmail.com/)
 
-占空比只依照图纸标注的 R8 15 kΩ、R9 13 kΩ、R36 100 kΩ、R44 20 kΩ 和 C59 100 nF。按 0.600 V 的 FB 基准和 3.3 V PWM 高电平，`VDD_CPUFB ≈ 1.185 − 0.3575 × D`，`D` 为高电平占比。0.90、0.95、1.00、1.05、1.10 V 对应约 79.720%、65.734%、51.748%、37.762%、23.776%。实板以负载下的 `VDD_CPU` 校准，取样点与供电点之间还有标注 47–220 Ω 的 R29。 [正式版网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet)
+占空比只依照图纸标注的 R8 15 kΩ、R9 13 kΩ、R36 100 kΩ、R44 20 kΩ 和 C59 100 nF。按 0.600 V 的 FB 基准和 3.3 V PWM 高电平，`VDD_CPUFB ≈ 1.185 − 0.3575 × D`，`D` 为高电平占比。0.90、0.95、1.00、1.05、1.10 V 对应约 79.720%、65.734%、51.748%、37.762%、23.776%。实板以负载下的 `VDD_CPU` 校准，取样点与供电点之间还有标注 47–220 Ω 的 R29，PCB2 上位号为 R30，定为 100 Ω。 [正式版网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet)
 
 构建沿用[组合内核](development.md#构建应用所需的内核模块和组合-dtb)的配置，追加应用补丁 0011–0013，最后叠加 `kvmpanel-dvfs.fragment`，编译 `sun8i-t113i-kvmpanel-dvfs.dts`。产物在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-dvfs/`，内核为 `arch/arm/boot/zImage`。通过 ARM 内核和模块构建、四个相关驱动对象的 `W=1` 检查、相关 DT 绑定检查和四份 DTB 交叉检查。离线测试对照了六档 OPP 和三列电压，并以替代 SID 数据覆盖 81 个分档和错误用例。
 
