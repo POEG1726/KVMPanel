@@ -47,8 +47,9 @@ MAIN_HOLES = [(-9.040, 29.512), (-27.813, 60.833)]   # 3.0 mm NPTH
 POST_R, PIN_R, PIN_TOP = 2.5, 1.3, Z_SCR0 - 0.1     # pins also locate the spacer
 # Hollow pillars under the main board, at free spots (>= 0.5 mm from every bottom
 # part): two by the DDR3, one by R15, the rest at the corners and middle.
-PADS = [(-83.5, 4.5), (-73.5, 18.5), (-70.5, 50.5), (-86.0, 43.5),
-        (-50.5, 2.5), (-44.0, 26.0), (-2.5, 2.5), (-2.5, 55.0)]
+PADS = [(-83.5, 3.0), (-73.5, 18.5), (-70.5, 50.5), (-86.0, 43.5),
+        (-50.5, 2.5), (-44.0, 26.0), (-2.5, 33.5), (-2.5, 55.0)]
+# 2026-12-07 board: (-83.5, 4.5) moved off a new 0402, (-2.5, 2.5) off header H3
 # THT parts that come through the top copper (EDA x0, x1, y0, y1). The spacer
 # clears them; pins and the RJ45 plastic posts still get cut to below GAP.
 TOP_PROTRUSIONS_EDA = [
@@ -59,6 +60,8 @@ TOP_PROTRUSIONS_EDA = [
     (30.41, 30.71, 96.12, 97.57), (43.21, 43.51, 96.12, 97.57),    # USB-A legs
     (52.25, 54.25, 9.50, 10.00), (52.25, 54.25, 24.00, 24.50),     # HDMI legs
     (58.73, 59.69, 9.50, 10.00), (58.73, 59.69, 24.00, 24.50),
+    (1.84, 12.64, 3.82, 7.00), (15.94, 26.74, 3.82, 7.00),         # F_Panel H3, H2 solder tails
+    (40.28, 42.78, 2.97, 5.47),                                    # JAF2 solder tails
 ]
 PROTRUSION_CLR = 1.0           # solder fillet around the pin
 # RJ45 body hanging below the board (view x0, x1, y0, y1, z bottom). A U-shaped
@@ -66,6 +69,23 @@ PROTRUSION_CLR = 1.0           # solder fillet around the pin
 RJ45_BODY = (-47.52, -31.48, 42.66, 63.96, -13.5)
 CRADLE = dict(t=1.6, clr=0.2, top=-8.0, side=9.0)
 FPC_STRIP = (-100.5, -85.5)    # FPC lies on the screen back here (EDA y 87..100)
+# Right-angle headers on the main board's back mate toward +X past the board
+# edge (plastic X -2.5..0, pins to X 5.9): front panel 2x5 2.54 H3 and H2, and
+# JAF2 2x2 2.0. Standard female crimp housings plug on; their cables drop to
+# three slots in the bottom wall, each big enough to pass the housing.
+# name: (y centre, z centre, width Y, height Z, length X), view frame, from X = 0
+HOUSINGS = {
+    'F_Panel H3': (7.235, -2.5, 12.8, 5.2, 14.0),
+    'F_Panel H2': (21.335, -2.5, 12.8, 5.2, 14.0),
+    'JAF2': (41.525, -2.0, 4.2, 4.2, 10.0),
+}
+# bottom wall slots (x0, x1, z0, z1)
+CABLE_SLOTS = {
+    'F_Panel H3': (1.5, 16.0, -11.5, -4.5),
+    'JAF2': (18.0, 24.0, -11.0, -5.0),
+    'F_Panel H2': (26.5, 41.0, -11.5, -4.5),
+}
+CABLE_ARCH = (1.0, 24.5, -3.5)  # the bottom spacer rib bridges x0..x1, open below z
 PAD_R, PAD_IN_R = 2.0, 1.0
 TUBE_WALL = 0.8                # wall of the hollow MIPI clamp and post shoulders
 AUX_BOSS = 4.0                 # solid bosses behind the aux buttons
@@ -197,6 +217,8 @@ def rear_shell():
     s += bx(x1 + c, x1 + c + t, y0 - c - t, y0 + CRADLE['side'], zb, zt)
     # carry the spacer (and screen) where it overhangs the main board
     s += bx(-84.0, 26.0, -4.6, -2.6, IN['z0'] - 0.1, PCB_T - 0.05)
+    ax0, ax1, az = CABLE_ARCH       # cables pass under it to the bottom slots
+    s -= bx(ax0, ax1, -4.7, -2.5, IN['z0'] - 0.2, az)
     for y0, y1 in ((-5.8, 18.0), (40.0, 63.8)):
         s += bx(24.5, 26.5, y0, y1, IN['z0'] - 0.1, PCB_T - 0.05)
     # aux board: two screw posts (screws from the back), three bosses behind the buttons
@@ -210,6 +232,8 @@ def rear_shell():
     zl = REF_MIC_LID - MIC_GAP
     s += bx(mx - mw / 2 - 0.8, mx + mw / 2 + 0.8, my - mh / 2 - 0.8, my + mh / 2 + 0.8, IN['z0'] - 0.1, zl)
     hollow.append(cyl(*REF_MIC_PORT, OUT['z0'] - 0.1, zl + 0.1, REF_BORE_R))
+    for x0, x1, z0, z1 in CABLE_SLOTS.values():
+        hollow.append(bx(x0, x1, OUT['y0'] - 0.1, IN['y0'] + 0.1, z0, z1))
     return s.cut(*hollow, *vents())             # one boolean for every bore and vent
 
 
@@ -340,6 +364,14 @@ def screw(x, y):
     return cyl(x, y, SCREW_SEAT - h, SCREW_SEAT, r) + cyl(x, y, SCREW_SEAT - 0.01, SCREW_TIP, 1.5)
 
 
+def housings():
+    """Female crimp housings on the right-angle headers (bought parts, checks and viewer)."""
+    out = []
+    for name, (yc, zc, w, h, l) in HOUSINGS.items():
+        out.append((f'HOUSING {name}', bx(0.0, l, yc - w / 2, yc + w / 2, zc - h / 2, zc + h / 2)))
+    return out
+
+
 def cap(x=0.0, y=0.0):
     z0 = Z_SW_TOP
     zf = z0 + CAP['flange_t']
@@ -369,6 +401,8 @@ def load_boards(step, key_step):
         if name.startswith('Board'):
             main = g & bx(-0.5, 64.5, -1, 101, -1, 2)
             placed.append(('MainPCB', main.rotate(Axis.Z, 90)))
+        elif name.startswith('HDR-TH_12P'):       # H1 to the Key board: wires soldered, not fitted
+            continue
         elif g.bounding_box().max.X > -2.5:      # the old aux strip (x < -2.5) is gone
             placed.append((name, g.rotate(Axis.Z, 90)))
     # Key board: rotate +90 about z, shift into place, top face to z = -0.05

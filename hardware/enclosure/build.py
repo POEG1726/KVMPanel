@@ -73,7 +73,7 @@ _W = {}
 
 def _winit(parts_file, boards_file):
     _W['parts'] = pickle.loads(Path(parts_file).read_bytes())
-    _W['boards'] = pickle.loads(Path(boards_file).read_bytes())
+    _W['boards'] = pickle.loads(Path(boards_file).read_bytes()) + E.housings()
 
 
 def _collide_job(pairs):
@@ -159,10 +159,15 @@ def main():
     boards, hit = _cached(boards_file, load)
     # bounding boxes of 257 detailed parts take ~7 s: once, cached with the boards
     board_boxes, _ = _cached(cache / f'boxes_{bk}.pkl', lambda: [_box(o) for _, o in boards])
+    # bought parts placed in code (cheap): checked and shown with the boards
+    extra = E.housings()
+    boards = boards + extra
+    board_boxes = board_boxes + [_box(o) for _, o in extra]
+    bk = _digest(bk, [_box(o) for _, o in extra])
     log(f'boards {"from cache" if hit else "imported"} ({len(boards)} parts)')
 
     # viewer meshes of the boards
-    mesh_file = cache / f'meshes_{_digest(bk, _src(V.board_mesh, V.mesh, V.box_mesh), V.DETAILED, E.X_SPLIT)}.pkl'
+    mesh_file = cache / f'meshes_{_digest(bk, len(boards), _src(V.board_mesh, V.mesh, V.box_mesh), V.DETAILED, E.X_SPLIT)}.pkl'
     board_meshes = pickle.loads(mesh_file.read_bytes()) if mesh_file.exists() and not a.no_viewer else None
 
     # board collisions: per printed part, cached on its geometry
