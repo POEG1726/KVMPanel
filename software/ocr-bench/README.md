@@ -58,9 +58,45 @@ $P software/ocr-bench/summary.py build/ocr-results.jsonl --markdown
 
 ## 放 HiFi4 的估算
 
+### nnlib int8 单层实测（2026-12-07，`xt-run`，未上板）
+
+在 HiFi4 模拟器上用 nnlib-hifi4 的 `sym8sxasym8s` int8 内核（per-channel 量化）跑 tiny 的真实层形状，权重和激活是随机数，只测速度：
+
+```bash
+P=~/work/KVMPanel/build/ocr-venv/bin/python
+$P software/ocr-bench/layers.py                 # 逐层列出 Conv/ConvTranspose/MatMul，总乘加与 count.py 核对
+software/ocr-bench/hifi4/xcc-ocr.sh build       # 生成 layers_gen.h 并编译 bench_int8（要先有 xcc-gtcrn.sh nnlib）
+software/ocr-bench/hifi4/xcc-ocr.sh run ideal   # 访存不计停顿
+software/ocr-bench/hifi4/xcc-ocr.sh run ddr 60  # 32 KB 数据缓存 + 系统内存 60 个等待周期，约 8 分钟
+$P software/ocr-bench/hifi4/estimate.py --layers ~/work/KVMPanel/build/ocr-hifi4/layers.json \
+    ~/work/KVMPanel/build/ocr-hifi4/run-ideal.log ~/work/KVMPanel/build/ocr-hifi4/run-ddr60.log
+```
+
+- `layers.py`：检测（960×544）85 个、识别（48×320）39 个带乘加的节点，总数 1.689 G / 0.184 G，与 `count.py` 一致。选层规则是每种类型取最大一层，再按大小补检测层，上限 16 层：检测选中 12 层，占检测乘加 62.8%；识别 4 层，占 24.3%。没测的层按同模型同类型的加权平均速度外推。超过约 2.5 亿周期的检测层只跑若干整行输出再按乘加数放大（`band`）。
+- 每个内核只调一次，数据写完就测，DDR 模式下大张量基本是冷缓存。模拟器的访存模型没和 T113 实板对过。
+
+| 类型（检测） | 理想访存 乘加/周期 | DDR-60 乘加/周期 |
+|---|---:|---:|
+| 普通卷积 | 0.9–5.5，加权 2.87 | 0.5–3.5，加权 1.50 |
+| 逐点 1×1 | 1.9–3.0，加权 2.25 | 1.5–1.9，加权 1.63 |
+| 深度可分离 | 1.12 | 0.34 |
+| 转置卷积 | 1.32 | 0.51 |
+
+只有 3×3、通道多的大卷积能到 4–5.5；第一层（3 通道输入）不到 1；逐点卷积通道少，只有 2–3；深度卷积和转置卷积在缓存不命中时掉到 0.3–0.5。识别模型的矩阵乘约 3 乘加/周期，逐点和普通卷积 2–4。
+
+| 估算（600 MHz，只计乘加层） | 旧估算（4 乘加/周期） | 理想访存 | DDR-60 |
+|---|---:|---:|---:|
+| tiny 检测 960×544 | 0.70 s | 1.25 s | 2.29 s |
+| tiny 识别一行 48×320 | 77 ms | 79 ms | 150 ms |
+| 一整屏（检测 + 60 行识别） | 5.3 s | 6.0 s | 11.3 s |
+
+激活、Resize、Softmax 等不带乘加的算子没算，实际还要再加。旧的 4 乘加/周期估算偏乐观约一倍：一整屏 tiny 在 HiFi4 上约 10 s 量级，只适合不着急的后台识别；和 A7 比要等 T113 实测。
+
+### 旧的粗估
+
 按 int8 每周期 4 次乘加、600 MHz、不计访存停顿粗估：tiny 一整屏（检测 1920×1088 加 60 行识别）约 7.4 s，检测降到 960×544 约 5.3 s；small 约 30–37 s；medium 约 160–210 s。可走 TFLite Micro 的 Xtensa 内核（底层 nnlib-hifi4），需要量化成 int8，并核对 GELU（`Erf`）、`Resize`、`ConvTranspose` 和识别模型里的注意力算子是否都有。内存上，tiny 的 int8 权重约 1.5 MB，但检测激活即使 int8、960×544 也有几 MB，DSP 保留区要扩到十几 MB 并分块处理。两核 A7 跑优化过的 int8 NEON 推理大概和 HiFi4 同一量级，HiFi4 的好处主要是不占 A7。
 
 ## 待做
 
 - T113 实测：选 armhf 能用的推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用同一套画面测峰值内存和延迟，以及对 MJPEG 推流的影响。
-- 如果要放 HiFi4：先在 `xt-run` 上用 nnlib 的 int8 卷积测 tiny 检测几个典型层的实际每周期乘加数。
+- 如果要放 HiFi4：单层速度已测（见上），下一步要真的把 tiny 量化成 int8，核对算子支持，再整网在模拟器上跑一遍。
