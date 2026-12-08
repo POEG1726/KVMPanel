@@ -6,10 +6,10 @@
 
 核对日期 2026-12-07。
 
-- 候选：PP-OCRv6 tiny、small、medium（2026-06，Apache-2.0），六个 ONNX 已用 `software/ocr-bench/fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，版本固定在脚本里；Python 环境用 `fetch.sh venv` 建在 `~/work/KVMPanel/build/ocr-venv`（uv，WSL 没有 python3-venv）。PP-OCRv6 只有 det + rec 两段，没有单模型同时检测和识别。
-- 对比方案：单档 det+rec；tiny 先认、置信度低的行交给 small 或 medium 的 rec（级联）。主要看峰值 RSS，其次延迟；另估算 HiFi4 方案（TFLite Micro 的 Xtensa 内核，底层 nnlib-hifi4，需 int8）的乘加数和内存。
-- 状态：脚本在分支 `ocr-bench`（`.worktrees/ocr-bench`）编写中：`gen_screens.py` 合成 BIOS、对话框、终端和密集文字画面，`count.py` 静态分析，`bench.py` 每配置一个进程测内存和各阶段延迟，`run_all.sh`、`summary.py` 汇总。尚未验证、未提交。
-- 下一步：核对脚本、在 WSL 跑出对比表并提交；之后在 T113 上用同一套脚本实测（armhf 推理框架待选：ONNX Runtime、ncnn 或 Paddle Lite），再另起 MCP `screen_text` 设计。
+- 脚本和结果在 `software/ocr-bench/`（66ae0f6），用法和数据见 [对比说明](software/ocr-bench/README.md)。模型用 `fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，环境用 `fetch.sh venv`（uv，WSL 没有 python3-venv）。
+- 已验证（WSL，ONNX Runtime 单线程）：关内存池、检测长边 960 时峰值 tiny 229 MB、tiny → small 279 MB、small 318 MB、medium 513 MB（含约 63 MB 的 Python 和运行时）；medium 比 tiny 慢 20 倍以上。内存主要花在检测激活上，开内存池或用原始分辨率会翻倍。
+- 结论：先在板上验证路线 1 的 tiny → small。HiFi4 方案（TFLite Micro + nnlib-hifi4，int8）粗估一整屏 5–7 s，保留区要扩到十几 MB，速度和两核 A7 大致同一量级。
+- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计。
 
 ## 四麦克风阵列处理与 HiFi4 接入
 

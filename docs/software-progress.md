@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **OCR 资源对比（WSL）**。PP-OCRv6 tiny、small、medium 在 WSL 用 ONNX Runtime 单线程实测（合成 BIOS、对话框、终端和密集文字画面，各 1080p 和 720p）。关内存池、检测长边 960 时峰值：tiny 单档 229 MB，tiny 低置信度交给 small 279 MB（约 6% 的行升级，延迟多约 15%），small 单档 318 MB，medium 单档 513 MB 且慢 20 倍以上；其中约 63 MB 是 Python 和运行时。推荐先在板上验证 tiny → small。HiFi4 粗估 tiny 一整屏约 5–7 s，需 int8 和十几 MB 保留区。 [对比说明](../software/ocr-bench/README.md)
+
 - **四麦克风阵列处理与 HiFi4 接入**。阵列库（方向跟踪、MVDR、后滤波、参考麦、自适应强度）在 HiFi4 上运行：XCC 构建完整路径，GCC 构建只有原始路径并回报 `raw_only`。`kvmd` 用 `KVA2`/`KVC1` 协议和 16 kHz UAC2，Windows 上位机可设指向性、自适应降噪、强度和麦克风配置（网页按规格不做这些设置），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1 或 U6 一致。HiFi4 优化后 `xt-run` 约 39–40 MHz（峰值块约 55 MHz，原约 57–60 MHz）。已验证：电脑端 17 项、PC 向量在模拟器上回放（原始路径逐位一致，其余 −90 至 −94 dB）、固件主机测试 5 项和 GCC/XCC 构建、模拟器中 CPENABLE 清零后的启动、`kvmd` 143 项（另 1 项是 WSL 缺 libturbojpeg 的既有失败）、Mock 84、网页 188、Windows 构建和麦克风设置夹具。实板未测。 [库说明](../software/firmware/micarray/README.md) · [协议与上板](linux-6.18.md#麦克风与-usb-音频)
 
 - **GTCRN 算力与 DDR 代价实测**。在 `xt-run` 上按真实层形状调用 NNLib 浮点内核（权重随机，未与 PyTorch 对照）：约 112 MHz（理想内存），状态和权重放 DDR 经缓存约 119–124 MHz；阵列库放 DDR 多 3.6–5.6%。权重 95 KB、状态 72 KB，1 MB 保留区够用。 [GTCRN 实测](../software/firmware/gtcrn/README.md)
@@ -87,9 +89,10 @@
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
 - **板级适配**。2026-12-07 Core 网表确认 RTL8211F-CG 使用 X3 本地 25 MHz 无源晶体，RGMII 串联电阻均为 33R。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD Level 2 下的电压和速率。千兆压力测试同时确认 TXC 33R 的余量。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，已通过 SDCC 构建、状态机测试及模拟 ISP 回归。固件 1.3 已启用 E12 版双键窗口并通过状态机和模拟 ISP 回归。实板待验证 ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。 [STC8 说明与验证](../software/firmware/stc8/README.md)
-- **MCP OCR 资源对比**（2026-12-07 开始）。候选为 PP-OCRv6 的 tiny、small、medium（Apache-2.0，ONNX 已下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`）。对比单档 det+rec、tiny 低置信度行交给 small 或 medium 的级联两类方案的峰值内存和延迟，并估算放 HiFi4（TFLite Micro + nnlib-hifi4，int8）的算力和内存。脚本在分支 `ocr-bench`（`.worktrees/ocr-bench`），先在 WSL 用 ONNX Runtime 测，再上 T113 实测，之后另起设计接入 MCP 的 `screen_text`。 [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
 ## TODO
+
+- **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny → small 的峰值内存、延迟和对 MJPEG 的影响，再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
 - **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。
 
