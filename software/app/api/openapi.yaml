@@ -1751,7 +1751,8 @@ components:
           type: [string, 'null']
           description: >-
             Rejection reason, present when backend is null: isochronous, boot_keyboard_or_mouse,
-            mass_storage, smart_card, audio_video, hub, packet_too_large, too_many_alt_settings, no_endpoints
+            mass_storage, smart_card, audio_video, hub, control_endpoint, packet_too_large,
+            too_many_alt_settings (more than one), no_endpoints, class_descriptors
         in: { type: integer, minimum: 0, description: 'Distinct IN endpoints the interface adds' }
         out: { type: integer, minimum: 0, description: 'Distinct OUT endpoints the interface adds' }
     PassthroughDevice:

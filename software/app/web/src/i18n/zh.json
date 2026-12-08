@@ -440,9 +440,11 @@
           "smart_card": "暂不支持 CCID 智能卡",
           "audio_video": "音频和视频接口不支持透传",
           "hub": "集线器不能透传",
+          "control_endpoint": "不支持端点 0 以外的控制端点",
           "packet_too_large": "最大包长超过 512 字节的端点不支持",
-          "too_many_alt_settings": "备用设置超过三个的接口不支持",
-          "no_endpoints": "该接口没有可用端点"
+          "too_many_alt_settings": "有多个备用设置的接口不支持",
+          "no_endpoints": "该接口没有可用端点",
+          "class_descriptors": "该接口需要的类描述符无法在 gadget 上提供"
         },
         "endpointsFull": "端点不够这个设备用：IN 还差 {{in_missing}} 个，OUT 还差 {{out_missing}} 个，HID 还差 {{hid_missing}} 个。"
       }

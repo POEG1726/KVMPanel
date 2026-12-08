@@ -1178,7 +1178,7 @@ export interface components {
              * @enum {string|null}
              */
             backend: "hid" | "ffs" | null;
-            /** @description Rejection reason, present when backend is null: isochronous, boot_keyboard_or_mouse, mass_storage, smart_card, audio_video, hub, packet_too_large, too_many_alt_settings, no_endpoints */
+            /** @description Rejection reason, present when backend is null: isochronous, boot_keyboard_or_mouse, mass_storage, smart_card, audio_video, hub, control_endpoint, packet_too_large, too_many_alt_settings (more than one), no_endpoints, class_descriptors */
             reason: string | null;
             /** @description Distinct IN endpoints the interface adds */
             in: number;

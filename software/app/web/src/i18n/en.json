@@ -438,9 +438,11 @@
           "smart_card": "CCID smart cards are not supported yet",
           "audio_video": "Audio and video interfaces cannot be passed through",
           "hub": "Hubs cannot be passed through",
+          "control_endpoint": "Control endpoints other than endpoint 0 are not supported",
           "packet_too_large": "Endpoints with packets over 512 bytes are not supported",
-          "too_many_alt_settings": "Interfaces with more than three alternate settings are not supported",
-          "no_endpoints": "The interface has no usable endpoints"
+          "too_many_alt_settings": "Interfaces with alternate settings are not supported",
+          "no_endpoints": "The interface has no usable endpoints",
+          "class_descriptors": "The interface needs class descriptors the gadget cannot carry"
         },
         "endpointsFull": "Not enough endpoints for this device: IN short by {{in_missing}}, OUT short by {{out_missing}}, HID short by {{hid_missing}}."
       }
