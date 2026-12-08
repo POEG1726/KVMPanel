@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 上位机 C# 重写（KVMPanel.Host + WinUI 窗口）
+
+核对日期 2026-12-08。
+
+- 用户要求：设置窗口按 Fantec 风格全面重写（WinUI 3 侧边栏单窗口），上位机后端一起换成 Fantec 同栈的 C#/.NET 10，能从 `D:\MyProj\Fantec` 直接抄的就抄（MIT，复制的文件头注明出处）。设计见 [C# 重写设计](docs/superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)，代码在 `software/app/host/`。
+- 已在 `main`：骨架和协议（8f78d1a）、`HostBclk`（d860465）、设置存储（注册表值名沿用旧版）、Basalt 启动命令规则和命名管道服务端（c0cb98b，`dotnet test` 14 项通过）。Host 外壳（`src/KVMPanel.Host/`：从 Fantec.Tray 抄的 `Native.cs`、托盘 `Tray.cs`、`Program.cs`、`HostRuntime.cs`）已写，要等下面几个分支合入才能编译。
+- 进行中（Orca 运行 `run_d3d4f701db81`，worker 不提交，主代理验证后提交并合入）：T1 传感器和 `--once`（`.worktrees/host-telemetry`）、T2 USB 链路、卡片、板端 RPC 和升级（`.worktrees/host-usb`）、T3 本地 LLM、AI 配额和媒体（Qwen，`.worktrees/host-services`）、T5 WinUI 窗口（`.worktrees/host-app`）。任务说明在 `build/specs/`（不提交）。T4 BCLK（编译开关默认关，只做模拟测试）还没派。
+- 剩余：合入后接 `HostRuntime` 的显示器列表、配额快照类型和 BCLK；AOT 发布 Host 和 App；`--once` 与旧 exe 对照；App `--demo --shots` 看图；App 与 Host 走管道联调；通过后删 `software/app/pc-telemetry/` 并改 README、`software/app/api/host-agent.md`。实板 USB 和真实 BCLK 写入都没法在本机验证。
+- 接手入口：`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`；各工作树的 worker 报告在 Orca 里。
+
 ## Dashboard 本地 LLM 卡片（AI 页）
 
 核对日期 2026-12-08。
@@ -45,12 +55,3 @@
 - 已验证（不含实板）：主机 611 帧与 PyTorch 流式模型输出 SNR 133.9 dB；模拟器 611 帧 134.3 dB，每帧 1.10M 周期（68.9 MHz，理想）、1.255M（78.4 MHz，DDR-60）；阵列库开关打开时 `make neural` 的 `test_postfilter` 8 项通过，降噪量相同时语音 SDR 比 Wiener 高约 8 dB（合成场景）；阵列库加 GTCRN 约 120 MHz（DDR-60，Wiener 约 39 MHz）；`make -C software/firmware/t113-amp XCC=1 GTCRN=1` 可链接，`.text` 52 KB、`dsp_data` 用约 450 KB。默认构建不变，阵列库主机测试 17 项和 t113-amp 主机测试通过。
 - 没做：固件 `GTCRN=1` 在模拟器里的启动和收发、运行时开关（要改 `KVC1`、`kvmd`、上位机）、真实噪声下的增益和强度标定。
 - 接手入口：实板录到显卡噪声后按 [软件进度 TODO](docs/software-progress.md#todo) 的「GTCRN 实板评估」对比 Wiener 和 GTCRN。
-
-## HiFi4 本地 SRAM 探针
-
-核对日期 2026-12-07。
-
-- 独立固件、板上脚本和解码器在 `software/firmware/hifi4-sramtest/`（`1d66889`），用法见 [探针说明](software/firmware/hifi4-sramtest/README.md)。用于确认 DRAM0/DRAM1 的实际大小：数据手册 V1.4 写 D-RAM 共 64 KB，核心配置 `aw_axi_cfg0` 的 core-isa.h 写每块 128 KB。
-- 已验证（不含实板）：GCC 构建，代码只占 IRAM 0x400000–0x400c8c，资源表在 0x4fc00000，数据和栈在 0x4fc01000–0x4fc01990，DRAM0/DRAM1 内没有任何段；ISS 正常运行 3165 次访问到 DONE，故障变体的非对齐访问记 EXCCAUSE 9 后继续，KVEX 变体 `ill` 进停机记录，只跳过 0x00428000 时扫描孪生点和 +32 KiB 别名对一并跳过；`decode_test.py` 的完整、32K 镜像、32K 后异常、32K 后读 0 四种模型结论正确；shellcheck 通过。ISS 所有地址都有存储，越界和镜像只能在实板上看到。
-- 手动复位依据：RST_DSP 为 CCU 0x02001c7c bit16，低有效（ccu-sun20i-d1.c:1306）；runstall 为 DSP_CTRL0 0x01700004 bit0（sunxi_hifi4_rproc.c）。
-- 接手入口：板上把 ELF、`sram-test.sh`、`decode.py` 放同一目录，`sudo ./sram-test.sh`；卡死时按提示 `--skip-above <地址>` 重跑。结果写进 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」，再据此决定 HiFi4 的数据放 DRAM 还是 DDR。

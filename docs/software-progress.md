@@ -91,6 +91,8 @@
 
 ## In Progress
 
+- **上位机 C# 重写**。Windows 上位机后端从 C 换成 C#/.NET 10，设置界面换成 WinUI 3 单窗口（Fantec 风格）。已在 `main`：骨架、管道协议、设置存储和管道服务端（`dotnet test` 通过）。T1 传感器、T2 USB、T3 服务、T5 窗口在 `.worktrees/host-*` 进行中，T4 BCLK 待派。验证通过前旧 `software/app/pc-telemetry/` 仍是在用版本。 [重写设计](superpowers/specs/2026-12-08-host-csharp-rewrite-design.md) · [接手入口](../HANDOFF.md)
+
 - **USB/IP 远程设备透传**。设计和[实施计划](superpowers/plans/2026-12-07-usb-passthrough.md)已定。`main` 已合入：Task 1 USB/IP 报文（3fa71ce）、Task 2 描述符解析和分类（d29b472）、Task 3 端点预算（e28e08b）、Task 4 gadget 脚本 `PASSTHROUGH_DIR`（7f5616e）、Task 5 内核选项和打包（4455dea）、代理的 VHCI 选口和接口授权（5f3f1d5）、Task 8 kvmd 事务式会话和接口（dae28c5）；均为 WSL 单元和集成测试，未上 QEMU 和实板。进行中：Task 6 假 FIDO 服务器（`.worktrees/pt-fakefido`）、Task 7 代理程序（`.worktrees/pt-proxy`）、Task 9 OpenAPI、Mock 和网页（`.worktrees/pt-web`），均由 Codex 当负责人派 Qwen 写；Task 11 FunctionFS 后端由主代理写（`.worktrees/pt-ffs`）。待做：Task 10 QEMU 端到端，之后用 YubiKey 实板验证。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)

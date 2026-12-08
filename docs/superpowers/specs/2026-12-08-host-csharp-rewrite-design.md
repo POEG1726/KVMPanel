@@ -45,7 +45,7 @@
 - Host 单实例（命名互斥体 `Local\KVMPanelTelemetry`，沿用旧名，保证新旧程序不会同时抢 USB）。再次启动 Host 时只让已有实例打开窗口。
 - 托盘：左键双击或菜单「打开 KVMPanel」启动 `KVMPanel.App.exe`（同目录，已运行则激活）；菜单保留「BCLK +/−/回到 100 MHz/急停」快捷项（仅在 BCLK 功能编译开启且支持时）和「退出」。
 - App 启动时连不上管道就启动同目录的 Host，再连。
-- 命令行沿用：`--tray`（只开托盘，开机自启用）、`--once`（只读探测，JSON 到标准输出）、`--statusline`（Claude Code 状态行）。
+- 命令行沿用：`--tray`（只开托盘，开机自启用）、`--once`（只读探测，JSON 到标准输出）、`--claude-statusline`（Claude Code 状态行）。
 
 ## 目录
 
