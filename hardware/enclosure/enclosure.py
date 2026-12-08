@@ -60,7 +60,7 @@ PADS = [(-83.5, 3.0), (-73.5, 18.5), (-70.5, 50.5), (-80.0, 51.5, 1.5),
 # U3 (T113, 13 x 13 BGA on the back) heatsink: 22 x 22 x 10 mm cross-cut aluminium, outline
 # from the bottom silkscreen (EDA x 21.15..43.15, y 63.44..85.44). A thermal pad sits between
 # U3 and the base; the back panel steps in under the heatsink and presses the fin tips, small
-# bosses round the edge locate it, and a grille through the step lets air reach the fins.
+# bosses round the edge locate it, and one open window through the step bares the fins.
 HS = dict(box=(-85.44, -63.44, 21.15, 43.15), h=10.0, base=2.5,
           pins=6, pin=2.4)                 # model: 6 x 6 pins of 2.4 mm on a 2.5 mm base
 U3_BOTTOM = -1.26                          # package face, from the board STEP
@@ -70,7 +70,7 @@ HS_Z0 = HS_Z1 - HS['h']                    # fin tips = top of the stepped-in pa
 HS_CLR = 0.2                               # side clearance to the bosses
 HS_BOSS = dict(l=3.0, t=1.0, h=2.5)        # two per side, along / across the edge, height above the step
 HS_STEP_M = HS_CLR + HS_BOSS['t'] + 0.6    # step margin round the heatsink
-HS_GRILLE = dict(frame=1.5, w=2.4, rib=1.6)   # slots along Y (the air runs up), frame presses the edge pins
+HS_WINDOW = dict(ledge=1.5, r=1.0)         # open window, ledge under the edge pins presses them
 # THT parts that come through the top copper (EDA x0, x1, y0, y1). The spacer
 # clears them; pins and the RJ45 plastic posts still get cut to below GAP.
 TOP_PROTRUSIONS_EDA = [
@@ -234,7 +234,7 @@ def rear_shell():
         s += cyl(x, y, IN['z0'] - 0.1, 0.0, r)
         hollow.append(cyl(x, y, IN['z0'], 0.1, PAD_IN_R * r / PAD_R))
     s += heatsink_seat()
-    hollow += heatsink_grille()
+    hollow.append(heatsink_window())
     w, h = MIPI_PAD
     x0, x1, y0, y1 = MIPI[0] - w / 2, MIPI[0] + w / 2, MIPI[1] - h / 2, MIPI[1] + h / 2
     s += bx(x0, x1, y0, y1, IN['z0'] - 0.1, MIPI_PAD_TOP)
@@ -347,17 +347,13 @@ def heatsink_seat():
     return s
 
 
-def heatsink_grille():
-    """Slots through the back panel and the step, inside a frame that bears on the edge pins."""
+def heatsink_window():
+    """One open window through the back panel and the step over the fins; the ledge round it
+    carries the edge pin rows, whatever the pin pitch of the real heatsink."""
     hx0, hx1, hy0, hy1 = HS['box']
-    f, w, rib = HS_GRILLE['frame'], HS_GRILLE['w'], HS_GRILLE['rib']
-    gx0, gx1, gy0, gy1 = hx0 + f, hx1 - f, hy0 + f, hy1 - f
-    n = int((gx1 - gx0 + rib) // (w + rib))
-    x = (gx0 + gx1) / 2 - (n * w + (n - 1) * rib) / 2 + w / 2
-    out = []
-    for i in range(n):
-        out.append(rrect(x + i * (w + rib), (gy0 + gy1) / 2, w, gy1 - gy0, w / 2 - 0.01, OUT['z0'] - 0.1, HS_Z0 + 0.1))
-    return out
+    e, r = HS_WINDOW['ledge'], HS_WINDOW['r']
+    return rrect((hx0 + hx1) / 2, (hy0 + hy1) / 2, hx1 - hx0 - 2 * e, hy1 - hy0 - 2 * e, r,
+                 OUT['z0'] - 0.1, HS_Z0 + 0.1)
 
 
 def heatsink():
