@@ -74,3 +74,40 @@ async fn cannot_remove_storage_while_an_image_is_in_use() {
     s.app.storage.eject().unwrap();
     s.app.apply_usb().unwrap();
 }
+
+fn budget_with_passthrough(dir: &Path, envs: &[(&str, &str)]) -> std::process::Output {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../os/buildroot/board/kvmpanel/rootfs-overlay/usr/sbin/kvmpanel-gadget");
+    let mut sh = Command::new("sh");
+    sh.arg(&script).arg("budget").env("PASSTHROUGH_DIR", dir);
+    sh.envs(envs.iter().copied());
+    sh.output().unwrap()
+}
+
+#[test]
+fn passthrough_endpoints_count_in_the_script_budget() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("endpoints"), "1 1\n").unwrap();
+    std::fs::create_dir(dir.path().join("hid.pt0")).unwrap();
+
+    let full = budget_with_passthrough(dir.path(), &[]);
+    assert!(!full.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&full.stdout).trim(),
+        "USB0 endpoints: IN 6/5, OUT 2/5"
+    );
+
+    let fits = budget_with_passthrough(dir.path(), &[("MICROPHONE", "0")]);
+    assert!(fits.status.success(), "{fits:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&fits.stdout).trim(),
+        "USB0 endpoints: IN 5/5, OUT 2/5"
+    );
+
+    std::fs::create_dir(dir.path().join("hid.pt1")).unwrap();
+    std::fs::create_dir(dir.path().join("hid.pt2")).unwrap();
+    std::fs::write(dir.path().join("endpoints"), "0 0\n").unwrap();
+    let hids = budget_with_passthrough(dir.path(), &[("MICROPHONE", "0")]);
+    assert!(!hids.status.success());
+    assert!(String::from_utf8_lossy(&hids.stderr).contains("HID instance budget exceeded"));
+}

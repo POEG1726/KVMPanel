@@ -14,6 +14,8 @@ Set environment variables to select the functions (0 or 1).
   DISK_RO=1 SHARE_RO=1   unmount locally before exporting a writable image
   UDC=                   required only when several controllers are present
   USB_VID=0x1d6b USB_PID=0x0104 USB_SERIAL=kvmpanel
+  PASSTHROUGH_DIR=       remote USB interfaces prepared by kvmpanel-usbproxy:
+                         endpoints ("IN OUT"), hid.ptN/ attributes, ffs.ptN/
 Stop before changing an active configuration. Only this gadget is removed.
 HELP
 }
@@ -26,12 +28,19 @@ g=/sys/kernel/config/usb_gadget/kvmpanel
 c=$g/configs/c.1
 f=$g/functions
 profile=/run/kvmpanel-gadget.profile
+ffs_root=/run/kvmpanel-ffs
 remove_gadget() {
 	[ -d "$g" ] || return 0
 	if [ -n "$(cat "$g/UDC")" ]; then printf '\n' > "$g/UDC"; fi
 	[ ! -L "$g/os_desc/c.1" ] || rm "$g/os_desc/c.1"
 	for link in "$c"/*; do
 		[ ! -L "$link" ] || rm "$link"
+	done
+	# FunctionFS instances can only go once their mounts are gone.
+	for mnt in "$ffs_root"/*; do
+		[ -d "$mnt" ] || continue
+		if grep -q " $mnt functionfs " /proc/mounts; then umount "$mnt" || umount -l "$mnt"; fi
+		rmdir "$mnt"
 	done
 	for dir in "$c/strings/0x409" "$c" "$f/mass_storage.media/lun.2" "$f/mass_storage.media/lun.1" "$f"/* "$g/strings/0x409"; do
 		[ ! -d "$dir" ] || rmdir "$dir"
@@ -74,10 +83,23 @@ merged=$((relative * absolute * merge))
 vendor=$((telemetry || companion))
 standalone=$((vendor * (1-absolute)))
 case "$network" in off) net=0 ;; ncm|rndis) net=1 ;; *) fail "invalid NETWORK" ;; esac
-inputs=$((keyboard + relative + absolute - merged + standalone + storage + microphone + 2 * (net + acm)))
-outputs=$((storage + net + acm))
+pt_in=0
+pt_out=0
+pt_hid=0
+if [ -n "${PASSTHROUGH_DIR:-}" ]; then
+	[ -d "$PASSTHROUGH_DIR" ] || fail "missing PASSTHROUGH_DIR: $PASSTHROUGH_DIR"
+	if [ -f "$PASSTHROUGH_DIR/endpoints" ]; then read -r pt_in pt_out < "$PASSTHROUGH_DIR/endpoints"; fi
+	case "$pt_in$pt_out" in ''|*[!0-9]*) fail "invalid passthrough endpoints" ;; esac
+	for src in "$PASSTHROUGH_DIR"/hid.pt*; do
+		[ ! -d "$src" ] || pt_hid=$((pt_hid + 1))
+	done
+fi
+inputs=$((keyboard + relative + absolute - merged + standalone + storage + microphone + 2 * (net + acm) + pt_in))
+outputs=$((storage + net + acm + pt_out))
 echo "USB0 endpoints: IN $inputs/5, OUT $outputs/5"
 [ "$inputs" -le 5 ] && [ "$outputs" -le 5 ] || fail "endpoint budget exceeded"
+# Linux 6.18 f_hid allows HIDG_MINORS=4 instances.
+[ $((keyboard + relative + absolute - merged + standalone + pt_hid)) -le 4 ] || fail "HID instance budget exceeded"
 [ "$action" = start ] || exit 0
 [ "$inputs" -gt 0 ] || fail "empty USB configuration"
 [ ! -e "$g" ] || fail "gadget exists; stop it before applying new settings"
@@ -220,14 +242,46 @@ if [ "$microphone" = 1 ]; then
 	echo 'KVMPanel Microphone' > "$audio/p_it_name"
 	link_function uac2.microphone
 fi
-# Save the live combination for the update supervisor. NUL separators keep
-# the profile independent of shell quoting. The supervisor reads live LUNs.
-profile_tmp=$(mktemp "$profile.XXXXXX")
-printf '%s\0' "KEYBOARD=$keyboard" "REL_MOUSE=$relative" "ABS_MOUSE=$absolute" \
-	"MERGE_MICE=$merge" "TELEMETRY=$telemetry" "COMPANION=$companion" "STORAGE=$storage" \
-	"NETWORK=$network" "ACM=$acm" "MICROPHONE=$microphone" "UDC=$UDC" \
-	"USB_VID=${USB_VID:-0x1d6b}" "USB_PID=${USB_PID:-0x0104}" \
-	"USB_SERIAL=${USB_SERIAL:-kvmpanel}" > "$profile_tmp"
+if [ -n "${PASSTHROUGH_DIR:-}" ]; then
+	for src in "$PASSTHROUGH_DIR"/hid.pt*; do
+		[ -d "$src" ] || continue
+		name=${src##*/}
+		mkdir "$f/$name"
+		for attr in subclass protocol report_length no_out_endpoint interval report_desc; do
+			cat "$src/$attr" > "$f/$name/$attr"
+		done
+		link_function "$name"
+	done
+	for src in "$PASSTHROUGH_DIR"/ffs.pt*; do
+		[ -d "$src" ] || continue
+		name=${src##*/}
+		mkdir "$f/$name"
+		mkdir -p "$ffs_root/${name#ffs.}"
+		# Keep the rest of the gadget alive if the proxy closes ep0.
+		mount -t functionfs -o no_disconnect=1 "${name#ffs.}" "$ffs_root/${name#ffs.}"
+		link_function "$name"
+	done
+	# The UDC refuses to bind until every FunctionFS instance has descriptors.
+	for src in "$PASSTHROUGH_DIR"/ffs.pt*; do
+		[ -d "$src" ] || continue
+		tries=0
+		while [ ! -e "$src/ready" ]; do
+			tries=$((tries + 1))
+			[ "$tries" -le 50 ] || fail "passthrough proxy not ready: ${src##*/}"
+			sleep 0.1
+		done
+	done
+else
+	# Save the live combination for the update supervisor. NUL separators keep
+	# the profile independent of shell quoting. The supervisor reads live LUNs.
+	# A passthrough session keeps the profile of the combination it borrowed from.
+	profile_tmp=$(mktemp "$profile.XXXXXX")
+	printf '%s\0' "KEYBOARD=$keyboard" "REL_MOUSE=$relative" "ABS_MOUSE=$absolute" \
+		"MERGE_MICE=$merge" "TELEMETRY=$telemetry" "COMPANION=$companion" "STORAGE=$storage" \
+		"NETWORK=$network" "ACM=$acm" "MICROPHONE=$microphone" "UDC=$UDC" \
+		"USB_VID=${USB_VID:-0x1d6b}" "USB_PID=${USB_PID:-0x0104}" \
+		"USB_SERIAL=${USB_SERIAL:-kvmpanel}" > "$profile_tmp"
+fi
 printf '%s\n' "$UDC" > "$g/UDC"
-mv -f "$profile_tmp" "$profile"
+[ -z "$profile_tmp" ] || mv -f "$profile_tmp" "$profile"
 trap - EXIT HUP INT TERM
