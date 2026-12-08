@@ -16,7 +16,7 @@
 核对日期 2026-12-07。
 
 - 计划 Task 1–7 全部完成并合入 `main`（`7da2f9a..` 之后的提交），执行记录和全部裁定在 `.superpowers/sdd/2026-12-07-mic-array/progress.md`（被 Git 忽略）。阵列处理在 HiFi4 上运行，协议 `KVA2`/`KVO2`、`KVC1`/`KVK1`，阵列设置在 Windows 上位机（网页只有「USB 功能」里的麦克风开关，阵列设置按规格不做），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1（`key4`）或 U6（`key3_ref`）一致。
-- 已验证（不含实板）：电脑端 17 项；`make vectors` 后 `hifi4/xcc.sh replay 1` 原始路径逐位一致、其余 −84.7 至 −91.5 dB；`xcc.sh bench` 约 35–37 MHz、峰值块约 50 MHz；t113-amp 主机测试 5 项、GCC 和 XCC 构建、模拟器里 CPENABLE 清零后仍能启动；`kvmd` 143 项通过（1 项 libturbojpeg 为 WSL 环境问题）；Mock 84、网页 188；Windows 构建和麦克风设置夹具。
+- 已验证（不含实板）：电脑端 17 项；`make vectors` 后 `hifi4/xcc.sh replay 1` 原始路径逐位一致、其余 −77.1 至 −91.5 dB（复数乘加是融合运算，s0 最敏感）；`xcc.sh bench` 约 35–37 MHz、峰值块约 50 MHz；t113-amp 主机测试 5 项、GCC 和 XCC 构建、模拟器里 CPENABLE 清零后仍能启动；`kvmd` 143 项通过（1 项 libturbojpeg 为 WSL 环境问题）；Mock 84、网页 188；Windows 构建和麦克风设置夹具。
 - 完整处理要用 XCC 构建固件：`make -C software/firmware/t113-amp XCC=1 O=<目录> <目录>/hifi4-echo.elf`，Buildroot 里设 `KVMPANEL_AMP_HIFI4_ELF` 指向它。`dsp_data` 已扩到 1 MB；异常记录在 `0x4fc00f00`。
 - GTCRN 已在模拟器实测约 119–124 MHz（DDR），移植等实板录到显卡噪声后再做。
 - 接手入口：上板按 [协议与上板](docs/linux-6.18.md#麦克风与-usb-音频) 测通道顺序、HiFi4 启动与负载、1600 包/秒、Windows 录音和 Whisper 对比；其余见 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」「麦克风阵列实板验证」「GTCRN 降噪移植」。
