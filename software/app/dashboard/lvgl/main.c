@@ -6,6 +6,7 @@
 
 #include "lvgl.h"
 #include "companion_view.h"
+#include "llm_view.h"
 #include "panel_sock.h"
 #include <math.h>
 #include <signal.h>
@@ -266,7 +267,7 @@ static void layout_pages(const cJSON *list, Page current)
     lv_obj_set_flex_grow(tabs, 1);
     lv_obj_set_scroll_dir(lv_tabview_get_content(tabs), LV_DIR_HOR);
     lv_tabview_set_tab_bar_size(tabs, 48);
-    lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tabs), &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tabs), &geist_22, 0);
     for (unsigned i = 0; i < count; ++i) {
         const Page page = ordered[i];
         lv_obj_t *tab = lv_tabview_add_tab(tabs, page_names[page]);
@@ -676,7 +677,7 @@ static void on_message(const cJSON *message)
         if (id == MEDIA_CONTROL_ID)
             companion_view_media_result(ok);
         if (id == LLM_CONTROL_ID)
-            companion_view_llm_result(ok);
+            llm_view_action_result(ok);
         if (id == USB_APPLY_ID) {
             usb_applying = false;
             lv_label_set_text(usb_status, ok ? "USB settings applied" : "USB apply failed");
@@ -698,7 +699,7 @@ static void create_screen(void)
     lv_obj_t *screen = lv_screen_active();
     vertical(screen, SHELL);
     lv_obj_set_scrollable(screen, false);
-    mcp_display_font = lv_font_montserrat_20;
+    mcp_display_font = geist_22;
     mcp_display_font.fallback = &mcp_font;
     lv_obj_set_style_text_font(screen, &mcp_display_font, 0);
     mcp_banner = lv_obj_create(screen);
@@ -833,7 +834,7 @@ int main(void)
     }
     lv_display_set_theme(display, lv_theme_default_init(display, lv_color_hex(ACCENT),
                                                         lv_color_hex(SURFACE), true,
-                                                        &lv_font_montserrat_20));
+                                                        &geist_22));
     const char *touch = getenv("KVMPANEL_TOUCH");
     if (touch && *touch)
         lv_evdev_create(LV_INDEV_TYPE_POINTER, touch);

@@ -12,6 +12,8 @@ set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 set(LV_BUILD_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${LVGL_DIR}" lvgl)
 
-add_executable(kvmpanel-dashboard main.c companion_view.c mcp_font.c panel_sock.c third_party/cjson/cJSON.c)
+file(GLOB DASHBOARD_FONTS CONFIGURE_DEPENDS fonts/*.c)
+add_executable(kvmpanel-dashboard main.c companion_view.c llm_view.c mcp_font.c panel_sock.c
+               third_party/cjson/cJSON.c ${DASHBOARD_FONTS})
 target_include_directories(kvmpanel-dashboard PRIVATE third_party/cjson)
 target_link_libraries(kvmpanel-dashboard PRIVATE lvgl m)

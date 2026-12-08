@@ -5,6 +5,7 @@
  */
 
 #include "companion_view.h"
+#include "llm_view.h"
 #include "src/misc/cache/instance/lv_image_cache.h"
 #include <math.h>
 #include <stdio.h>
@@ -15,37 +16,23 @@
 enum {
     SHELL = 0x101722, SURFACE = 0x182331, TEXT = 0xf0f6fc,
     MUTED = 0x92a7ba, ACCENT = 0x77ddc2, ALERT = 0xffad76,
-    MAX_QUOTAS = 12, MAX_APPS = 32, COVER_BYTES = 4096, COVER_EDGE = 96, LLM_POINTS = 60
+    MAX_APPS = 32, COVER_BYTES = 4096, COVER_EDGE = 96
 };
-
-typedef struct {
-    lv_obj_t *container, *name, *used, *bar, *reset;
-} QuotaRow;
 
 typedef struct {
     lv_obj_t *container, *cells[5];
 } AppRow;
 
 static lv_obj_t *clock_label, *date_label, *home_media;
-static lv_obj_t *quotas_box, *quotas_empty, *apps_box, *apps_empty;
+static lv_obj_t *apps_box, *apps_empty;
 static lv_obj_t *sort_buttons[4], *sort_labels[4];
 static lv_obj_t *media_empty, *media_card, *media_image, *media_title, *media_details;
 static lv_obj_t *media_position, *media_progress, *media_feedback, *play_label;
 static lv_obj_t *media_buttons[3];
-static lv_obj_t *llm_state, *llm_model, *llm_stats, *llm_chart, *llm_info;
-static lv_obj_t *llm_values[2], *llm_notes[2];
-static lv_chart_series_t *llm_series;
-static lv_obj_t *ai_body, *llm_card, *quota_column, *llm_button, *llm_button_label, *llm_feedback;
-static companion_llm_action_fn send_llm_action;
-static const char *llm_requested;           /* "start" or "load" while a request is out */
-static char llm_from[25];                   /* state when the button was pressed */
-static bool llm_pending, llm_waiting;       /* kvmd reply outstanding; waiting for the state to change */
-static uint32_t llm_request_tick;
 static companion_media_action_fn send_media_action;
 static cJSON *snapshot;
-static QuotaRow quotas[MAX_QUOTAS];
 static AppRow apps[MAX_APPS];
-static unsigned quota_count, app_count, sort_by;
+static unsigned app_count, sort_by;
 static uint32_t media_sample_tick, media_request_tick;
 static bool media_request_pending;
 static uint8_t cover_bytes[COVER_BYTES];
@@ -176,7 +163,7 @@ static void show_applications(void)
                 row->cells[col] = label(row->container, "", col == 0 ? TEXT : MUTED);
                 stretch_label(row->cells[col], col == 0 ? 2 : 1);
                 if (col != 0)
-                    lv_obj_set_style_text_font(row->cells[col], &lv_font_montserrat_16, 0);
+                    lv_obj_set_style_text_font(row->cells[col], &geist_22, 0);
             }
             ++app_count;
         }
@@ -208,87 +195,6 @@ static void sort_applications(lv_event_t *event)
     sort_by = *(const unsigned *)lv_event_get_user_data(event);
     update_sort();
     show_applications();
-}
-
-static void show_quota(QuotaRow *row, const cJSON *item, time_t now)
-{
-    const char *provider = text(item, "provider");
-    if (strcmp(provider, "codex") == 0)
-        provider = "Codex";
-    else if (strcmp(provider, "claude") == 0)
-        provider = "Claude Code";
-
-    char name[88];
-    const char *window = text(item, "label");
-    snprintf(name, sizeof(name), "%s%s%s", provider, *window ? " · " : "", window);
-    change_label(row->name, name);
-
-    const double reset = number(item, "reset_at");
-    const double observed = number(item, "observed_at");
-    const double used = number(item, "used_percent");
-    const bool clock_ready = now >= 1700000000;
-    const bool reset_known = isfinite(reset) && reset > 0 && reset < 4102444800.;
-    const bool expired = reset_known && clock_ready && reset <= (double)now;
-    char usage[32] = "—";
-    if (!expired && isfinite(used) && used >= 0)
-        snprintf(usage, sizeof(usage), "%.0f%% used", used);
-    change_label(row->used, usage);
-    lv_bar_set_value(row->bar, !expired && isfinite(used) ? (int32_t)fmin(fmax(used, 0), 100) : 0, LV_ANIM_OFF);
-
-    char info[100] = "Reset —";
-    if (expired) {
-        snprintf(info, sizeof(info), "Waiting for updated limits");
-    } else if (reset_known && clock_ready) {
-        const time_t when = (time_t)reset;
-        struct tm limit;
-        char at[32], in[24];
-        if (localtime_r(&when, &limit) &&
-            strftime(at, sizeof(at), reset - (double)now >= 86400 ? "%b %d %H:%M" : "%H:%M", &limit)) {
-            elapsed(in, sizeof(in), reset - (double)now);
-            snprintf(info, sizeof(info), "Resets %s · %s left", at, in);
-        }
-    }
-    if (!expired && clock_ready && isfinite(observed) && observed > 0 && (double)now >= observed) {
-        const double minutes = ((double)now - observed) / 60;
-        size_t len = strlen(info);
-        if (minutes < 1)
-            snprintf(info + len, sizeof(info) - len, " · Updated now");
-        else if (minutes < 1440)
-            snprintf(info + len, sizeof(info) - len, " · %.0f min ago", minutes);
-        else
-            snprintf(info + len, sizeof(info) - len, " · %.0f day(s) ago", minutes / 1440);
-    }
-    change_label(row->reset, info);
-}
-
-static void show_quotas(time_t now)
-{
-    const cJSON *item;
-    unsigned count = 0;
-    cJSON_ArrayForEach(item, field(snapshot, "quotas")) {
-        if (count == MAX_QUOTAS)
-            break;
-        if (!*text(item, "provider"))
-            continue;
-        QuotaRow *row = &quotas[count];
-        if (count >= quota_count) {
-            row->container = card(quotas_box, LV_FLEX_FLOW_COLUMN, SURFACE);
-            lv_obj_set_flex_align(row->container, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-            row->name = label(row->container, "", TEXT);
-            row->used = label(row->container, "", ACCENT);
-            row->bar = lv_bar_create(row->container);
-            lv_obj_set_size(row->bar, lv_pct(100), 9);
-            row->reset = label(row->container, "", MUTED);
-            lv_obj_set_width(row->reset, lv_pct(100));
-            ++quota_count;
-        }
-        lv_obj_set_hidden(row->container, false);
-        show_quota(row, item, now);
-        ++count;
-    }
-    lv_obj_set_hidden(quotas_empty, count != 0);
-    for (unsigned i = count; i < quota_count; ++i)
-        lv_obj_set_hidden(quotas[i].container, true);
 }
 
 /** @brief Decode the small standard base64 PNG sent by the Windows companion. */
@@ -440,191 +346,6 @@ static void show_media(void)
     show_position();
 }
 
-/** @brief A compact token count such as 164k or 1.2M. */
-static void tokens(char *out, size_t size, double value)
-{
-    if (value >= 1e6)
-        snprintf(out, size, "%.1fM", value / 1e6);
-    else if (value >= 1e3)
-        snprintf(out, size, "%.0fk", value / 1e3);
-    else
-        snprintf(out, size, "%.0f", value);
-}
-
-static void show_rate(unsigned index, double value, bool live, const char *format, const char *idle_note)
-{
-    char line[32] = "-";
-    if (isfinite(value) && value >= 0)
-        snprintf(line, sizeof(line), format, value);
-    change_label(llm_values[index], line);
-    lv_obj_set_style_text_color(llm_values[index], lv_color_hex(live ? TEXT : MUTED), 0);
-    change_label(llm_notes[index], live ? "live" : isfinite(value) ? idle_note : "");
-}
-
-static void show_llm_history(const cJSON *history)
-{
-    const int count = cJSON_GetArraySize(history);
-    double top = 0;
-    for (int i = 0; i < count; ++i)
-        top = fmax(top, cJSON_GetNumberValue(cJSON_GetArrayItem(history, i)));
-    lv_chart_set_axis_range(llm_chart, LV_CHART_AXIS_PRIMARY_Y, 0, (int32_t)fmax(100, ceil(top * 1.1 / 50) * 50));
-    /* newest sample on the left, like the other Dashboard charts */
-    for (int id = 0; id < LLM_POINTS; ++id) {
-        const double v = id < count ? cJSON_GetNumberValue(cJSON_GetArrayItem(history, count - 1 - id)) : NAN;
-        lv_chart_set_series_value_by_id(llm_chart, llm_series, (uint32_t)id,
-                                        isfinite(v) && v >= 0 ? (int32_t)lround(v) : LV_CHART_POINT_NONE);
-    }
-    lv_chart_refresh(llm_chart);
-}
-
-/** @brief Offer Start (offline, PC has a start command) or Load (no model); hold it while the PC acts. */
-static void show_llm_button(const cJSON *llm, const char *state)
-{
-    if (llm_waiting && strcmp(state, llm_from) != 0) {
-        llm_waiting = false;
-        change_label(llm_feedback, "");
-    }
-    const char *action = !strcmp(state, "offline") && cJSON_IsTrue(field(llm, "can_start")) ? "start"
-                         : !strcmp(state, "unloaded")                                       ? "load"
-                                                                                            : NULL;
-    const bool busy = llm_pending || llm_waiting;
-    lv_obj_set_hidden(llm_button, !action);
-    if (!action)
-        return;
-    const bool start = !strcmp(busy && llm_requested ? llm_requested : action, "start");
-    change_label(llm_button_label, busy ? (start ? "Starting Basalt..." : "Loading model...")
-                                        : (start ? "Start Basalt" : "Load model"));
-    lv_obj_set_state(llm_button, LV_STATE_DISABLED, busy);
-}
-
-static void request_llm(lv_event_t *event)
-{
-    (void)event;
-    const cJSON *llm = field(snapshot, "llm");
-    const char *state = text(llm, "state");
-    const char *action = !strcmp(state, "offline") ? "start" : !strcmp(state, "unloaded") ? "load" : NULL;
-    if (!action || llm_pending || llm_waiting)
-        return;
-    if (!send_llm_action(action)) {
-        change_label(llm_feedback, "Request failed");
-        return;
-    }
-    llm_requested = action;
-    snprintf(llm_from, sizeof(llm_from), "%s", state);
-    llm_pending = true;
-    llm_request_tick = lv_tick_get();
-    change_label(llm_feedback, "");
-    show_llm_button(llm, state);
-}
-
-void companion_view_llm_result(bool ok)
-{
-    if (!llm_pending)
-        return;
-    llm_pending = false;
-    llm_waiting = ok;
-    llm_request_tick = lv_tick_get();
-    change_label(llm_feedback, ok ? "" : "Request refused");
-    const cJSON *llm = field(snapshot, "llm");
-    show_llm_button(llm, text(llm, "state"));
-}
-
-/** @brief Two columns on a landscape screen (LLM left, limits right), stacked when portrait. */
-static void layout_ai(bool wide)
-{
-    lv_obj_set_flex_flow(ai_body, wide ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(ai_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_width(llm_card, wide ? 0 : lv_pct(100));
-    lv_obj_set_flex_grow(llm_card, wide ? 3 : 0);
-    lv_obj_set_width(quota_column, wide ? 0 : lv_pct(100));
-    lv_obj_set_flex_grow(quota_column, wide ? 2 : 0);
-    lv_obj_set_height(llm_chart, wide ? 320 : 100);
-    for (unsigned i = 0; i < 2; ++i)
-        lv_obj_set_style_text_font(llm_values[i], wide ? &lv_font_montserrat_48 : &lv_font_montserrat_28, 0);
-}
-
-static void ai_resized(lv_event_t *event)
-{
-    lv_obj_t *page = lv_event_get_target(event);
-    layout_ai(lv_obj_get_width(page) > lv_obj_get_height(page));
-}
-
-/** @brief Basalt state, speeds and the 60 s decode chart; speeds only while a model is up.
- *  ASCII separators only: the bundled fonts have no glyph for U+00B7 or U+2014. */
-static void show_llm(void)
-{
-    const cJSON *llm = field(snapshot, "llm");
-    const char *state = text(llm, "state"), *model = text(llm, "model");
-    const bool down = !cJSON_IsObject(llm) || !strcmp(state, "offline") || !strcmp(state, "unloaded") ||
-                      !strcmp(state, "loading") || !strcmp(state, "asleep");
-    char heading[32], detail[200];
-    unsigned color = MUTED;
-    snprintf(detail, sizeof(detail), "%s", *model ? model : !strcmp(state, "loading") ? "Loading model" : "-");
-    if (!cJSON_IsObject(llm)) {
-        snprintf(heading, sizeof(heading), "No data");
-        snprintf(detail, sizeof(detail), "Waiting for the PC companion");
-    } else if (!strcmp(state, "offline")) {
-        snprintf(heading, sizeof(heading), "Offline");
-        snprintf(detail, sizeof(detail), cJSON_IsTrue(field(llm, "can_start"))
-                                             ? "Basalt is not running"
-                                             : "Basalt is not running; no start command set on the PC");
-    } else if (!strcmp(state, "unloaded")) {
-        snprintf(heading, sizeof(heading), "No model");
-        snprintf(detail, sizeof(detail), "Basalt online, no model loaded");
-    } else if (!strcmp(state, "loading")) {
-        const double percent = number(llm, "load_percent");
-        snprintf(heading, sizeof(heading), isfinite(percent) ? "Loading %.0f%%" : "Loading", percent);
-        color = ALERT;
-    } else if (!strcmp(state, "asleep")) {
-        snprintf(heading, sizeof(heading), "Asleep");
-    } else if (!strcmp(state, "generating")) {
-        snprintf(heading, sizeof(heading), "Generating");
-        color = ACCENT;
-    } else if (!strcmp(state, "reading")) {
-        snprintf(heading, sizeof(heading), "Prefill");
-        color = ACCENT;
-    } else {
-        snprintf(heading, sizeof(heading), "%c%s", state[0] ? state[0] - 'a' + 'A' : '?', state[0] ? state + 1 : "");
-    }
-    change_label(llm_state, heading);
-    lv_obj_set_style_text_color(llm_state, lv_color_hex(color), 0);
-    change_label(llm_model, detail);
-    show_llm_button(llm, state);
-    lv_obj_set_hidden(llm_stats, down);
-    lv_obj_set_hidden(llm_chart, down);
-    lv_obj_set_hidden(llm_info, down);
-    if (down)
-        return;
-
-    show_rate(0, number(llm, "decode_tok_s"), cJSON_IsTrue(field(llm, "decode_live")), "%.1f tok/s", "last request");
-    show_rate(1, number(llm, "prefill_tok_s"), cJSON_IsTrue(field(llm, "prefill_live")), "%.0f tok/s", "last read");
-    show_llm_history(field(llm, "decode_history"));
-
-    char info[160] = "", part[48], used[16], limit[16];
-    const double active = number(llm, "slots_active"), total = number(llm, "slots_total");
-    const double queued = number(llm, "queued"), ttft = number(llm, "ttft_s");
-    const double context = number(llm, "context_tokens"), context_max = number(llm, "context_max");
-    if (isfinite(active) && isfinite(total)) {
-        snprintf(part, sizeof(part), "Slots %.0f/%.0f", active, total);
-        strncat(info, part, sizeof(info) - strlen(info) - 1);
-    }
-    if (isfinite(queued) && queued > 0) {
-        snprintf(part, sizeof(part), "%sQueue %.0f", *info ? "  |  " : "", queued);
-        strncat(info, part, sizeof(info) - strlen(info) - 1);
-    }
-    if (isfinite(ttft)) {
-        snprintf(part, sizeof(part), "%sTTFT %.2f s", *info ? "  |  " : "", ttft);
-        strncat(info, part, sizeof(info) - strlen(info) - 1);
-    }
-    if (isfinite(context) && isfinite(context_max) && context_max > 0) {
-        tokens(used, sizeof(used), context);
-        tokens(limit, sizeof(limit), context_max);
-        snprintf(part, sizeof(part), "%sCtx %s / %s", *info ? "  |  " : "", used, limit);
-        strncat(info, part, sizeof(info) - strlen(info) - 1);
-    }
-    change_label(llm_info, info);
-}
-
 void companion_view_update(const cJSON *message)
 {
     const cJSON *previous = field(snapshot, "media");
@@ -649,9 +370,8 @@ void companion_view_update(const cJSON *message)
     cJSON_Delete(snapshot);
     snapshot = next;
     show_applications();
-    show_quotas(time(NULL));
     show_media();
-    show_llm();
+    llm_view_update(snapshot);
 }
 
 void companion_view_tick(lv_timer_t *timer)
@@ -666,24 +386,17 @@ void companion_view_tick(lv_timer_t *timer)
     }
     change_label(clock_label, at);
     change_label(date_label, date);
-    show_quotas(now);
+    llm_view_tick();
     show_position();
     if (media_request_pending && lv_tick_elaps(media_request_tick) >= 5000)
         companion_view_media_result(false);
-    if (llm_pending && lv_tick_elaps(llm_request_tick) >= 5000)
-        companion_view_llm_result(false);
-    if (llm_waiting && lv_tick_elaps(llm_request_tick) >= 300000) {
-        llm_waiting = false;
-        change_label(llm_feedback, "No response from Basalt");
-        show_llm();
-    }
 }
 
 void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications, lv_obj_t *media,
                            companion_media_action_fn media_action, companion_llm_action_fn llm_action)
 {
     send_media_action = media_action;
-    send_llm_action = llm_action;
+    llm_view_create(ai, llm_action);
     lv_obj_t *clock_card = card(home, LV_FLEX_FLOW_COLUMN, SURFACE);
     clock_label = label(clock_card, "", TEXT);
     lv_obj_set_style_text_font(clock_label, &lv_font_montserrat_48, 0);
@@ -692,65 +405,6 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     lv_obj_set_width(home_media, lv_pct(100));
     lv_label_set_long_mode(home_media, LV_LABEL_LONG_DOT);
     lv_obj_set_hidden(home_media, true);
-
-    ai_body = card(ai, LV_FLEX_FLOW_ROW, SHELL);
-    lv_obj_set_style_pad_all(ai_body, 0, 0);
-    lv_obj_set_style_pad_gap(ai_body, 12, 0);
-    llm_card = card(ai_body, LV_FLEX_FLOW_COLUMN, SURFACE);
-    lv_obj_set_flex_align(llm_card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_t *llm_head = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
-    lv_obj_set_style_pad_all(llm_head, 0, 0);
-    stretch_label(label(llm_head, "Local LLM", TEXT), 1);
-    llm_state = label(llm_head, "", MUTED);
-    llm_model = label(llm_card, "", MUTED);
-    lv_obj_set_width(llm_model, lv_pct(100));
-    lv_label_set_long_mode(llm_model, LV_LABEL_LONG_DOT);
-    llm_button = button(llm_card, "", request_llm, NULL);
-    llm_button_label = lv_obj_get_child(llm_button, 0);
-    lv_obj_set_size(llm_button, LV_SIZE_CONTENT, 64);
-    lv_obj_set_style_pad_hor(llm_button, 32, 0);
-    lv_obj_set_hidden(llm_button, true);
-    llm_feedback = label(llm_card, "", ALERT);
-    llm_stats = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
-    lv_obj_set_style_pad_all(llm_stats, 0, 0);
-    static const char *const rate_names[] = {"Decode", "Prefill"};
-    for (unsigned i = 0; i < 2; ++i) {
-        lv_obj_t *column = card(llm_stats, LV_FLEX_FLOW_COLUMN, SURFACE);
-        lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-        lv_obj_set_style_pad_all(column, 0, 0);
-        lv_obj_set_style_pad_gap(column, 2, 0);
-        lv_obj_set_width(column, 0);
-        lv_obj_set_flex_grow(column, 1);
-        label(column, rate_names[i], MUTED);
-        llm_values[i] = label(column, "", TEXT);
-        lv_obj_set_style_text_font(llm_values[i], &lv_font_montserrat_28, 0);
-        llm_notes[i] = label(column, "", MUTED);
-        lv_obj_set_style_text_font(llm_notes[i], &lv_font_montserrat_16, 0);
-    }
-    llm_chart = lv_chart_create(llm_card);
-    lv_obj_set_size(llm_chart, lv_pct(100), 80);
-    lv_chart_set_type(llm_chart, LV_CHART_TYPE_LINE);
-    lv_chart_set_point_count(llm_chart, LLM_POINTS);
-    lv_chart_set_div_line_count(llm_chart, 3, 0);
-    lv_obj_set_style_bg_color(llm_chart, lv_color_hex(SHELL), 0);
-    lv_obj_set_style_border_width(llm_chart, 0, 0);
-    lv_obj_set_style_line_color(llm_chart, lv_color_hex(SURFACE), LV_PART_MAIN);
-    lv_obj_set_style_line_width(llm_chart, 2, LV_PART_ITEMS);
-    lv_obj_set_style_size(llm_chart, 0, 0, LV_PART_INDICATOR);
-    llm_series = lv_chart_add_series(llm_chart, lv_color_hex(ACCENT), LV_CHART_AXIS_PRIMARY_Y);
-    llm_info = label(llm_card, "", MUTED);
-    lv_obj_set_width(llm_info, lv_pct(100));
-    lv_obj_set_style_text_font(llm_info, &lv_font_montserrat_16, 0);
-    quota_column = card(ai_body, LV_FLEX_FLOW_COLUMN, SHELL);
-    lv_obj_set_flex_align(quota_column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_all(quota_column, 0, 0);
-    layout_ai(lv_display_get_horizontal_resolution(NULL) > lv_display_get_vertical_resolution(NULL));
-    lv_obj_add_event_cb(ai, ai_resized, LV_EVENT_SIZE_CHANGED, NULL);
-    show_llm();
-
-    quotas_empty = label(quota_column, "No AI limits available", MUTED);
-    quotas_box = card(quota_column, LV_FLEX_FLOW_COLUMN, SHELL);
-    lv_obj_set_style_pad_all(quotas_box, 0, 0);
 
     lv_obj_t *headings = card(applications, LV_FLEX_FLOW_ROW, SHELL);
     lv_obj_t *app_name = label(headings, "Application", TEXT);
@@ -761,7 +415,7 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
         lv_obj_set_size(sort_buttons[i], 0, 39);
         lv_obj_set_flex_grow(sort_buttons[i], 1);
         sort_labels[i] = lv_obj_get_child(sort_buttons[i], 0);
-        lv_obj_set_style_text_font(sort_labels[i], &lv_font_montserrat_16, 0);
+        lv_obj_set_style_text_font(sort_labels[i], &geist_22, 0);
     }
     update_sort();
     apps_empty = label(applications, "No application data", MUTED);
@@ -773,7 +427,7 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     media_image = lv_image_create(media_card);
     lv_obj_set_hidden(media_image, true);
     media_title = label(media_card, "", TEXT);
-    lv_obj_set_style_text_font(media_title, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_font(media_title, &geist_28, 0);
     lv_obj_set_width(media_title, lv_pct(100));
     lv_obj_set_style_text_align(media_title, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(media_title, LV_LABEL_LONG_DOT);

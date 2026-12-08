@@ -26,7 +26,4 @@ void companion_view_tick(lv_timer_t *timer);
 /** @brief Acknowledge or display a failure for the outstanding media control. */
 void companion_view_media_result(bool ok);
 
-/** @brief Report whether kvmd queued the local LLM start or load request. */
-void companion_view_llm_result(bool ok);
-
 #endif // _COMPANION_VIEW_H_
