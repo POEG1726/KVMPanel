@@ -48,7 +48,7 @@ Escalation: if Qwen's result is still wrong after its review rounds, move the ta
 ### The main agent works too
 
 - Never dispatch and then just wait for reports. Right after dispatching, start the main agent's own share: Claude-owned coding, merging and verifying finished work, integration and end-to-end tests, docs, progress and handoff updates.
-- Wait only when nothing left is independent of pending reports. Orca wakes you on `worker_done`; do not poll.
+- Wait only when nothing left is independent of pending reports. Orca wakes you on `worker_done`; do not poll, except for the Qwen stall checks in "Keeping Qwen from stalling".
 - Do not duplicate work a worker is doing. Before starting something yourself, check it is not already dispatched.
 
 ### Dispatching
@@ -58,15 +58,46 @@ Escalation: if Qwen's result is still wrong after its review rounds, move the ta
 - The 4 Qwen slots belong to the Basalt server, not to one main agent: other main agents working in this repo at the same time, and Orca Runs from other projects, draw on the same 4. Each main agent counts one slot for every Qwen worker it starts and one for every Codex lead that will start Qwen, and releases it when that Qwen worker or Codex lead finishes or terminates.
   - Split the slots when another main agent is active in this repo (it shows up in `ListAgents`, or its worktrees or uncommitted work are present): agree a split by message, 2 each unless agreed otherwise. Until it answers, use at most 2. Tell it when you hand over or take back slots.
   - Before every start, check the machine-wide count: list Runs with `orca orchestration run-list --environment local`, then for each Run `orca orchestration worker-list --environment local --run <id> --terminal-state active`, counting rows with `agent=opencode` and `liveness=live`. Add your own Codex leads that have not started their Qwen yet. Do not start a Qwen worker, or a Codex lead that will start one, if that total would exceed 4 or your share; wait for a slot instead.
-- Specs are self-contained: goal and expected behaviour, relevant interfaces and files with exact signatures, what may and may not be changed, and the acceptance commands (build, test, lint) with the known-failing tests named. Ask for a `worker_done` report listing changed files, test results lines, and any deviation from the spec.
+- Specs are self-contained: the run rules from "Keeping Qwen from stalling" (for Qwen), goal and expected behaviour, relevant interfaces and files with exact signatures, what may and may not be changed, and the acceptance commands (build, test, lint) with the known-failing tests named. Ask for a `worker_done` report listing changed files, test results lines, and any deviation from the spec.
 - Split by independent acceptance criteria, not by file count. Batch closely related changes that share files, context or tests (e.g. a set of related Dashboard UI edits is one Qwen task). Do not dispatch trivial changes when the coordination overhead outweighs the savings in cloud-model usage or time; Qwen work saves Claude quota even when it is not faster.
 - Workers must not weaken tests, suppress errors or change acceptance criteria to make a task pass.
+- Before restarting Basalt, changing its config or renaming the models in `~/.config/opencode/opencode.json`, make sure no Qwen worker is running anywhere on this machine (the machine-wide count above is 0) and `GET http://127.0.0.1:8080/v1/status` shows `activity.in_flight` 0. Tell the other main agents first and wait until their Qwen workers have finished.
+
+### Keeping Qwen from stalling
+
+Qwen has stalled several times: it ended its turn while a background job ran and then sat idle, ran tests that hung without a timeout, and reran a self-made mutation test loop for over an hour, leaving hung test processes behind. Orca wakes a supervisor only on `worker_done`, which a stalled worker never sends, so every Qwen task gets both rules below.
+
+Every Qwen spec contains these run rules:
+- Wrap every shell command in `timeout -k 5s <seconds>`: at most 600 for a full build or test run, 120 for a single test.
+- Run commands in the foreground. No background jobs, and never end the turn while a command it depends on is still running.
+- Run only the commands the spec names, plus the builds and tests needed to check its own changes. No extra verification it invents itself (mutation testing, fuzzing, benchmarks, repeated full reruns) unless the spec asks for it.
+- Tests that involve threads, sockets, pipes, signals or waiting use bounded waits inside the test, so a bug fails the test instead of hanging it.
+- When a command times out, or the same failure comes back twice, do not rerun it unchanged: rerun only the failing test with `-- --exact --nocapture` (or the equivalent) under `timeout`, or report the problem in `worker_done`.
+- Before reporting, check with `ps` that nothing it started is still running, and kill leftovers.
+
+The supervisor watches the worker: the Codex lead watches its own Qwen in lead mode, and the main agent watches Qwen jobs it dispatches directly.
+- Check every 5 minutes until `worker_done`:
+  - Did the `orca orchestration worker-read --environment local --dispatch <id> --limit 8` output move on since the last check?
+  - Which commands are running and for how long? Use `ps -eo pid,ppid,etime,pcpu,args` in WSL, and `/proc/<pid>/task/*/comm` for the threads still alive in a test binary.
+- Count a stall when any of these happens:
+  - The output has not moved for 5 minutes and no command is running. Tell the worker to continue in the foreground.
+  - A command hung (see the next bullet).
+  - The worker slipped back into verification the spec did not ask for. Tell it to stop and return to the spec.
+- If the worker has waited on one command for more than 5 minutes and has fewer than 3 stalls, check whether the command itself is hung:
+  - Signs of a hang: a test binary near 0 % CPU whose threads do not change; a process waiting for input that will never come; a command without a timeout; leftover processes holding a port, file or device it needs.
+  - If it is hung: kill it with its children and any leftover test processes, and count a stall. Then `send` the worker the command, where it hung, the likely cause and what to do next. For example: reproduce the single test under `timeout -k 5s 120 … -- --exact --nocapture`, fix the wait, then rerun the full suite.
+  - A command that is slow but progressing (CPU in use, output or threads changing) is left alone.
+- On the third stall, stop the worker with `orca orchestration worker-stop --environment local --dispatch <id>` and finish the task yourself:
+  - In lead mode the Codex lead writes the remaining code, overriding "the lead does not write code".
+  - For a direct job the main agent finishes it itself or escalates it as in "Who does what".
+  - The report says that the supervisor took over, and what changed before and after.
+- Also kill leftover processes from a worker that stalled, even when it recovers.
 
 ### Reviewing Qwen's code: Codex lead mode
 
 - Use lead mode when checking Qwen's code needs real judgement: protocol and wire formats, kernel interfaces, concurrency, anything where passing tests prove little. Routine Qwen work (UI, scripts, parsers, tests, mechanical edits) is dispatched directly and checked by the main agent, as in the last bullet. If reviewing and correcting Qwen would likely cost more than writing the code, route the task to Codex or Claude directly instead.
 - Hand the task to Codex as lead. The lead does not write code: it starts Qwen itself with `worker-start --agent opencode` in the same worktree, reviews the diff against the spec, plan and relevant kernel or protocol sources, reruns the acceptance commands, and sends fix requests straight to Qwen. Fix requests are self-contained (file:line, input, wrong result, required change, tests to add, acceptance commands). At most three fix-and-review cycles after the initial review, stopping early once it passes or further retries are unlikely to help; then the lead reports via `worker_done`, starting with "通过" (passed, with the last acceptance result lines) or "未解决" (unresolved, with the remaining issues).
-- The lead spec contains: these steps; that nobody commits; that if Orca refuses `worker-start` the lead reports the exact error instead of working around it; the full Qwen task spec to pass on verbatim; and the review basis (plan and design sections, relevant source paths).
+- The lead spec contains: these steps; the stall watch and takeover from "Keeping Qwen from stalling"; that nobody commits; that if Orca refuses `worker-start` the lead reports the exact error instead of working around it; the full Qwen task spec to pass on verbatim; and the review basis (plan and design sections, relevant source paths).
 - The main agent does not relay or second-guess review comments, and does not redo the line-by-line review. Before merging it reruns the acceptance commands and checks `git status` / `git diff --stat` for files outside the task's scope and for edited or deleted tests.
 - Orca blocks messages between peer workers, but a Codex lead can start its own Qwen worker and `send` fix requests to it by its dispatch ID (verified 2026-12-07 on USB passthrough Task 6: one fix round, then "通过"). If that ever fails, fall back to the main agent relaying the lead's comments verbatim.
 - Small Qwen jobs the main agent dispatches directly (no Codex lead) are checked by the main agent: read the diff, rerun the acceptance commands, use `send` for small fixes. Never pass a worker's claims to the user unverified.
