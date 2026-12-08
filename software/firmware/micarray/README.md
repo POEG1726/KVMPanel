@@ -85,7 +85,7 @@ xt-clang（RI-2020.4）的坑：只要两路浮点加减的结果再喂给两路
 
 剩下的大头：MVDR 约 14 MHz（主要是 Cholesky 和归一化，受上面这个限制），两条抽取约 6 MHz。再往下要手写汇编，现在已远低于 600 MHz 上限，暂不做。
 
-模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过。`test_postfilter` 原先在模拟器上要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件），现在改用重放流程：电脑端（WSL）`make vectors` 生成 raw/s0/s40/auto/ref 五组 4 秒场景的输入和电脑端输出到 `build/micarray/vectors`，再用 `hifi4/xcc.sh replay 1`（或 `0`）在模拟器上只跑处理并和电脑端结果比对。判据：raw 路径逐位相同，其余各组残差 10·log10(Σdiff²/Σout²) ≤ −40 dB。实测 `replay 1` 和 `replay 0` 各约 8.5 分钟，五组全过：raw 差 0 LSB，其余残差 −90 ～ −94 dB，单点最大差 3 ～ 7 LSB。
+模拟器结果：纯 C 的 XCC 构建 `test_raw` 4/4、`test_array` 4/4 通过。`test_postfilter` 原先在模拟器上要几个小时，大部分时间花在双精度场景生成上（这颗核没有双精度硬件），现在改用重放流程：电脑端（WSL）`make vectors` 生成 raw/s0/s40/auto/ref 五组 4 秒场景的输入和电脑端输出到 `build/micarray/vectors`，再用 `hifi4/xcc.sh replay 1`（或 `0`）在模拟器上只跑处理并和电脑端结果比对。判据：raw 路径逐位相同，其余各组残差 10·log10(Σdiff²/Σout²) ≤ −40 dB。实测 `replay 1` 和 `replay 0` 各约 8.5 分钟，五组全过：raw 差 0 LSB，其余残差 −90 ～ −94 dB，单点最大差 3 ～ 7 LSB。2026-12-07 抽取两路化和 MVDR 复数乘加之后重测 `replay 1`（7.5 分钟）：s40 −84.7 dB（最大差 21 LSB）、auto −86.1 dB、ref −91.5 dB，变大是因为 HiFi4 的复数乘加是融合运算，舍入和电脑端不同，仍远低于 −40 dB 判据。
 
 周期数是理想情况。数据手册写 HiFi4 只有 64 KB I-RAM 和 64 KB D-RAM，核心配置写 IRAM0、DRAM0、DRAM1 各 128 KB，待核实。固件不用 DRAM，约 100 KB 的状态放 DDR 经 32 KB 数据缓存访问，实板周期会比上表多，待实测。
 
@@ -119,7 +119,7 @@ make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 �
 | 构建 | .text（IRAM 64 KB 内） | 常量 | resource table | bss（含状态和栈） |
 |---|---|---|---|---|
 | GCC，`MICARRAY_FLOAT=0` | 7098 B | 124 B | 88 B | 6672 B |
-| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 35665 B | 244 B | 88 B | 164368 B |
+| XCC，`MICARRAY_FLOAT=1`、NatureDSP | 35233 B | 244 B | 88 B | 164368 B |
 
 模拟器验证：
 - 一个小程序在 `xt-run --mem_model` 中按启动代码的方式设置 TLB，确认 0x6 区读到 0x4 区写入的数据，写回前不缓存视图仍是旧值，`dhwb` 后可见，`dhi` 后重新读入。

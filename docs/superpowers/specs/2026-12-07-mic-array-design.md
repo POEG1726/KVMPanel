@@ -42,7 +42,7 @@ KVMPanel 装在开放式机箱里，RTX 5090 在板子正后方约 1 cm。说话
 - PCM 通道顺序暂定 ch0=U2、ch1=U3、ch2=U1、ch3=U13，实板待确认。几何表按通道写，确认后只改表。
 - 参考麦配置：Core U6 和 Key U1 在 DATA1 同一时隙，两条数据线最多 4 路，所以这时拆 U1、贴 U6，ch2 变成 U6。U6 在 Core 背面朝后开孔，离阵列约 10 cm，不参与方向跟踪。
 - DMIC 保持 48 kHz、3.072 MHz PDM 时钟，在麦克风的高性能模式内。抽取到 16 kHz 在 HiFi4 上做。
-- HiFi4：LX7.1.4，核心名 `aw_axi_cfg0`，带 VFPU，600 MHz。现在的 GCC 只生成软件浮点，HiFi 寄存器不能分配给变量。完整算法用 Cadence XCC 编译；XCC 已在 WSL 可用（2026-12-07），模拟器上整个阵列路径当时约 61 MHz（NatureDSP FFT），优化后约 39–40 MHz，最新值见库说明。600 MHz 是上限。
+- HiFi4：LX7.1.4，核心名 `aw_axi_cfg0`，带 VFPU，600 MHz。现在的 GCC 只生成软件浮点，HiFi 寄存器不能分配给变量。完整算法用 Cadence XCC 编译；XCC 已在 WSL 可用（2026-12-07），模拟器上整个阵列路径当时约 61 MHz（NatureDSP FFT），优化后约 35–37 MHz，最新值见库说明。600 MHz 是上限。
 - RPMsg 单包负载上限 496 字节。USB0 的 IN 端点已用满，输出保持一个单声道设备。
 
 ## 路线

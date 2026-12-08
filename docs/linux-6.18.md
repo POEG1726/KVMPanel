@@ -137,7 +137,7 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 - 板级 DT 的 `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`），放约 100 KB 的处理状态和 32 KB 栈；已重编组合与 DVFS DTB，反编译对比只有这一项变化，基础和 DSI DTB 不变。不与 vring、buffer 和 FEL 镜像重叠。
 - 固件新增窗口溢出向量、数据缓存初始化和 0x60000000 区的写回缓存映射，私有数据经缓存访问，vring 和 buffer 仍不缓存。启动时写 CPENABLE（全开）、FCR、FSR 和 PREFCTL，这几个寄存器在这颗核的配置里没有确定的复位值。内存布局和模拟器验证见库的说明。
 - 异常记录：HiFi4 遇到意外异常或中断时停住，并在不缓存的 `0x4fc00f00` 写 6 个字：`0x5845564b`（"KVEX"）、向量偏移（`0x1fc` 为内核异常，`0x23c` 为双重异常）、EXCCAUSE、EPC1、EXCVADDR、DEPC。启动时清零。HiFi4 不响应时在 Linux 上用 `devmem 0x4fc00f00 32`（依次加 4）读取；EPC1 可用 `xt-addr2line` 或 `nm` 对照固件 ELF。
-- 待实板验证：HiFi4 在新地址映射和缓存下能启动并收发，1 MB 预留生效，XCC 固件的实际负载（模拟器理想值约 40 MHz，峰值块约 55 MHz，DDR 缓存未命中约再多 3.6–5.6%），以及 1600 包/秒下不丢包。
+- 待实板验证：HiFi4 在新地址映射和缓存下能启动并收发，1 MB 预留生效，XCC 固件的实际负载（模拟器理想值约 36–37 MHz，峰值块约 50 MHz，DDR 缓存未命中约再多 3.6–5.6%），以及 1600 包/秒下不丢包。
 
 在 KVM 的「USB 功能」启用麦克风并应用后，Windows 10 1703 及以上可用内置 USB Audio 2.0 驱动识别 KVMPanel 麦克风。首次启动默认启用麦克风，默认组合合计 **5 IN / 1 OUT**。麦克风功能占一个等时 IN，USB 音频 OUT 和控制中断端点均关闭。合并鼠标后，麦克风与 NCM、RNDIS 或 ACM 同开仍需 6 个 IN，须再释放一个 IN。Dashboard 显示音频桥的启动、就绪和不可用状态。「就绪」表示桥已向 USB 音频播放进程送出 PCM。 [Windows USB Audio 2.0 驱动](https://learn.microsoft.com/en-us/windows-hardware/drivers/audio/usb-2-0-audio-drivers)
 
