@@ -5,8 +5,10 @@ Printed parts and board placement only; build.py builds, checks and exports.
 Frame: the viewer looks at the screen. X right, Y up, Z toward the viewer.
 Main PCB: EDA (x, y) -> (-y, x), so HDMI/RJ45/USB-C/TF face +Y (up) and the
 USB-A faces -X (left). Top copper (screen side) is z = PCB_T, bottom is z = 0.
-Key (aux) board, 70 x 15: KEY (x, y) -> (KEY_X0 - y, x + KEY_DY), so its long
-axis runs along Y right of the screen and the button edge (y = 0) faces +X.
+Key (aux) board, 70 x 15, the strip panelled in the main PCB2 (parts on its
+bottom, which faces the viewer once fitted): KEY (x, y) -> (KEY_X0 - y,
+KEY_DY + KEY_L - x), so its long axis runs along Y right of the screen and the
+button edge (y = 0) faces +X.
 All dimensions mm.
 """
 from build123d import (Align, Axis, Box, Cylinder, Location, Plane, Rectangle,
@@ -31,7 +33,7 @@ WIN_CHAMFER = 1.0
 # ---------------------------------------------------------------- shell
 WALL = 1.6
 FLOOR = 1.6
-IN = dict(x0=-100.25, x1=47.8, y0=-6.3, y1=64.2, z0=-14.0)   # RJ45 bottom -13.5
+IN = dict(x0=-100.25, x1=47.8, y0=-6.3, y1=64.2, z0=-13.5)   # floor carries the RJ45 (bottom -13.5)
 OUT = dict(x0=IN['x0'] - WALL, x1=IN['x1'] + WALL, y0=IN['y0'] - WALL,
            y1=IN['y1'] + WALL, z0=IN['z0'] - FLOOR)
 Z_TOP = 6.1                    # frame front, 0.8 above the bezel grooves
@@ -131,18 +133,21 @@ PORTS_TOP = {
 PORT_USBA = ((30.41, 43.51, -5.70, 0.00), 1.5)
 
 # ---------------------------------------------------------------- aux board
-# JLCEDA "Key" board (PCB3), 70 x 15 x AUX_T. Parts sit on the top face at
-# z 1.59 in its STEP export.
-KEY_X0, KEY_DY = 45.5, -6.05          # board centred in the 70.5 mm cavity
-KEY_STEP_TOP = 1.59
-Z_AUX_TOP = -0.05                     # Key board top, just under the main board's back
+# Key board: the strip panelled in the main PCB2 (EDA x -17.54..-2.54, y 0..70 mm),
+# 70 x 15 x AUX_T, parts on its bottom. KEY (x, y) = (EDA y, -2.54 - EDA x): the
+# PCB3 frame, x along the strip, y = 0 at the button edge (next to the main board in
+# the panel). Fitted, the strip is turned over about its long axis so the parts
+# face the cover; a rigid turn, no mirror: the order along Y runs high to low.
+KEY_X0, KEY_DY, KEY_L = 45.5, -6.05, 70.0  # board centred in the 70.5 mm cavity
+KEY_STRIP_X1 = -2.54                       # strip edge in the PCB2 STEP (button edge)
+Z_AUX_TOP = -0.05                     # Key parts face, just under the main board's back
 Z_AUX_BOT = Z_AUX_TOP - AUX_T
-AUX_D = (0.0, 0.0, Z_AUX_TOP - KEY_STEP_TOP)
 def aux(x, y):
-    return KEY_X0 - y, x + KEY_DY
-AUX_HOLES = [aux(20.0, 7.5), aux(50.0, 7.5)]                  # Ø3.1, multi-layer fills
-BUTTONS = [aux(x, 2.0) for x in (10.0, 22.5, 35.0, 47.5, 60.0)]
-MICS = [aux(2.668, 1.779), aux(24.215, 13.209), aux(45.762, 13.209), aux(67.309, 1.779)]
+    return KEY_X0 - y, KEY_DY + KEY_L - x
+# 2026-12-08 panel: mounting holes at KEY x 16.5 and 53.5 (were 20 and 50)
+AUX_HOLES = [aux(16.5, 7.5), aux(53.5, 7.5)]                  # Ø3.1, multi-layer fills
+BUTTONS = [aux(x, 2.0) for x in (9.944, 22.444, 34.944, 47.444, 59.944)]
+MICS = [aux(2.635, 1.778), aux(24.182, 13.208), aux(45.729, 13.208), aux(67.276, 1.778)]
 MIC_SIZE = (2.65, 3.5)
 # ICS-41351 is top-port. Datasheet outline (DS-000157 rev 1.4, fig. 16): the
 # Ø0.375 port is centred across the 2.65 width, 0.8 mm from one short edge, i.e.
@@ -240,11 +245,6 @@ def rear_shell():
     s += bx(x0 - c - t, x1 + c + t, y0 - c - t, y0 - c, zb, zt)
     s += bx(x0 - c - t, x0 - c, y0 - c - t, y0 + CRADLE['side'], zb, zt)
     s += bx(x1 + c, x1 + c + t, y0 - c - t, y0 + CRADLE['side'], zb, zt)
-    # bed: the floor rises to the RJ45 underside and carries it, out to the opening's outer edge
-    z_rj = RJ45_BODY[4]
-    s += bx(x0 - c, x1 + c, y0 - c, IN['y1'] + 0.01, zb, z_rj)
-    e = PORT_CLR + PORTS_TOP['RJ45'][1]
-    s += bx(x0 - e, x1 + e, IN['y1'] - 0.1, OUT['y1'], zb, z_rj)
     # carry the spacer (and screen) where it overhangs the main board
     s += bx(-84.0, 26.0, -4.6, -2.6, IN['z0'] - 0.1, PCB_T - 0.05)
     ax0, ax1, az = CABLE_ARCH       # cables pass under it to the bottom opening
@@ -368,10 +368,11 @@ def heatsink():
 
 
 def aux_ribs():
-    """Three small solid bosses under the button column: both ends and the middle."""
+    """A small solid boss under every button (the screw posts moved clear of them on the
+    2026-12-08 panel)."""
     z0, z1, w = IN['z0'] - 0.1, Z_AUX_BOT, AUX_BOSS
     r = None
-    for x, y in (BUTTONS[0], BUTTONS[2], BUTTONS[4]):
+    for x, y in BUTTONS:
         p = bx(x - w / 2, x + w / 2, y - w / 2, y + w / 2, z0, z1)
         r = p if r is None else r + p
     return r
@@ -485,27 +486,24 @@ def _leaves(step):
     return out
 
 
-def load_boards(step, key_step):
+def load_boards(step):
     """Place the EDA parts in the view frame. Returns [(name, shape)]."""
     placed = []
+    # Key strip: turned over about its long axis, button edge to +X, parts face to Z_AUX_TOP
+    key = Location((KEY_X0 - KEY_STRIP_X1, KEY_DY + KEY_L, Z_AUX_TOP)) * Rot(180, 0, 0)
     for name, g in _leaves(step):
+        if name.startswith('HDR-TH_12P'):         # H1 / H5 between the boards: wires soldered, not fitted
+            continue
         if name.startswith('Board'):
             main = g & bx(-0.5, 64.5, -1, 101, -1, 2)
             placed.append(('MainPCB', main.rotate(Axis.Z, 90)))
-        elif name.startswith('HDR-TH_12P'):       # H1 to the Key board: wires soldered, not fitted
-            continue
-        elif g.bounding_box().max.X > -2.5:      # the old aux strip (x < -2.5) is gone
+            strip = g & bx(-17.6, KEY_STRIP_X1, -0.1, KEY_L + 0.1, -1, 2)
+            placed.append(('AuxPCB', strip.moved(key)))
+        elif g.bounding_box().max.X > KEY_STRIP_X1 + 0.04:
             placed.append((name, g.rotate(Axis.Z, 90)))
-    # Key board: rotate +90 about z, shift into place, top face to Z_AUX_TOP
-    loc = Location((KEY_X0, KEY_DY, AUX_D[2])) * Rot(0, 0, 90)
-    for name, g in _leaves(key_step):
-        if name.startswith('HDR'):                # header not fitted, wires soldered instead
-            continue
-        if name.startswith('Board'):
-            name, g = 'AuxPCB', g & bx(-1, 71, -1, 16, KEY_STEP_TOP - AUX_T, KEY_STEP_TOP)
-        placed.append((name, g.moved(loc)))
-    placed.append(('Screen', bx(SCR[0], SCR[1], SCR[2], SCR[3], Z_SCR0, Z_SCR1)))
-    return placed
+        else:
+            placed.append((name, g.moved(key)))
+    return placed + [('Screen', bx(SCR[0], SCR[1], SCR[2], SCR[3], Z_SCR0, Z_SCR1))]
 
 
 def collisions(part_name, part, others, tol=1e-3):

@@ -1,11 +1,11 @@
 """Build the KVMPanel enclosure: printed parts, STL, checks, assembly STEP, 3D viewer.
 
-    python hardware/enclosure/build.py --step PCB2.step [--key KEY.step] [--fast]
+    python hardware/enclosure/build.py --step PCB2.step [--fast]
                                        [--assembly] [--no-viewer] [--jobs N] [--out build/enclosure]
 
 Without --step only the printed parts are built and exported as STL. With the
-JLCEDA STEP exports (--step: KVMPanel board PCB2, whose old aux strip is ignored;
---key: the separate "Key" board PCB3) the boards and screen are placed, every
+JLCEDA STEP export (--step: KVMPanel board PCB2, with the Key board panelled in
+as a strip) the boards and screen are placed, every
 printed part is checked against them, and the viewer is written (the assembly
 STEP too with --assembly).
 
@@ -52,9 +52,9 @@ def _src(*fns):
     return [inspect.getsource(f) for f in fns]
 
 
-def boards_key(step, key):
-    return _digest(_stat(step), _stat(key), _src(E.load_boards, E._leaves), E.KEY_X0, E.KEY_DY,
-                   E.AUX_D, E.PCB_T, E.AUX_T, E.KEY_STEP_TOP, E.SCR, E.Z_SCR0, E.Z_SCR1)
+def boards_key(step):
+    return _digest(_stat(step), _src(E.load_boards, E._leaves), E.KEY_X0, E.KEY_DY, E.KEY_L,
+                   E.KEY_STRIP_X1, E.Z_AUX_TOP, E.PCB_T, E.AUX_T, E.SCR, E.Z_SCR0, E.Z_SCR1)
 
 
 def _cached(path, make):
@@ -116,7 +116,6 @@ def _overlap(a, b):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--step')
-    ap.add_argument('--key', default='build/enclosure/src/Key_3D.step')
     ap.add_argument('--out', default='build/enclosure')
     ap.add_argument('--fast', action='store_true', help='skip the board collision checks')
     ap.add_argument('--assembly', action='store_true', help='also write the assembly STEP')
@@ -153,10 +152,10 @@ def main():
     if not a.step:
         return
 
-    bk = boards_key(a.step, a.key)
+    bk = boards_key(a.step)
     boards_file = cache / f'boards_{bk}.pkl'
     def load():
-        b = E.load_boards(a.step, a.key)
+        b = E.load_boards(a.step)
         for _, sh in b:
             sh.color = None              # STEP colours do not pickle
         return b
