@@ -14,8 +14,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-/// Interrupt IN polling period; also the worst-case OUT path latency.
-const IN_TIMEOUT: Duration = Duration::from_millis(100);
+/// Interrupt IN reads wait without a timeout. Cancelling a transfer on a
+/// vhci_hcd device is asynchronous: a report the remote device sends before
+/// the UNLINK reaches it still completes the cancelled transfer, libusb then
+/// reports a timeout and rusb drops the bytes. A 100 ms poll lost CTAPHID
+/// replies that way in the QEMU smoke. The thread ends with the process.
+const IN_TIMEOUT: Duration = Duration::ZERO;
 /// A stalled or vanished device must not hold a thread forever.
 const OUT_TIMEOUT: Duration = Duration::from_millis(2000);
 const CTRL_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -231,7 +235,7 @@ fn device_to_hidg(job: &mut Job) {
             .read_interrupt(job.ep.in_ep, &mut buf, IN_TIMEOUT)
         {
             Ok(n) => n,
-            // Nothing to relay yet; the device is idle.
+            // Not expected without a timeout; read again.
             Err(rusb::Error::Timeout) => continue,
             Err(e) => {
                 eprintln!("interrupt IN {:#04x} failed: {e}", job.ep.in_ep);
