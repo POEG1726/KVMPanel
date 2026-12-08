@@ -1,8 +1,51 @@
-# GTCRN 在 HiFi4 上的算力与 DDR 代价
+# GTCRN 降噪在 HiFi4 上
 
-在 XtensaTools 的周期精确模拟器 `xt-run`（核心 `aw_axi_cfg0`）上量两件事：GTCRN 降噪网络一帧要多少周期，以及数据放在 DDR（经 32 KB 数据缓存）比放本地 RAM 慢多少。没有硬件，全部是模拟器结果。XCC 环境见 [阵列库 README 的 HiFi4 一节](../micarray/README.md#hifi4xcc)。
+GTCRN 降噪网络的 C 移植（DNS3 预训练权重，与 PyTorch 对照），以及在 XtensaTools 的周期精确模拟器 `xt-run`（核心 `aw_axi_cfg0`）上的周期和 DDR 代价。没有硬件，全部是主机和模拟器结果。后半部分是移植前用随机权重和 NNLib 内核做的算力估算，保留作对比。XCC 环境见 [阵列库 README 的 HiFi4 一节](../micarray/README.md#hifi4xcc)。
 
-## 运行
+## C 移植（DNS3 预训练权重）
+
+`gtcrn.c`/`gtcrn.h` 是上游流式模型（`stream/gtcrn_stream.py`，502ebfa，MIT）的纯 C 版，一次处理一帧 STFT，不调 C 库，也不依赖 NNLib，HiFi4 固件可直接链接。权重来自 `checkpoints/model_trained_on_dns3.tar`，由 `export.py` 折叠 BatchNorm 后生成 `gtcrn_dns3.c`（23 089 个浮点，92 KB；ERB 稀疏表 382 个系数）。
+
+```bash
+# 一次性：torch 环境 ~/work/KVMPanel/build/gtcrn-venv，上游仓库 ~/work/KVMPanel/upstream/gtcrn
+~/work/KVMPanel/build/gtcrn-venv/bin/python software/firmware/gtcrn/export.py weights software/firmware/gtcrn/gtcrn_dns3.c
+software/firmware/gtcrn/xcc-gtcrn.sh vectors            # mix.wav 逐帧过 PyTorch 流式模型，存输入、输出和前 4 帧各块输出
+software/firmware/gtcrn/xcc-gtcrn.sh host               # 主机 gcc：C 与 PyTorch 对照
+software/firmware/gtcrn/xcc-gtcrn.sh port ideal 0 611   # 模拟器：同样对照，另报每帧和各级周期
+software/firmware/gtcrn/xcc-gtcrn.sh port ddr 60 120    # 权重、状态放系统 RAM，60 周期等待
+```
+
+**对照 PyTorch**（上游 `test_wavs/mix.wav`，611 帧）：主机输出 SNR 133.9 dB，最大误差 1.3e-5；模拟器 -O3 下 611 帧 SNR 134.3 dB，DDR 版 120 帧 135.9 dB，没有非有限值。流式模型与离线模型最大差 1.05e-5。前 4 帧逐块比对，误差都在 1e-4 以内（解码器幅度到 40）。
+
+实现要点：
+
+- 卷积按（通道，频点）排布，步长 2 的卷积拆成奇偶相位，转置卷积先补零，内层循环连续、无分支。GTConv 的时间轴膨胀卷积用每块 2×膨胀 帧的环形历史。
+- GRU 批处理：时间向 GRU 的 66 个单元（33 频点 × 2 组）一次算完，频点向双向 GRU 的 4 条序列并排走 33 步，门的 sigmoid、tanh 成块调用。
+- sigmoid、tanh 用 Eigen 的 13/6 次有理逼近（|x| ≤ 7.9 截断，一次除法，最大误差 3e-7），sigmoid(x) = 0.5 + 0.5 tanh(x/2)。HiFi4 上用 VFPU 双路浮点，每步 4 组互不依赖，再用倒数种子加两次牛顿迭代代替除法：每个值 13.8 周期，而 NNLib 和 NatureDSP 的向量 sigmoid/tanh 是 31/48 周期（数组再长也一样）。只有一组时每值 30 周期，浮点指令延迟串在一条链上。
+- XCC 的 -O3 隐含 fast-math，早期版本用 `expf` 做 sigmoid 时 `1/(1+inf)` 得 NaN；现在没有 `expf`，测试程序把非有限值单独计数。
+- 试过 NNLib 的 `xa_nn_matmul_f32xf32_f32` 做批量矩阵乘：这些小形状上反而慢（每帧 1.147M 对 1.102M 周期），已去掉。
+
+**周期**（模拟器，62.5 帧/s；理想 = 不开内存模型，DDR = 权重和状态在系统 RAM，经 32 KB 缓存，首字等待 60 周期）：
+
+| 级 | 理想 | DDR-60 |
+|---|---:|---:|
+| 特征与 ERB | 20 455 | 23 737 |
+| 编码卷积 1（9→16） | 95 470 | 114 682 |
+| 编码卷积 2（分组） | 53 029 | 61 154 |
+| 编码 GTConv ×3 | 66 787 / 66 770 / 66 770 | 77 543 / 75 725 / 77 851 |
+| DPGRNN ×2 | 222 221 / 222 213 | 243 899 / 245 049 |
+| 解码 GTConv ×3 | 70 084 ×3 | 79 923 / 81 351 / 82 266 |
+| 解码转置卷积 1 加 PReLU | 44 108 | 52 240 |
+| 解码转置卷积 2 加 tanh | 25 167 | 29 941 |
+| ERB 还原与复数掩码 | 8 531 | 9 381 |
+| **每帧** | **1 101 815** | **1 254 786** |
+| **MHz** | **68.9** | **78.4** |
+
+比下面随机权重的 NNLib 估算（112 MHz 理想、119 MHz DDR-60）少约三成。优化过程：纯 C 4.59M 周期/帧（287 MHz）→ 批处理 GRU 加 NNLib 激活和矩阵乘 1.36M → 有理逼近激活 1.15M → 去掉 NNLib 1.10M。
+
+内存：权重 92 KB；`struct gtcrn_state` 161 KB（时间轴历史 66 KB、GRU 状态 4.6 KB、每帧工作区 87 KB，工作区不跨帧，可以和别的模块共用但现在没有）。代码约 17 KB。
+
+## 运行（随机权重的算力估算）
 
 ```bash
 software/firmware/gtcrn/xcc-gtcrn.sh nnlib                 # NNLib（浮点内核）→ ~/work/KVMPanel/build/gtcrn/nnlib，约 3 分钟
@@ -134,8 +177,8 @@ NNLib 里有 GRU 层 API（`xa_nnlib_gru_*` 支持 float32），但每个单步�
 - 只测了 float32；没有试 float16、int8，也没有试 A7 的 NEON。
 - NNLib 的 GRU 层 API、批量 GRU 没有试。
 
-## 结论
+## 结论（移植前的估算）
 
-**能装下。** 按优化后的阵列库，阵列路径约 38–39 MHz（DDR，理想值约 36–37 MHz 加 3.6–5.6%）加 GTCRN 约 119–124 MHz（DDR），合计约 **157–163 MHz，占 600 MHz 的约 27%**；按全冷缓存上界再加约 40 MHz，也只有约 200 MHz（34%）。优化前（阵列约 64 MHz）合计约 185–190 MHz。时序上，GTCRN 一帧约 3.3 ms（16 ms 周期），阵列库峰值块约 1.6 ms（10 ms 周期），即使互不抢占也各自留有 2 倍以上余量。当前 GRU 实现很粗糙（占 48%），有优化余地，但不必为了装下而优化。
+**能装下。**（实际移植后的数字见上面「C 移植」，比这里低。）按优化后的阵列库，阵列路径约 38–39 MHz（DDR，理想值约 36–37 MHz 加 3.6–5.6%）加 GTCRN 约 119–124 MHz（DDR），合计约 **157–163 MHz，占 600 MHz 的约 27%**；按全冷缓存上界再加约 40 MHz，也只有约 200 MHz（34%）。优化前（阵列约 64 MHz）合计约 185–190 MHz。时序上，GTCRN 一帧约 3.3 ms（16 ms 周期），阵列库峰值块约 1.6 ms（10 ms 周期），即使互不抢占也各自留有 2 倍以上余量。当前 GRU 实现很粗糙（占 48%），有优化余地，但不必为了装下而优化。
 
 **放置**：权重（95 KB）和状态（72 KB）放 DDR 保留区，开数据缓存；代价是 GTCRN 多 7–11%，阵列库多 3.6–5.6%，都很小。本地 D-RAM 如果有，留给激活和内核暂存（约 45 KB）更划算，但这是优化，不是前提。DDR 保留区按阵列库约 100 KB（现在 `micarray_state_size()` 为 102680 B） + GTCRN 约 210 KB，再加余量，1 MB 足够。

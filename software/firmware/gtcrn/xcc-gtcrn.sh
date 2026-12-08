@@ -10,6 +10,10 @@
 #                                         dram = as xcc.sh bench; ideal = state in system RAM, no memory model;
 #                                         ddr = cached system RAM with `lat`; dram-mem = dram with memory model
 #   xcc-gtcrn.sh memtest ideal|ddr [lat]  what a cache miss costs in the simulator (bench_mem.c)
+#   xcc-gtcrn.sh vectors                  export.py: PyTorch reference vectors (torch venv)
+#   xcc-gtcrn.sh host                     C port vs PyTorch on the PC (gcc)
+#   xcc-gtcrn.sh port ideal|ddr [lat] [frames]
+#                                         C port on the simulator: same check plus cycles per stage
 #
 # Memory model: xt-run --mem_model simulates the 32 KB 4-way data cache (64 B lines),
 # the local RAMs and a simple-delay PIF memory (--read_delay, --read_repeat,
@@ -124,11 +128,46 @@ memtest() {
 	xt-run $CORE $mem "$dir/bench_mem"
 }
 
+PY=${GTCRN_PY:-$WORK/build/gtcrn-venv/bin/python}
+VEC=$WORK/build/gtcrn-port/vec
+PORT_SRC="$HERE/gtcrn.c $HERE/gtcrn_dns3.c $HERE/gtcrn_test.c"
+
+# vectors: spec_in/spec_out/layers.f32 from the upstream streaming model.
+vectors() {
+	"$PY" "$HERE/export.py" vectors "$VEC"
+}
+
+host() {
+	mkdir -p "$OUT/port"
+	gcc -O2 -std=gnu11 -Wall -Wextra -Werror $PORT_SRC -lm -o "$OUT/port/gtcrn_test_host"
+	"$OUT/port/gtcrn_test_host" "$VEC"
+}
+
+# port ideal|ddr [lat] [frames]: weights, state and test buffers in cached
+# system RAM (.sram.*), code in IRAM, stack in DRAM0.
+port() {
+	local mode=${1:-ideal} lat=${2:-60} frames=${3:-100} mem=
+	if [ -z "$SKIP_BUILD" ]; then
+		lsp_ddr
+		mkdir -p "$OUT/port"
+		timeout 600 xt-clang $CORE -O3 -std=gnu11 -mcoproc -mlongcalls -Wall -Wextra -Werror \
+			-DGTCRN_PROF \
+			'-DGTCRN_RODATA=__attribute__((section(".sram.rodata")))' \
+			'-DGTCRN_BSS=__attribute__((section(".sram.bss")))' \
+			-mlsp="$OUT/lsp-ddr" $PORT_SRC -lm -o "$OUT/port/gtcrn_test"
+	fi
+	[ "$mode" = ddr ] && mem=$(memopts "$lat")
+	timeout 3600 xt-run $CORE $mem "$OUT/port/gtcrn_test" "$VEC" "$frames"
+}
+
 case "$1" in
 memtest) shift; memtest "$@" ;;
 nnlib) nnlib ;;
 micarray-build) micarray_build ;;
 micarray) shift; micarray "$@" ;;
 gtcrn) shift; gtcrn "$@" ;;
-*) sed -n '3,19p' "$0"; exit 1 ;;
+vectors) vectors ;;
+host) host ;;
+port) shift; port "$@" ;;
+*) sed -n '3,20p' "$0"; exit 1 ;;
 esac

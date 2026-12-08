@@ -28,7 +28,7 @@ HiFi4 资料（2026-12-07 下载）：
 | 核心配置包 aw_axi_cfg0 | RI-2020.4，LX7.1.4 | 同上仓库 LFS 文件 `freertos/XtDevTools/downloads/aw_axi_cfg0_linux.tgz` | `donors/xtensa-dsp/`，解压在 WSL `xtensa-config/` |
 | NatureDSP HiFi4 | 8ec7552 | https://github.com/foss-xtensa/ndsplib-hifi4 | WSL `ndsplib-hifi4` |
 | NNLib HiFi4 | fade051 | https://github.com/foss-xtensa/nnlib-hifi4 | WSL `nnlib-hifi4` |
-| GTCRN | 502ebfa | https://github.com/Xiaobin-Rong/gtcrn | WSL `gtcrn` |
+| GTCRN | 502ebfa（MIT） | https://github.com/Xiaobin-Rong/gtcrn | WSL `gtcrn`；`checkpoints/model_trained_on_dns3.tar` 的权重导出在 `software/firmware/gtcrn/gtcrn_dns3.c` |
 | sunxi-mainline HiFi4 | 2c65654 | https://github.com/sunxi-mainline/t113-hifi4 | WSL `t113-hifi4` |
 | sunxi-mainline Linux | 6.18.39，78e6518 | https://github.com/sunxi-mainline/t113-linux-6.18.39 | WSL `t113-linux-6.18.39` |
 
