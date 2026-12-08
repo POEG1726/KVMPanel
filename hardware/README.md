@@ -5,7 +5,7 @@
 - `reference/`：芯片手册和外部参考资料。
 - `enclosure/`：3D 打印外壳的建模和构建脚本，见 [外壳说明](enclosure/README.md)。
 - [PCB2 改 7628 板材的信号仿真](si-pcb2.md)：3313 与 7628 及 ±20% 阻抗公差对比，以及要改的串联电阻和驱动档位。
-- [PCB2 三颗 PMIC 的电源回流路径](pmic-return-pcb2.md)：U5、U10、U1 每路热回路的回流层、换层和面积，以及改板建议。
+- [PCB2 三颗 PMIC 的热回路仿真](pmic-return-pcb2.md)：用 FastHenry 提取 U5、U10、U1 每路热回路电感和底层、In2 电流分布，以及改板建议。
 
 [TD4322.zip](reference/display/TD4322.zip) 是卖家提供的拆机屏参考包，含面板及 S3508 触摸驱动示例、SGM3851A 手册和连接器针脚图。实际面板型号待确认。
 
