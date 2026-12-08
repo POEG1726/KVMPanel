@@ -12,6 +12,14 @@
 - 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
 - 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计；不需要实板的是改进级联触发条件。两项都在 [软件进度 TODO](docs/software-progress.md#todo)。
 
+## USB/IP 远程设备透传
+
+核对日期 2026-12-07。
+
+- 设计文档 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md) 待用户确认，尚无代码。用户已定：不改硬件（不加 MCU、不换 STC），USB/IP + VHCI-HCD + libusb，FIDO/HID 用 `f_hid`、其他接口用 FunctionFS，暂不做 CCID，键鼠和大容量存储不透传，先验证 YubiKey FIDO2/U2F。
+- 已在 6.18.64 源码核对：`HIDG_MINORS=4`（现有组合最多用 3 个）；sunxi MUSB 每端点每方向 512 B 单缓冲，共 5 KiB，旧规格「吃满 8 KB」已改正；FunctionFS 控制请求路由、`MAX_ALT_SETTINGS=2`、关闭 ep0 默认解绑整个 gadget（需 `no_disconnect=1`）；VHCI `attach` 只收 `SOCK_STREAM`。
+- 接手入口：用户确认设计后用 writing-plans 写实施计划。
+
 ## GTCRN 降噪移植与阵列库接入
 
 核对日期 2026-12-07。
@@ -39,11 +47,3 @@
 - 完整处理要用 XCC 构建固件：`make -C software/firmware/t113-amp XCC=1 O=<目录> <目录>/hifi4-echo.elf`，Buildroot 里设 `KVMPANEL_AMP_HIFI4_ELF` 指向它。`dsp_data` 已扩到 1 MB；异常记录在 `0x4fc00f00`。
 - GTCRN 已移植并可用 `MICARRAY_GTCRN` 接入（默认关），见本文件顶部「GTCRN 降噪移植与阵列库接入」。
 - 接手入口：上板按 [协议与上板](docs/linux-6.18.md#麦克风与-usb-音频) 测通道顺序、HiFi4 启动与负载、1600 包/秒、Windows 录音和 Whisper 对比；其余见 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」「麦克风阵列实板验证」「GTCRN 实板评估」。
-
-
-## Windows MSI SiTime BCLK（已停用）
-
-核对日期 2026-12-07。
-
-- 2026-12-07 停用 SiTime 调频。代码保留，由 `host_agent.h` 的 `KVMPANEL_BCLK_CONTROL` 控制，默认 0。默认构建不显示 BCLK 设置和托盘菜单，能力声明不含 `bclk`，网页隐藏 PC BCLK 卡片。板端 `/api/host/bclk` 和 MCP 字段保留，没有能力声明时不返回数据。FCH `cpu.bclk` 读数不变。MSVC 默认构建和 `test.cmd` 夹具通过，开关打开的构建可编译，网页 settings 44 项通过。 [停用说明](software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
-- 停用前的状态：实板 CLI 在 BIOS 102 MHz 时读到 Direct OC 的 `SELECT=0xC8`。新版界面、分频模式写入、自动模式和实体 HID 均未实机验证。重新启用前的待办见 [软件进度 TODO](docs/software-progress.md#todo)。

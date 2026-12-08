@@ -83,6 +83,8 @@
 
 ## In Progress
 
+- **USB/IP 远程设备透传**。设计已写成，待用户确认：USB/IP + VHCI + libusb 导入，`f_hid`（FIDO/HID）和 FunctionFS（其他接口）模块化后端，按 IN/OUT、传输类型、FIFO 和 HID 实例分别计算预算并临时释放非必要功能，事务式切换和断开自动恢复。先做 YubiKey FIDO2/U2F，暂不做 CCID，不改硬件。尚无代码。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
+
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
 - **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
