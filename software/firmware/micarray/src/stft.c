@@ -10,6 +10,9 @@
  */
 
 #include "internal.h"
+#if MICARRAY_NDSP
+#include <xtensa/tie/xt_FP.h>
+#endif
 
 #if MICARRAY_FLOAT
 void stream_reset(struct stream *s)
@@ -20,22 +23,59 @@ void stream_reset(struct stream *s)
 	s->fifo_n = HOP;
 }
 
-int stream_push(struct stream *s, const float *fir, const float x[MICARRAY_CHANNELS])
+int stream_push(struct stream *s, const fold_taps fir, const float x[MICARRAY_CHANNELS])
 {
 	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
-		s->hist[ch][s->pos] = s->hist[ch][s->pos + DECIM_TAPS] = x[ch];
+		s->hist[s->pos][ch] = s->hist[s->pos + DECIM_TAPS][ch] = x[ch];
 	s->pos = s->pos + 1 == DECIM_TAPS ? 0 : s->pos + 1;
 	if (++s->phase < MICARRAY_DECIMATION)
 		return 0;
 	s->phase = 0;
-	/* The float taps are exactly symmetric: fold them, half the multiplies. */
-	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
-		const float *x0 = &s->hist[ch][s->pos];
-		float acc = 0;
-		for (int k = 0; k < DECIM_TAPS / 2; k++)
-			acc += fir[k] * (x0[DECIM_TAPS - 1 - k] + x0[k]);
-		s->frame[ch][HOP + s->fill] = acc;
+	/* hist[pos .. pos + TAPS) runs oldest to newest. The taps are exactly
+	 * symmetric, so tap k serves rows k and 71 - k. Each row gets its own
+	 * multiply-add into separate sums for even/odd k and near/far row: no
+	 * add feeds a multiply-add, which on xt-clang chains the float-pair ops
+	 * into one recurrence. On the HiFi4 channels 0-1 and 2-3 share the two
+	 * float lanes. Both builds add in the same order. */
+	const float (*x0)[MICARRAY_CHANNELS] = &s->hist[s->pos];
+	float acc[MICARRAY_CHANNELS] __attribute__((aligned(8)));
+#if MICARRAY_NDSP
+	const xtfloatx2 *restrict ph = (const xtfloatx2 *)fir[0];
+	const xtfloatx2 *restrict pl = (const xtfloatx2 *)x0[0];		/* rows k, k + 1 */
+	const xtfloatx2 *restrict pg = (const xtfloatx2 *)x0[DECIM_TAPS - 1]; /* rows 71 - k, 70 - k */
+	xtfloatx2 el01 = XT_ZERO_SX2(), el23 = XT_ZERO_SX2(), eg01 = XT_ZERO_SX2(), eg23 = XT_ZERO_SX2();
+	xtfloatx2 ol01 = XT_ZERO_SX2(), ol23 = XT_ZERO_SX2(), og01 = XT_ZERO_SX2(), og23 = XT_ZERO_SX2();
+	for (int k = 0; k < FOLD_TAPS; k += 2) {
+		const xtfloatx2 he = XT_LSX2I(ph, 0), ho = XT_LSX2I(ph, 8);
+		XT_MADD_SX2(el01, he, XT_LSX2I(pl, 0));
+		XT_MADD_SX2(el23, he, XT_LSX2I(pl, 8));
+		XT_MADD_SX2(ol01, ho, XT_LSX2I(pl, 16));
+		XT_MADD_SX2(ol23, ho, XT_LSX2I(pl, 24));
+		XT_MADD_SX2(eg01, he, XT_LSX2I(pg, 0));
+		XT_MADD_SX2(eg23, he, XT_LSX2I(pg, 8));
+		XT_MADD_SX2(og01, ho, XT_LSX2I(pg, -16));
+		XT_MADD_SX2(og23, ho, XT_LSX2I(pg, -8));
+		ph += 2;
+		pl += 4;
+		pg -= 4;
 	}
+	/* Stored back, the lanes come out in memory order like the history. */
+	XT_SSX2I(XT_ADD_SX2(XT_ADD_SX2(el01, eg01), XT_ADD_SX2(ol01, og01)), (xtfloatx2 *)acc, 0);
+	XT_SSX2I(XT_ADD_SX2(XT_ADD_SX2(el23, eg23), XT_ADD_SX2(ol23, og23)), (xtfloatx2 *)acc, 8);
+#else
+	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++) {
+		float el = 0, eg = 0, ol = 0, og = 0;
+		for (int k = 0; k < FOLD_TAPS; k += 2) {
+			el += fir[k][0] * x0[k][ch];
+			ol += fir[k + 1][0] * x0[k + 1][ch];
+			eg += fir[k][0] * x0[DECIM_TAPS - 1 - k][ch];
+			og += fir[k + 1][0] * x0[DECIM_TAPS - 2 - k][ch];
+		}
+		acc[ch] = (el + eg) + (ol + og);
+	}
+#endif
+	for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
+		s->frame[ch][HOP + s->fill] = acc[ch];
 	s->fill++;
 	return 1;
 }

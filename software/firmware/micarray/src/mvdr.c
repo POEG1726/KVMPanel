@@ -11,6 +11,9 @@
  */
 
 #include "internal.h"
+#if MICARRAY_NDSP
+#include <xtensa/tie/xt_FP.h>
+#endif
 
 #if MICARRAY_FLOAT
 #define RN_ALPHA 0.1f /* 1 - e^(-hop / 0.15 s): fan harmonics drift */
@@ -168,6 +171,30 @@ ALWAYS_INLINE void solve2(const cf (*const r[2])[MICARRAY_CHANNELS], const unsig
 ALWAYS_INLINE float covariance(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS],
 			       unsigned k, float a, const unsigned n)
 {
+#if MICARRAY_NDSP
+	/* r = (1 - a) r + (a x_i) conj(x_j): one complex multiply-add per entry. */
+	const float pair[4] __attribute__((aligned(8))) = { a, a, 1 - a, 1 - a };
+	const xtfloatx2 av = XT_LSX2I((const xtfloatx2 *)pair, 0), bv = XT_LSX2I((const xtfloatx2 *)pair, 8);
+	xtfloatx2 x[MICARRAY_CHANNELS], ax[MICARRAY_CHANNELS];
+	for (unsigned s = 0; s < n; s++) {
+		x[s] = XT_LSX2I((const xtfloatx2 *)&X[g->mic[s]][k], 0);
+		ax[s] = XT_MUL_SX2(av, x[s]);
+	}
+	float trace = 0;
+	cf(*rn)[MICARRAY_CHANNELS] = v->rn[k];
+	for (unsigned i = 0; i < n; i++) {
+		for (unsigned j = i; j < n; j++) {
+			xtfloatx2 r = XT_MUL_SX2(bv, XT_LSX2I((const xtfloatx2 *)&rn[i][j], 0));
+			XT_MADDCCONJ_S(r, ax[i], x[j]);
+			XT_SSX2I(r, (xtfloatx2 *)&rn[i][j], 0);
+			if (j != i)
+				XT_SSX2I(XT_CONJC_S(r), (xtfloatx2 *)&rn[j][i], 0);
+			else
+				trace += XT_HIGH_S(r);
+		}
+	}
+	return LOADING * trace / (float)n + 1e-30f;
+#else
 	cf x[MICARRAY_CHANNELS];
 	for (unsigned s = 0; s < n; s++)
 		x[s] = X[g->mic[s]][k];
@@ -186,6 +213,7 @@ ALWAYS_INLINE float covariance(struct mvdr *v, const struct geometry *g, const c
 		trace += rn[i][i].re;
 	}
 	return LOADING * trace / (float)n + 1e-30f;
+#endif
 }
 
 /* w = sol / Re(d^H sol); returns 1 if |w|^2 <= WNG_MAX_NORM, 0 if not, -1 if the gain is degenerate. */
@@ -292,6 +320,16 @@ void mvdr_update(struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_C
 
 void mvdr_apply(const struct mvdr *v, const struct geometry *g, const cf X[MICARRAY_CHANNELS][NBINS], cf Y[NBINS])
 {
+#if MICARRAY_NDSP
+	/* One complex multiply-add per slot: y += x conj(w). */
+	for (unsigned k = 0; k < NBINS; k++) {
+		xtfloatx2 y = XT_ZERO_SX2();
+		for (unsigned s = 0; s < slots(g, k); s++)
+			XT_MADDCCONJ_S(y, XT_LSX2I((const xtfloatx2 *)&X[g->mic[s]][k], 0),
+				       XT_LSX2I((const xtfloatx2 *)&v->w[k][s], 0));
+		XT_SSX2I(y, (xtfloatx2 *)&Y[k], 0);
+	}
+#else
 	for (unsigned k = 0; k < NBINS; k++) {
 		cf y = { 0, 0 };
 		for (unsigned s = 0; s < slots(g, k); s++) {
@@ -301,5 +339,6 @@ void mvdr_apply(const struct mvdr *v, const struct geometry *g, const cf X[MICAR
 		}
 		Y[k] = y;
 	}
+#endif
 }
 #endif

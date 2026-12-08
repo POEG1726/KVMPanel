@@ -60,6 +60,10 @@ void ma_vec_logf(float *y, const float *x, unsigned n);
 float ma_db_to_lin(float db);
 float ma_lin_to_db(float power);
 
+/* Folded float taps for stream_push: h[k] for k < DECIM_TAPS / 2, twice (one per SIMD lane). */
+#define FOLD_TAPS (DECIM_TAPS / 2)
+typedef float fold_taps[FOLD_TAPS][2];
+
 struct raw_decim {
 	int32_t hist[2 * DECIM_TAPS];
 	unsigned pos, phase;
@@ -86,9 +90,14 @@ int32_t soft_limit(int64_t v);
 #define MAX_COMPS 2
 #define REF_CH 2 /* the Core back mic in MICARRAY_LAYOUT_KEY3_REF */
 
+/* On the HiFi4 one cf is one float-pair register (re high, im low). */
 typedef struct {
 	float re, im;
+#if MICARRAY_NDSP
+} __attribute__((aligned(8))) cf;
+#else
 } cf;
+#endif
 
 struct fft {
 	cf tw[FRAME_N / 2]; /* e^(-2 pi i k / FRAME_N) */
@@ -118,7 +127,8 @@ float highpass_run(const struct biquad bq[2], struct highpass *h, float x);
 
 /* One four-channel signal through decimation, framing and overlap-add. */
 struct stream {
-	float hist[MICARRAY_CHANNELS][2 * DECIM_TAPS];
+	/* Input history by sample, the channels of one sample together (two float pairs). */
+	float hist[2 * DECIM_TAPS][MICARRAY_CHANNELS] __attribute__((aligned(8)));
 	unsigned pos, phase;
 	float frame[MICARRAY_CHANNELS][FRAME_N]; /* oldest first; new samples fill the second half */
 	unsigned fill;
@@ -130,7 +140,7 @@ struct stream {
 
 void stream_reset(struct stream *s);
 /* Push one 48 kHz frame; returns 1 when a 16 kHz sample was produced. */
-int stream_push(struct stream *s, const float *fir, const float x[MICARRAY_CHANNELS]);
+int stream_push(struct stream *s, const fold_taps fir, const float x[MICARRAY_CHANNELS]);
 void stream_analyze(const struct fft *f, const struct stream *s, unsigned ch, cf X[NBINS]);
 /* Overlap-add one processed frame, queue HOP output samples and slide the frame. */
 void stream_synth(const struct fft *f, const struct biquad hp[2], struct stream *s, const cf Y[NBINS]);
@@ -219,7 +229,7 @@ void postfilter_apply(const struct postfilter *p, cf Y[NBINS]);
 struct micarray {
 	struct micarray_settings set;
 	int16_t fir_q15[DECIM_TAPS];
-	float fir[DECIM_TAPS];
+	fold_taps fir __attribute__((aligned(8)));
 	struct raw_decim raw;
 #if MICARRAY_FLOAT
 	struct fft fft;

@@ -132,7 +132,10 @@ void micarray_init(void *state)
 		p[i] = 0;
 	m->set = (struct micarray_settings){ .directional = 1, .denoise_auto = 1, .strength = 40,
 					     .layout = MICARRAY_LAYOUT_KEY4 };
-	decim_design(m->fir, m->fir_q15);
+	float h[DECIM_TAPS];
+	decim_design(h, m->fir_q15);
+	for (unsigned k = 0; k < FOLD_TAPS; k++)
+		m->fir[k][0] = m->fir[k][1] = h[k];
 #if MICARRAY_FLOAT
 	fft_init(&m->fft);
 	highpass_design(m->hp);
