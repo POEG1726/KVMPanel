@@ -3,6 +3,7 @@
 //!
 //! stdout carries one JSON object per line for kvmd; diagnostics go to stderr.
 
+mod ffs;
 mod pump;
 mod vhci;
 

@@ -250,12 +250,20 @@ pub fn classify(i: &Interface) -> Verdict {
         v.reason = Some(r);
         return v;
     }
+    // f_fs autoconfigures data endpoints only (no control pipe besides ep0).
+    if all().any(|e| e.kind() == Transfer::Control) {
+        v.reason = Some("control_endpoint");
+        return v;
+    }
     // wMaxPacketSize bits 12:11 are HS additional-transaction counts.
     if all().any(|e| e.max_packet > 512 || (e.max_packet & 0x1800) != 0) {
         v.reason = Some("packet_too_large");
         return v;
     }
-    if i.alts.len() > 3 {
+    // f_hid has no alternate settings, and f_fs enables every endpoint
+    // regardless of the alt and never reports SET_INTERFACE to user space,
+    // so an alt switch could not be relayed to the remote device.
+    if i.alts.len() > 1 {
         v.reason = Some("too_many_alt_settings");
         return v;
     }
@@ -263,12 +271,18 @@ pub fn classify(i: &Interface) -> Verdict {
         v.reason = Some("no_endpoints");
         return v;
     }
+    let alt = &i.alts[0];
     // A plain HID interface with a single IN (and optional OUT) interrupt
     // endpoint fits f_hid; everything else goes through FunctionFS.
-    v.backend = Some(match i.alts.as_slice() {
-        [alt] if alt.class == 0x03 && alt.alt == 0 && hid_backend_ok(alt) => Backend::Hid,
-        _ => Backend::Ffs,
-    });
+    if alt.class == 0x03 && alt.alt == 0 && hid_backend_ok(alt) {
+        v.backend = Some(Backend::Hid);
+    } else if class_descs(alt).all(|d| ffs_accepts_class_desc(alt, d)) {
+        v.backend = Some(Backend::Ffs);
+    } else {
+        // f_fs refuses the whole descriptor set at bind time; dropping the
+        // descriptor instead would leave the host driver without it.
+        v.reason = Some("class_descriptors");
+    }
     v
 }
 
@@ -341,31 +355,38 @@ const FFS_MAGIC_DESCS_V2: u32 = 3;
 const FFS_MAGIC_STRINGS: u32 = 2;
 const FFS_HAS_FS_DESC: u32 = 1;
 const FFS_HAS_HS_DESC: u32 = 2;
+// Pass device- and other-recipient class/vendor requests to ep0 as well.
+const FFS_ALL_CTRL_RECIP: u32 = 64;
 
-/// Class descriptors f_fs accepts verbatim: each 9-byte type 0x21
-/// functional descriptor of a HID or DFU interface, filtered per
-/// descriptor (f_fs.c `__ffs_data_do_entity`). Descriptors f_fs would
-/// reject (e.g. CDC 0x24) are skipped individually, keeping the
-/// recognised ones.
-fn ffs_class_extras(alt: &AltSetting) -> Vec<&[u8]> {
+/// Class-specific descriptors stored in `AltSetting::extra`, one slice each.
+fn class_descs(alt: &AltSetting) -> impl Iterator<Item = &[u8]> {
+    let mut pos = 0;
+    std::iter::from_fn(move || {
+        let len = *alt.extra.get(pos)? as usize;
+        if len < 2 || pos + len > alt.extra.len() {
+            return None;
+        }
+        let d = &alt.extra[pos..pos + len];
+        pos += len;
+        Some(d)
+    })
+}
+
+/// Whether f_fs takes this class descriptor (f_fs.c `ffs_do_single_desc`):
+/// only the 9-byte type 0x21 functional descriptor of a HID or DFU
+/// interface (CCID interfaces are rejected earlier by `classify`).
+fn ffs_accepts_class_desc(alt: &AltSetting, d: &[u8]) -> bool {
     let hid = alt.class == 0x03;
     let dfu = alt.class == 0xFE && alt.subclass == 0x01;
-    if !hid && !dfu {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let mut pos = 0;
-    while pos + 2 <= alt.extra.len() {
-        let len = alt.extra[pos] as usize;
-        if len < 2 || pos + len > alt.extra.len() {
-            break;
-        }
-        if len == 9 && alt.extra[pos + 1] == DT_CLASS_01 {
-            out.push(&alt.extra[pos..pos + len]);
-        }
-        pos += len;
-    }
-    out
+    (hid || dfu) && d.len() == 9 && d[1] == DT_CLASS_01
+}
+
+/// Class descriptors emitted into the FunctionFS blob. `classify` rejects
+/// interfaces with any other kind, so this filter only guards direct callers.
+fn ffs_class_extras(alt: &AltSetting) -> Vec<&[u8]> {
+    class_descs(alt)
+        .filter(|d| ffs_accepts_class_desc(alt, d))
+        .collect()
 }
 
 /// Legal full-speed bulk/control wMaxPacketSize: the smallest of
@@ -402,13 +423,7 @@ fn ffs_ep_sizing(device: Speed, e: &Endpoint, hs: bool) -> (u16, u8) {
                 (e.max_packet.clamp(1, 64), interval)
             }
         }
-        Transfer::Control => {
-            // Control pipe: 64 bytes at high speed, 8/16/32/64 at full
-            // speed (§5.5.3); bInterval is unused, passed through.
-            let size = if hs { 64 } else { fs_packet_size(e.max_packet) };
-            (size, e.interval)
-        }
-        // Isochronous interfaces are rejected by classify before
+        // Control and isochronous endpoints are rejected by classify before
         // generation; bulk sizing is the deterministic fallback.
         _ => {
             if hs {
@@ -445,7 +460,7 @@ pub fn ffs_descriptors(speed: Speed, i: &Interface) -> Vec<u8> {
     let mut out: Vec<u8> = Vec::new();
     out.extend_from_slice(&FFS_MAGIC_DESCS_V2.to_le_bytes());
     out.extend_from_slice(&0u32.to_le_bytes()); // length, patched below
-    out.extend_from_slice(&(FFS_HAS_FS_DESC | FFS_HAS_HS_DESC).to_le_bytes());
+    out.extend_from_slice(&(FFS_HAS_FS_DESC | FFS_HAS_HS_DESC | FFS_ALL_CTRL_RECIP).to_le_bytes());
     out.extend_from_slice(&count.to_le_bytes()); // fs_count
     out.extend_from_slice(&count.to_le_bytes()); // hs_count
     for hs in [false, true] {
@@ -708,9 +723,12 @@ mod tests {
     }
 
     #[test]
-    fn classify_counts_distinct_endpoints_across_alt_settings() {
+    fn classify_rejects_alternate_settings() {
         // vendor interface, three alternate settings reusing addresses:
-        // alt0 [0x81], alt1 [0x81, 0x02], alt2 [0x83, 0x02]
+        // alt0 [0x81], alt1 [0x81, 0x02], alt2 [0x83, 0x02]. FunctionFS
+        // enables every endpoint regardless of the selected alt and never
+        // tells user space which alt the host picked, so SET_INTERFACE
+        // cannot be relayed; endpoints are still counted once per address.
         let raw = config_with(&[&[
             9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0, 9, 0x04, 0, 1, 2, 0xFF,
             0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0, 7, 0x05, 0x02, 0x02, 64, 0, 0, 9, 0x04, 0, 2,
@@ -719,22 +737,18 @@ mod tests {
         let iface = single_iface(&raw);
         assert_eq!(iface.alts.len(), 3);
         let v = classify(&iface);
-        assert_eq!(v.backend, Some(Backend::Ffs));
-        assert_eq!(v.reason, None);
+        assert_eq!(v.backend, None);
+        assert_eq!(v.reason, Some("too_many_alt_settings"));
         assert_eq!(v.endpoints_in, 2); // 0x81 and 0x83
         assert_eq!(v.endpoints_out, 1); // 0x02
 
-        // a fourth alternate setting trips the limit
+        // two alternate settings are rejected as well
         let raw = config_with(&[&[
-            9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0, 9, 0x04, 0, 1, 2, 0xFF,
-            0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0, 7, 0x05, 0x02, 0x02, 64, 0, 0, 9, 0x04, 0, 2,
-            2, 0xFF, 0, 0, 0, 7, 0x05, 0x83, 0x02, 64, 0, 0, 7, 0x05, 0x02, 0x02, 64, 0, 0, 9,
-            0x04, 0, 3, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0,
+            9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0, 9, 0x04, 0, 1, 1, 0xFF,
+            0, 0, 0, 7, 0x05, 0x81, 0x02, 64, 0, 0,
         ]]);
         let v = classify(&single_iface(&raw));
         assert_eq!(v.reason, Some("too_many_alt_settings"));
-        assert_eq!(v.endpoints_in, 2);
-        assert_eq!(v.endpoints_out, 1);
 
         // an isochronous endpoint in a later alt is still rejected
         let raw = config_with(&[&[
@@ -771,7 +785,7 @@ mod tests {
         let d = ffs_descriptors(Speed::Full, &ifaces[1]);
         assert_eq!(le32(&d[0..4]), 3); // FUNCTIONFS_DESCRIPTORS_MAGIC_V2
         assert_eq!(le32(&d[4..8]), d.len() as u32);
-        assert_eq!(le32(&d[8..12]), 3); // HAS_FS_DESC | HAS_HS_DESC
+        assert_eq!(le32(&d[8..12]), 67); // HAS_FS_DESC | HAS_HS_DESC | ALL_CTRL_RECIP
         assert_eq!(le32(&d[12..16]), 4); // 1 interface + HID + 2 endpoints
         assert_eq!(le32(&d[16..20]), 4);
         let iface = [9, 0x04, 0, 0, 2, 3, 0, 0, 0];
@@ -935,18 +949,52 @@ mod tests {
     }
 
     #[test]
-    fn ffs_control_packet_size_is_64_at_high_speed() {
-        // non-zero control pipe: 64 B in the HS block (§5.5.3)
+    fn non_zero_control_endpoint_is_rejected() {
+        // f_fs autoconfigures data endpoints only; a control pipe other
+        // than ep0 cannot be hosted on the gadget
         let iface = vendor_iface(&[9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x01, 0, 64, 0, 1]);
-        let d = ffs_descriptors(Speed::High, &iface);
-        assert_eq!(&d[45..52], &[7, 0x05, 0x01, 0x00, 64, 0, 1]);
-        assert_eq!(&d[29..36], &[7, 0x05, 0x01, 0x00, 64, 0, 1]);
+        let v = classify(&iface);
+        assert_eq!(v.reason, Some("control_endpoint"));
+        assert!(v.backend.is_none());
+    }
 
-        // full-speed control sizes snap to 8/16/32/64, HS stays 64
-        let iface = vendor_iface(&[9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 7, 0x05, 0x01, 0, 12, 0, 1]);
-        let d = ffs_descriptors(Speed::Full, &iface);
-        assert_eq!(&d[29..36], &[7, 0x05, 0x01, 0x00, 16, 0, 1]);
-        assert_eq!(&d[45..52], &[7, 0x05, 0x01, 0x00, 64, 0, 1]);
+    #[test]
+    fn ffs_rejects_class_descriptors_it_cannot_carry() {
+        // vendor interface with a vendor class descriptor (0x21 is only
+        // accepted by f_fs for HID, CCID and DFU interfaces)
+        let iface = vendor_iface(&[
+            9, 0x04, 0, 0, 1, 0xFF, 0, 0, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 0x40, 0, 7, 0x05, 0x81,
+            0x02, 64, 0, 0,
+        ]);
+        let v = classify(&iface);
+        assert_eq!(v.reason, Some("class_descriptors"));
+        assert!(v.backend.is_none());
+        assert_eq!(v.endpoints_in, 1);
+
+        // HID interface that needs FunctionFS (two IN endpoints) but also
+        // carries a CDC functional descriptor
+        let iface = vendor_iface(&[
+            9, 0x04, 0, 0, 2, 3, 0, 0, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 0x40, 0, 5, 0x24, 0, 0x10,
+            1, 7, 0x05, 0x81, 0x03, 64, 0, 1, 7, 0x05, 0x82, 0x03, 64, 0, 1,
+        ]);
+        assert_eq!(classify(&iface).reason, Some("class_descriptors"));
+
+        // the same HID interface with only its HID descriptor is accepted
+        let iface = vendor_iface(&[
+            9, 0x04, 0, 0, 2, 3, 0, 0, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, 0x40, 0, 7, 0x05, 0x81,
+            0x03, 64, 0, 1, 7, 0x05, 0x82, 0x03, 64, 0, 1,
+        ]);
+        let v = classify(&iface);
+        assert_eq!(v.backend, Some(Backend::Ffs));
+        assert_eq!(v.endpoints_in, 2);
+    }
+
+    #[test]
+    fn ffs_descriptors_route_all_control_recipients() {
+        // FUNCTIONFS_ALL_CTRL_RECIP (64) lets vendor requests addressed to
+        // the device reach the proxy
+        let d = ffs_descriptors(Speed::Full, &vendor_bulk(64));
+        assert_eq!(le32(&d[8..12]), 1 | 2 | 64);
     }
 
     #[test]
