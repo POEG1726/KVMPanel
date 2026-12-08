@@ -23,6 +23,8 @@ static BOOL quota_started, applications_started, media_started, llm_started;
 static ULONGLONG next_sample, next_quota, next_media, action_at;
 static cJSON *last_quota, *last_media;
 static double handled_action, acknowledged_action;
+static double handled_llm, acknowledged_llm;
+static ULONGLONG llm_action_at;
 
 void companion_cards_start(void)
 {
@@ -106,6 +108,20 @@ static BOOL published(const char *wire, ULONGLONG now)
             }
             acknowledged_action = command;
         }
+        /* Same once-only rule for the Basalt start/load button. */
+        acknowledged_llm = 0;
+        const double llm_id = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(data, "llm_action_id"));
+        const char *llm_action = string_item(data, "llm_action");
+        if (llm_action && (strcmp(llm_action, "start") == 0 || strcmp(llm_action, "load") == 0) &&
+            llm_id > 0 && llm_id < 9007199254740992.0 && llm_id == floor(llm_id)) {
+            if (llm_id != handled_llm || now - llm_action_at >= MEDIA_ACTION_CACHE_MS) {
+                if (llm_started)
+                    local_llm_action(llm_action);
+                handled_llm = llm_id;
+                llm_action_at = now;
+            }
+            acknowledged_llm = llm_id;
+        }
     }
     cJSON_Delete(reply);
     return ok;
@@ -144,6 +160,8 @@ UsbResult companion_cards_tick(Usb *usb, HANDLE cancel)
     }
     if (acknowledged_action)
         cJSON_AddNumberToObject(message, "media_ack", acknowledged_action);
+    if (acknowledged_llm)
+        cJSON_AddNumberToObject(message, "llm_ack", acknowledged_llm);
     const int count = cJSON_GetArraySize(apps);
     for (int i = count - 1; i >= APPLICATION_LIMIT; --i)
         cJSON_DeleteItemFromArray(apps, i);

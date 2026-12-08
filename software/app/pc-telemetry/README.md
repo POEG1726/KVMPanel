@@ -45,10 +45,10 @@ Windows x64 MSVC 构建和协议自测通过。模拟覆盖 HID 授权、虚拟�
 - **Codex**。用已登录的本机 Windows Codex 与 App Server 的 `account/rateLimits/read` 读取额度和 Unix 重置时间。默认查找本机安装，若有多个版本可设置 `KVMPANEL_CODEX_EXE` 为目标可执行文件绝对路径。 [Codex App Server](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt)
 - **Claude Code**。把官方 status line 收到的 JSON 转发给 `KVMPanelTelemetry.exe --claude-statusline`。这个入口只缓存额度字段到 `%LOCALAPPDATA%\KVMPanel\claude-quota.json`，无状态栏文本输出。有原有状态栏时把同一份输入再传给原命令，保留原显示。额度到期或取不到时显示缺值。[Claude Code status line](https://code.claude.com/docs/en/statusline#display-rate-limit-usage)
 - **应用资源**。每秒按可执行文件归组，最多挑选 12 个应用覆盖各项排行。CPU 使用整机百分比，内存使用私有驻留字节，GPU 在可用时用进程 GPU Engine 计数器。I/O 是 Windows 进程读写总量的变化率，可能包含网络和设备 I/O。缺测保留空值，实际零照常展示。
-- **本地 LLM**。每秒读本机 Basalt 的 `/health` 和 `/metrics`，地址默认 `http://127.0.0.1:8080`，可用 `KVMPANEL_LLM_URL` 改。区分服务离线、在线但没加载模型、加载中、休眠和模型在线。解码速度在生成时取实时值，否则取最近一次请求；预填速度在读提示时取实时值，否则取最近一次新读至少 512 个 token 的请求，和 Basalt 网页的算法一致。服务离线时约 2 秒后才判为离线（Windows 连接被拒的重试）。
+- **本地 LLM**。每秒读本机 Basalt 的 `/health` 和 `/metrics`，地址默认 `http://127.0.0.1:8080`，可用 `KVMPANEL_LLM_URL` 改。区分服务离线、在线但没加载模型、加载中、休眠和模型在线。解码速度在生成时取实时值，否则取最近一次请求；预填速度在读提示时取实时值，否则取最近一次新读至少 512 个 token 的请求，和 Basalt 网页的算法一致。服务离线时约 2 秒后才判为离线（Windows 连接被拒的重试）。副屏的「Start Basalt」运行 `KVMPANEL_LLM_START` 里的命令行（无控制台窗口，30 秒内不重复），没设这个变量时副屏不显示启动按钮；本机可设为 `pwsh -NoProfile -File G:asalt-engineasalt-ctl.ps1 start`（该脚本用了 `??`，要 PowerShell 7）。「Load model」直接向 Basalt 发 `POST /v1/load`，在单独线程里等待，不拖慢轮询。两者都只在上位机看到的状态仍是离线或未加载时执行。
 - **媒体**。Windows 系统媒体会话提供标题、艺术家、进度、封面和控制。封面为小型 PNG，仅在曲目或封面变化及重连时传输。 [Windows 媒体会话](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession)
 
-Windows x64 的 MSVC 严格构建及现有主机通道自测通过。`test.cmd` 的 `local_llm_test.exe` 用夹具覆盖本地 LLM 各状态，`local_llm_test.exe --live` 打印当前 Basalt 生成的卡片（2026-12-08 本机实测 generating 和端口不通的 offline）。模拟测试覆盖 Codex RPC、Claude 状态行、进程合并、媒体缩略图、USB 分片和媒体指令去重。本机进程夹具确认 CPU、私有内存和 I/O 合并，PDH 返回 GPU 读数。物理 USB、真实订阅配额和播放器操作待联调。
+Windows x64 的 MSVC 严格构建及现有主机通道自测通过。`test.cmd` 的 `local_llm_test.exe` 用夹具覆盖本地 LLM 各状态，`local_llm_test.exe --live` 打印当前 Basalt 生成的卡片（2026-12-08 本机实测 generating 和端口不通的 offline），`--action start` 在离线时启动了测试命令、在 Basalt 运行时不执行。模拟测试覆盖 Codex RPC、Claude 状态行、进程合并、媒体缩略图、USB 分片和媒体指令去重。本机进程夹具确认 CPU、私有内存和 I/O 合并，PDH 返回 GPU 读数。物理 USB、真实订阅配额和播放器操作待联调。
 
 ## 直接采集的读数
 

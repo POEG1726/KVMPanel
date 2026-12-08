@@ -101,6 +101,10 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
   let mediaTrack = 0;
   let playing = true;
   const mediaTitles = ['Demo track', 'Next track'];
+  let llmUp = false;
+  const llmDown = { state: 'offline', model: null, load_percent: null, decode_tok_s: null, decode_live: false,
+    prefill_tok_s: null, prefill_live: false, ttft_s: null, slots_active: null, slots_total: null, queued: null,
+    context_tokens: null, context_max: null, decode_history: [], can_start: true };
   const companionMessage = () => ({
     t: 'companion',
     quotas: state.pc.connected && state.usbApplied.companion
@@ -116,12 +120,11 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
       ? { id: String(mediaTrack), title: mediaTitles[mediaTrack], artist: 'Demo artist', source: 'Demo player',
            playing, position_s: 15, duration_s: 180 }
       : null,
-    llm: state.pc.connected && state.usbApplied.companion
-      ? { state: 'generating', model: 'Demo model', load_percent: null,
+    llm: !(state.pc.connected && state.usbApplied.companion) ? null : !llmUp ? llmDown
+      : { state: 'generating', model: 'Demo model', load_percent: null,
            decode_tok_s: 120 + (tick % 10), decode_live: true, prefill_tok_s: 1450, prefill_live: false,
            ttft_s: 0.4, slots_active: 1, slots_total: 4, queued: 0, context_tokens: 32000, context_max: 262144,
-           decode_history: Array.from({ length: 60 }, (_, i) => 100 + ((i * 7 + tick) % 40)) }
-      : null,
+           decode_history: Array.from({ length: 60 }, (_, i) => 100 + ((i * 7 + tick) % 40)), can_start: true },
   });
   let wasConnected = state.pc.connected;
   const telemetry = setInterval(() => {
@@ -193,6 +196,14 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
         else mediaTrack = (mediaTrack + 1) % mediaTitles.length;
         broadcast(companionMessage());
         return reply({ ok: true });
+      case 'llm_control': {
+        const llm = companionMessage().llm;
+        if (!llm || (m.action === 'start' ? llm.state !== 'offline' : llm.state !== 'unloaded'))
+          return reply({ ok: false, error: 'llm_action_unavailable' });
+        llmUp = true;
+        broadcast(companionMessage());
+        return reply({ ok: true });
+      }
       case 'mcp_stop':
         stopMcp(state);
         return reply({ ok: true });

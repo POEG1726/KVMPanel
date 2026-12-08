@@ -434,6 +434,10 @@ fn request(app: &App, m: Value) -> Value {
             .companion
             .media_control(m["action"].as_str().unwrap())
             .map(|()| None),
+        Some("llm_control") => app
+            .companion
+            .llm_control(m["action"].as_str().unwrap())
+            .map(|()| None),
         Some("action") => match m["action"].as_str().unwrap() {
             "eject_media" => app.storage.eject().map(|()| {
                 app.emit("status_changed");

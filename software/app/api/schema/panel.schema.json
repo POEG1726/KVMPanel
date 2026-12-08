@@ -26,6 +26,7 @@
         { "$ref": "#/$defs/Action" },
         { "$ref": "#/$defs/McpStop" },
         { "$ref": "#/$defs/MediaControl" },
+        { "$ref": "#/$defs/LlmControl" },
         { "$ref": "#/$defs/DeviceInfoRequest" }
       ]
     },
@@ -35,6 +36,14 @@
         "t": { "const": "media_control" },
         "id": { "$ref": "#/$defs/Id" },
         "action": { "enum": ["previous", "toggle", "next"] }
+      }
+    },
+    "LlmControl": {
+      "type": "object", "required": ["t", "id", "action"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "llm_control" },
+        "id": { "$ref": "#/$defs/Id" },
+        "action": { "enum": ["start", "load"] }
       }
     },
     "Companion": {
@@ -87,7 +96,8 @@
         "llm": {
           "type": ["object", "null"],
           "required": ["state", "model", "load_percent", "decode_tok_s", "decode_live", "prefill_tok_s", "prefill_live",
-                       "ttft_s", "slots_active", "slots_total", "queued", "context_tokens", "context_max", "decode_history"],
+                       "ttft_s", "slots_active", "slots_total", "queued", "context_tokens", "context_max", "decode_history",
+                       "can_start"],
           "additionalProperties": false,
           "properties": {
             "state": { "type": "string", "pattern": "^[a-z_]{1,24}$" },
@@ -103,7 +113,8 @@
             "queued": { "type": ["integer", "null"], "minimum": 0 },
             "context_tokens": { "type": ["integer", "null"], "minimum": 0 },
             "context_max": { "type": ["integer", "null"], "minimum": 0 },
-            "decode_history": { "type": "array", "maxItems": 60, "items": { "type": "number", "minimum": 0 } }
+            "decode_history": { "type": "array", "maxItems": 60, "items": { "type": "number", "minimum": 0 } },
+            "can_start": { "type": "boolean" }
           }
         }
       }

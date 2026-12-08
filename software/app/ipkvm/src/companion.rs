@@ -68,6 +68,10 @@ impl Companion {
             .queue_media(action, Instant::now())
     }
 
+    pub(crate) fn llm_control(&self, action: &str) -> Result<(), ApiError> {
+        self.cards.lock().unwrap().queue_llm(action, Instant::now())
+    }
+
     pub(crate) fn reset_cards(&self) {
         self.cards.lock().unwrap().clear();
     }

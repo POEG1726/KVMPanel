@@ -35,6 +35,12 @@ static lv_obj_t *media_buttons[3];
 static lv_obj_t *llm_state, *llm_model, *llm_stats, *llm_chart, *llm_info;
 static lv_obj_t *llm_values[2], *llm_notes[2];
 static lv_chart_series_t *llm_series;
+static lv_obj_t *ai_body, *llm_card, *quota_column, *llm_button, *llm_button_label, *llm_feedback;
+static companion_llm_action_fn send_llm_action;
+static const char *llm_requested;           /* "start" or "load" while a request is out */
+static char llm_from[25];                   /* state when the button was pressed */
+static bool llm_pending, llm_waiting;       /* kvmd reply outstanding; waiting for the state to change */
+static uint32_t llm_request_tick;
 static companion_media_action_fn send_media_action;
 static cJSON *snapshot;
 static QuotaRow quotas[MAX_QUOTAS];
@@ -471,6 +477,78 @@ static void show_llm_history(const cJSON *history)
     lv_chart_refresh(llm_chart);
 }
 
+/** @brief Offer Start (offline, PC has a start command) or Load (no model); hold it while the PC acts. */
+static void show_llm_button(const cJSON *llm, const char *state)
+{
+    if (llm_waiting && strcmp(state, llm_from) != 0) {
+        llm_waiting = false;
+        change_label(llm_feedback, "");
+    }
+    const char *action = !strcmp(state, "offline") && cJSON_IsTrue(field(llm, "can_start")) ? "start"
+                         : !strcmp(state, "unloaded")                                       ? "load"
+                                                                                            : NULL;
+    const bool busy = llm_pending || llm_waiting;
+    lv_obj_set_hidden(llm_button, !action);
+    if (!action)
+        return;
+    const bool start = !strcmp(busy && llm_requested ? llm_requested : action, "start");
+    change_label(llm_button_label, busy ? (start ? "Starting Basalt..." : "Loading model...")
+                                        : (start ? "Start Basalt" : "Load model"));
+    lv_obj_set_state(llm_button, LV_STATE_DISABLED, busy);
+}
+
+static void request_llm(lv_event_t *event)
+{
+    (void)event;
+    const cJSON *llm = field(snapshot, "llm");
+    const char *state = text(llm, "state");
+    const char *action = !strcmp(state, "offline") ? "start" : !strcmp(state, "unloaded") ? "load" : NULL;
+    if (!action || llm_pending || llm_waiting)
+        return;
+    if (!send_llm_action(action)) {
+        change_label(llm_feedback, "Request failed");
+        return;
+    }
+    llm_requested = action;
+    snprintf(llm_from, sizeof(llm_from), "%s", state);
+    llm_pending = true;
+    llm_request_tick = lv_tick_get();
+    change_label(llm_feedback, "");
+    show_llm_button(llm, state);
+}
+
+void companion_view_llm_result(bool ok)
+{
+    if (!llm_pending)
+        return;
+    llm_pending = false;
+    llm_waiting = ok;
+    llm_request_tick = lv_tick_get();
+    change_label(llm_feedback, ok ? "" : "Request refused");
+    const cJSON *llm = field(snapshot, "llm");
+    show_llm_button(llm, text(llm, "state"));
+}
+
+/** @brief Two columns on a landscape screen (LLM left, limits right), stacked when portrait. */
+static void layout_ai(bool wide)
+{
+    lv_obj_set_flex_flow(ai_body, wide ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(ai_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_width(llm_card, wide ? 0 : lv_pct(100));
+    lv_obj_set_flex_grow(llm_card, wide ? 3 : 0);
+    lv_obj_set_width(quota_column, wide ? 0 : lv_pct(100));
+    lv_obj_set_flex_grow(quota_column, wide ? 2 : 0);
+    lv_obj_set_height(llm_chart, wide ? 320 : 100);
+    for (unsigned i = 0; i < 2; ++i)
+        lv_obj_set_style_text_font(llm_values[i], wide ? &lv_font_montserrat_48 : &lv_font_montserrat_28, 0);
+}
+
+static void ai_resized(lv_event_t *event)
+{
+    lv_obj_t *page = lv_event_get_target(event);
+    layout_ai(lv_obj_get_width(page) > lv_obj_get_height(page));
+}
+
 /** @brief Basalt state, speeds and the 60 s decode chart; speeds only while a model is up.
  *  ASCII separators only: the bundled fonts have no glyph for U+00B7 or U+2014. */
 static void show_llm(void)
@@ -487,7 +565,9 @@ static void show_llm(void)
         snprintf(detail, sizeof(detail), "Waiting for the PC companion");
     } else if (!strcmp(state, "offline")) {
         snprintf(heading, sizeof(heading), "Offline");
-        snprintf(detail, sizeof(detail), "Basalt is not running");
+        snprintf(detail, sizeof(detail), cJSON_IsTrue(field(llm, "can_start"))
+                                             ? "Basalt is not running"
+                                             : "Basalt is not running; no start command set on the PC");
     } else if (!strcmp(state, "unloaded")) {
         snprintf(heading, sizeof(heading), "No model");
         snprintf(detail, sizeof(detail), "Basalt online, no model loaded");
@@ -509,6 +589,7 @@ static void show_llm(void)
     change_label(llm_state, heading);
     lv_obj_set_style_text_color(llm_state, lv_color_hex(color), 0);
     change_label(llm_model, detail);
+    show_llm_button(llm, state);
     lv_obj_set_hidden(llm_stats, down);
     lv_obj_set_hidden(llm_chart, down);
     lv_obj_set_hidden(llm_info, down);
@@ -589,12 +670,20 @@ void companion_view_tick(lv_timer_t *timer)
     show_position();
     if (media_request_pending && lv_tick_elaps(media_request_tick) >= 5000)
         companion_view_media_result(false);
+    if (llm_pending && lv_tick_elaps(llm_request_tick) >= 5000)
+        companion_view_llm_result(false);
+    if (llm_waiting && lv_tick_elaps(llm_request_tick) >= 300000) {
+        llm_waiting = false;
+        change_label(llm_feedback, "No response from Basalt");
+        show_llm();
+    }
 }
 
-void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
-                           lv_obj_t *media, companion_media_action_fn media_action)
+void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications, lv_obj_t *media,
+                           companion_media_action_fn media_action, companion_llm_action_fn llm_action)
 {
     send_media_action = media_action;
+    send_llm_action = llm_action;
     lv_obj_t *clock_card = card(home, LV_FLEX_FLOW_COLUMN, SURFACE);
     clock_label = label(clock_card, "", TEXT);
     lv_obj_set_style_text_font(clock_label, &lv_font_montserrat_48, 0);
@@ -604,7 +693,10 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     lv_label_set_long_mode(home_media, LV_LABEL_LONG_DOT);
     lv_obj_set_hidden(home_media, true);
 
-    lv_obj_t *llm_card = card(ai, LV_FLEX_FLOW_COLUMN, SURFACE);
+    ai_body = card(ai, LV_FLEX_FLOW_ROW, SHELL);
+    lv_obj_set_style_pad_all(ai_body, 0, 0);
+    lv_obj_set_style_pad_gap(ai_body, 12, 0);
+    llm_card = card(ai_body, LV_FLEX_FLOW_COLUMN, SURFACE);
     lv_obj_set_flex_align(llm_card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_t *llm_head = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
     lv_obj_set_style_pad_all(llm_head, 0, 0);
@@ -613,6 +705,12 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     llm_model = label(llm_card, "", MUTED);
     lv_obj_set_width(llm_model, lv_pct(100));
     lv_label_set_long_mode(llm_model, LV_LABEL_LONG_DOT);
+    llm_button = button(llm_card, "", request_llm, NULL);
+    llm_button_label = lv_obj_get_child(llm_button, 0);
+    lv_obj_set_size(llm_button, LV_SIZE_CONTENT, 64);
+    lv_obj_set_style_pad_hor(llm_button, 32, 0);
+    lv_obj_set_hidden(llm_button, true);
+    llm_feedback = label(llm_card, "", ALERT);
     llm_stats = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
     lv_obj_set_style_pad_all(llm_stats, 0, 0);
     static const char *const rate_names[] = {"Decode", "Prefill"};
@@ -643,10 +741,15 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     llm_info = label(llm_card, "", MUTED);
     lv_obj_set_width(llm_info, lv_pct(100));
     lv_obj_set_style_text_font(llm_info, &lv_font_montserrat_16, 0);
+    quota_column = card(ai_body, LV_FLEX_FLOW_COLUMN, SHELL);
+    lv_obj_set_flex_align(quota_column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_all(quota_column, 0, 0);
+    layout_ai(lv_display_get_horizontal_resolution(NULL) > lv_display_get_vertical_resolution(NULL));
+    lv_obj_add_event_cb(ai, ai_resized, LV_EVENT_SIZE_CHANGED, NULL);
     show_llm();
 
-    quotas_empty = label(ai, "No AI limits available", MUTED);
-    quotas_box = card(ai, LV_FLEX_FLOW_COLUMN, SHELL);
+    quotas_empty = label(quota_column, "No AI limits available", MUTED);
+    quotas_box = card(quota_column, LV_FLEX_FLOW_COLUMN, SHELL);
     lv_obj_set_style_pad_all(quotas_box, 0, 0);
 
     lv_obj_t *headings = card(applications, LV_FLEX_FLOW_ROW, SHELL);

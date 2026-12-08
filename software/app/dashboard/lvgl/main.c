@@ -17,7 +17,7 @@
 
 enum { SHELL = 0x101722, SURFACE = 0x182331, TEXT = 0xf0f6fc, MUTED = 0x92a7ba,
        ACCENT = 0x77ddc2, ALERT = 0xffad76, MAX_METRICS = 768, CHANGE_ID = 2,
-       MCP_STOP_ID = 5, MEDIA_CONTROL_ID = 6, USB_APPLY_ID = 7 };
+       MCP_STOP_ID = 5, MEDIA_CONTROL_ID = 6, USB_APPLY_ID = 7, LLM_CONTROL_ID = 8 };
 
 typedef enum { HOME, AI, APPS, MEDIA, SETTINGS, PAGE_COUNT } Page;
 static const char *const page_ids[SETTINGS] = {"home", "ai", "apps", "media"};
@@ -353,6 +353,12 @@ static bool send_media_action(const char *action)
     return send("media_control", MEDIA_CONTROL_ID, "action", cJSON_CreateString(action));
 }
 
+/** @brief Ask the Windows companion to start Basalt or load its model, via kvmd. */
+static bool send_llm_action(const char *action)
+{
+    return send("llm_control", LLM_CONTROL_ID, "action", cJSON_CreateString(action));
+}
+
 static int hidden_index(const char *id)
 {
     const cJSON *item;
@@ -669,6 +675,8 @@ static void on_message(const cJSON *message)
         }
         if (id == MEDIA_CONTROL_ID)
             companion_view_media_result(ok);
+        if (id == LLM_CONTROL_ID)
+            companion_view_llm_result(ok);
         if (id == USB_APPLY_ID) {
             usb_applying = false;
             lv_label_set_text(usb_status, ok ? "USB settings applied" : "USB apply failed");
@@ -715,7 +723,8 @@ static void create_screen(void)
         lv_obj_set_scroll_dir(pages[i], LV_DIR_VER);
         lv_obj_set_scroll_chain_hor(pages[i], true);
     }
-    companion_view_create(pages[HOME], pages[AI], pages[APPS], pages[MEDIA], send_media_action);
+    companion_view_create(pages[HOME], pages[AI], pages[APPS], pages[MEDIA], send_media_action,
+                          send_llm_action);
     note = label(pages[HOME], "Connecting to KVMPanel…", MUTED);
     lv_obj_set_width(note, lv_pct(100));
     home_summary = label(pages[HOME], "", ACCENT);

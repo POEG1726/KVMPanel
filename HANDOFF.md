@@ -6,11 +6,12 @@
 
 核对日期 2026-12-08。
 
-- 链路：`software/app/pc-telemetry/local_llm.c`（WinHTTP 每秒读 Basalt `/health`、`/metrics`，`local_llm_build` 是纯函数）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `companion_view.c` 的 AI 页顶部卡片。Mock 也发示例 `llm`。
+- 链路：`software/app/pc-telemetry/local_llm.c`（WinHTTP 每秒读 Basalt `/health`、`/metrics`，`local_llm_build` 是纯函数）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `companion_view.c` 的 AI 页（横屏两栏）。按钮：副屏 `llm_control`（start/load）→ kvmd `queue_llm` → `dashboard.publish` 回复 `llm_action` → 上位机 `local_llm_action`（start 跑 `KVMPANEL_LLM_START`，load 发 `POST /v1/load`）→ `llm_ack`。Mock 初始离线，点启动后变 generating。
 - 状态：`offline`（/health 不通，约 2 秒判定）、`unloaded`、`loading`（`load_percent`）、`asleep`、模型在线时取 Basalt 的 `live.state`（`idle`/`reading`/`generating`，未知值记作 `idle`）。速度算法照 Basalt 网页：解码实时或上次请求，预填实时或上次新读 ≥512 token 的请求。
 - 已验证：`pc-telemetry	est.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating，`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 84 项；副屏原生、ARM 构建和无屏启动；截图夹具在 `build/dashboard-shot`（不提交）。
-- 注意：旧版 kvmd 收到 `llm` 会拒收整份卡片，上位机和板端要一起更新。显式设成 `lv_font_montserrat_16/28` 的标签没有回退字体，缺 `·`、`—` 字形，所以新卡片只用 ASCII。应用页 16 px 数值列缺测时的 `—` 可能显示方框，待确认：在截图夹具里照 `main.c` 设好屏幕字体回退链再看应用页。
-- 剩余：实板 USB 联调；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过，卸载模型时用 `local_llm_test.exe --live` 核对。
+- 本机要让启动按钮出现，需给上位机设用户环境变量 `KVMPANEL_LLM_START`（例如 `pwsh -NoProfile -File G:asalt-engineasalt-ctl.ps1 start`）后重启上位机。
+- 注意：旧版 kvmd 收到 `llm` 会拒收整份卡片，上位机和板端要一起更新。显式设成 `lv_font_montserrat_16/28` 的标签没有回退字体，缺 `·`、`—` 字形，所以新卡片只用 ASCII。截图夹具照 `main.c` 设好字体回退链后确认：配额行、日期等现有文字里的 `·` 也显示方框（思源黑体 CJK 子集里没有），是既有问题，待处理。
+- 剩余：实板 USB 联调；真实 Basalt 上点启动和加载；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过，卸载模型时用 `local_llm_test.exe --live` 核对。
 - 接手入口：[上位机卡片](software/app/pc-telemetry/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)。
 
 ## USB/IP 远程设备透传

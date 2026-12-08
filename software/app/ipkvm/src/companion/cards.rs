@@ -31,10 +31,16 @@ impl Sample {
     }
 }
 
-struct MediaAction {
+struct PendingAction {
     id: u32,
     name: String,
     at: Instant,
+}
+
+impl PendingAction {
+    fn active(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.at) < ACTIVE_TTL
+    }
 }
 
 #[derive(Default)]
@@ -43,7 +49,8 @@ pub(super) struct Cards {
     applications: Sample,
     media: Sample,
     llm: Sample,
-    action: Option<MediaAction>,
+    action: Option<PendingAction>,
+    llm_action: Option<PendingAction>,
     next_id: u32,
 }
 
@@ -92,35 +99,64 @@ impl Cards {
                 _ => unreachable!(),
             }
         }
-        if self.action.as_ref().is_some_and(|action| {
-            request["media_ack"] == action.id
-                || now.saturating_duration_since(action.at) >= ACTIVE_TTL
-        }) {
-            self.action = None;
+        for (slot, ack) in [
+            (&mut self.action, "media_ack"),
+            (&mut self.llm_action, "llm_ack"),
+        ] {
+            if slot
+                .as_ref()
+                .is_some_and(|action| request[ack] == action.id || !action.active(now))
+            {
+                *slot = None;
+            }
         }
-        Ok(self.action.as_ref().map_or_else(
-            || json!({}),
-            |action| json!({"media_action":action.name,"media_action_id":action.id}),
-        ))
+        let mut reply = json!({});
+        if let Some(action) = &self.action {
+            reply["media_action"] = action.name.clone().into();
+            reply["media_action_id"] = action.id.into();
+        }
+        if let Some(action) = &self.llm_action {
+            reply["llm_action"] = action.name.clone().into();
+            reply["llm_action_id"] = action.id.into();
+        }
+        Ok(reply)
+    }
+
+    fn next_action(&mut self, name: &str, now: Instant) -> PendingAction {
+        self.next_id = self.next_id.wrapping_add(1).max(1);
+        PendingAction {
+            id: self.next_id,
+            name: name.to_owned(),
+            at: now,
+        }
+    }
+
+    /// Queue "start" (Basalt offline and the PC can start it) or "load" (Basalt up without a model).
+    pub(super) fn queue_llm(&mut self, name: &str, now: Instant) -> Result<(), ApiError> {
+        let llm = self.llm.current(now, ACTIVE_TTL);
+        let allowed = match name {
+            "start" => llm["state"] == "offline" && llm["can_start"] == true,
+            "load" => llm["state"] == "unloaded",
+            _ => false,
+        };
+        if !allowed {
+            return Err(ApiError::new(409, "llm_action_unavailable"));
+        }
+        if self.llm_action.as_ref().is_some_and(|a| a.active(now)) {
+            return Err(ApiError::new(409, "llm_command_pending"));
+        }
+        self.llm_action = Some(self.next_action(name, now));
+        Ok(())
     }
 
     pub(super) fn queue_media(&mut self, name: &str, now: Instant) -> Result<(), ApiError> {
         if self.media.current(now, MEDIA_TTL).is_null() {
             return Err(ApiError::new(409, "no_active_media"));
         }
-        if self
-            .action
-            .as_ref()
-            .is_some_and(|action| now.saturating_duration_since(action.at) < ACTIVE_TTL)
-        {
+        if self.action.as_ref().is_some_and(|action| action.active(now)) {
             return Err(ApiError::new(409, "media_command_pending"));
         }
-        self.next_id = self.next_id.wrapping_add(1).max(1);
-        self.action = Some(MediaAction {
-            id: self.next_id,
-            name: name.to_owned(),
-            at: now,
-        });
+        self.action = Some(self.next_action(name, now));
         Ok(())
     }
 
@@ -185,13 +221,13 @@ mod tests {
         let llm = json!({"state":"generating","model":"Qwen","load_percent":null,
             "decode_tok_s":128.7,"decode_live":true,"prefill_tok_s":1476,"prefill_live":false,
             "ttft_s":0.4,"slots_active":2,"slots_total":4,"queued":0,
-            "context_tokens":1024,"context_max":262144,"decode_history":[1.5,0,3]});
+            "context_tokens":1024,"context_max":262144,"decode_history":[1.5,0,3],"can_start":true});
         cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
         assert_eq!(cards.snapshot(now)["llm"]["decode_tok_s"], 128.7);
         let offline = json!({"state":"offline","model":null,"load_percent":null,
             "decode_tok_s":null,"decode_live":false,"prefill_tok_s":null,"prefill_live":false,
             "ttft_s":null,"slots_active":null,"slots_total":null,"queued":null,
-            "context_tokens":null,"context_max":null,"decode_history":[]});
+            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true});
         cards.publish(&json!({"data":{"llm":offline}}), now).unwrap();
         assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
         let mut bad = llm.clone();
@@ -199,5 +235,42 @@ mod tests {
         assert!(cards.publish(&json!({"data":{"llm":bad}}), now).is_err());
         assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
         assert!(cards.snapshot(now + ACTIVE_TTL)["llm"].is_null());
+    }
+
+    #[test]
+    fn llm_start_is_queued_only_when_offline_and_cleared_by_ack() {
+        let now = Instant::now();
+        let mut cards = Cards::default();
+        assert!(cards.queue_llm("start", now).is_err());
+        let mut llm = json!({"state":"generating","model":"Qwen","load_percent":null,
+            "decode_tok_s":1,"decode_live":true,"prefill_tok_s":null,"prefill_live":false,
+            "ttft_s":null,"slots_active":1,"slots_total":4,"queued":0,
+            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true});
+        cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
+        assert!(cards.queue_llm("start", now).is_err());
+        llm["state"] = "offline".into();
+        llm["can_start"] = false.into();
+        cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
+        assert!(cards.queue_llm("start", now).is_err());
+        llm["can_start"] = true.into();
+        cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
+        assert!(cards.queue_llm("load", now).is_err());
+        cards.queue_llm("start", now).unwrap();
+        assert_eq!(
+            cards.queue_llm("start", now).unwrap_err().code,
+            "llm_command_pending"
+        );
+        let pending = cards.publish(&json!({"data":{}}), now).unwrap();
+        assert_eq!(pending["llm_action"], "start");
+        assert!(pending.get("media_action").is_none());
+        let cleared = cards
+            .publish(&json!({"data":{},"llm_ack":pending["llm_action_id"]}), now)
+            .unwrap();
+        assert_eq!(cleared, json!({}));
+        llm["state"] = "unloaded".into();
+        cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
+        cards.queue_llm("load", now).unwrap();
+        let later = now + ACTIVE_TTL;
+        assert_eq!(cards.publish(&json!({"data":{}}), later).unwrap(), json!({}));
     }
 }

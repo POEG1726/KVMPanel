@@ -4,7 +4,7 @@
 
 ## 已完成
 
-- **Dashboard 本地 LLM 卡片**。Windows 上位机每秒读本机 Basalt（`KVMPANEL_LLM_URL`，默认 `http://127.0.0.1:8080`）的 `/health` 和 `/metrics`，随卡片快照发 `llm`：服务离线、在线没模型、加载中、休眠，或模型在线时的解码/预填速度、60 秒解码曲线、槽位、首字延迟和上下文。kvmd 按 6 秒超时保存，副屏放在 AI 页顶部。已验证：MSVC 严格构建、`local_llm_test` 夹具 8 组和本机 Basalt 实测（generating、端口不通的 offline），kvmd 新单测和全部集成测试（另 1 项 `mcp::image` 是 WSL 缺 libturbojpeg 的既有失败），Mock 84 项，副屏原生和 ARM 构建，临时 LVGL 截图夹具看了六种状态画面。实板 USB 未测；没在真实的 unloaded/loading 状态下核对 Basalt 返回（只用夹具）。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片) · [协议](../software/app/api/host-agent.md)
+- **Dashboard 本地 LLM 卡片**。Windows 上位机每秒读本机 Basalt（`KVMPANEL_LLM_URL`，默认 `http://127.0.0.1:8080`）的 `/health` 和 `/metrics`，随卡片快照发 `llm`：服务离线、在线没模型、加载中、休眠，或模型在线时的解码/预填速度、60 秒解码曲线、槽位、首字延迟和上下文。kvmd 按 6 秒超时保存，副屏 AI 页横屏分两栏（左 LLM、右配额）。离线时副屏可点「Start Basalt」（上位机运行 `KVMPANEL_LLM_START`），未加载时点「Load model」（`POST /v1/load`），走 `llm_control` → kvmd 排队 → 上位机确认。已验证：MSVC 严格构建、`local_llm_test` 夹具 8 组和本机 Basalt 实测（generating、端口不通的 offline），`--action start` 离线时启动测试命令、运行时不执行，kvmd 新单测（卡片和按钮队列）和全部集成测试（另 1 项 `mcp::image` 是 WSL 缺 libturbojpeg 的既有失败），Mock 84 项，副屏原生和 ARM 构建，临时 LVGL 截图夹具看了六种状态画面和横屏 1920×1080 的按钮画面。没在真实 Basalt 上点过启动和加载。实板 USB 未测；没在真实的 unloaded/loading 状态下核对 Basalt 返回（只用夹具）。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片) · [协议](../software/app/api/host-agent.md)
 
 - **HiFi4 本地 SRAM 探针**。独立固件 `software/firmware/hifi4-sramtest` 只在 IRAM 前 16 KB 运行，数据、栈和结果放 `dsp_data` 非缓存页，只经两条带标签的访存指令碰 DRAM0/DRAM1：测边界地址和 1 KiB 扫描的存在性、异常、唯一图案别名、显式镜像对和走 1/走 0。每次访问前记步骤、访问后加心跳；板上 `sram-test.sh` 卡死时经 remoteproc 停核，给出手动 runstall/RST_DSP 方法和 `--skip-above` 重跑。已验证：GCC 构建与段布局、ISS 正常/故障/KVEX/跳过四种运行、`decode_test.py` 的镜像/越界/读 0 模型、shellcheck。实板未跑。 [探针说明](../software/firmware/hifi4-sramtest/README.md)
 
