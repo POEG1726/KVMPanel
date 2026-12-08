@@ -1,6 +1,6 @@
 # GTCRN 降噪在 HiFi4 上
 
-GTCRN 降噪网络的 C 移植（DNS3 预训练权重，与 PyTorch 对照），以及在 XtensaTools 的周期精确模拟器 `xt-run`（核心 `aw_axi_cfg0`）上的周期和 DDR 代价。没有硬件，全部是主机和模拟器结果。后半部分是移植前用随机权重和 NNLib 内核做的算力估算，保留作对比。XCC 环境见 [阵列库 README 的 HiFi4 一节](../micarray/README.md#hifi4xcc)。
+GTCRN 降噪网络的 C 移植（DNS3 预训练权重，与 PyTorch 对照）、接入阵列库，以及在 XtensaTools 的周期精确模拟器 `xt-run`（核心 `aw_axi_cfg0`）上的周期和 DDR 代价。没有硬件，全部是主机和模拟器结果。后半部分是移植前用随机权重和 NNLib 内核做的算力估算，保留作对比。XCC 环境见 [阵列库 README 的 HiFi4 一节](../micarray/README.md#hifi4xcc)。
 
 ## C 移植（DNS3 预训练权重）
 
@@ -44,6 +44,38 @@ software/firmware/gtcrn/xcc-gtcrn.sh port ddr 60 120    # 权重、状态放系�
 比下面随机权重的 NNLib 估算（112 MHz 理想、119 MHz DDR-60）少约三成。优化过程：纯 C 4.59M 周期/帧（287 MHz）→ 批处理 GRU 加 NNLib 激活和矩阵乘 1.36M → 有理逼近激活 1.15M → 去掉 NNLib 1.10M。
 
 内存：权重 92 KB；`struct gtcrn_state` 161 KB（时间轴历史 66 KB、GRU 状态 4.6 KB、每帧工作区 87 KB，工作区不跨帧，可以和别的模块共用但现在没有）。代码约 17 KB。
+
+## 接入阵列库（`MICARRAY_GTCRN`）
+
+编译开关 `MICARRAY_GTCRN=1`（默认 0）时，阵列库的后滤波增益改由 GTCRN 给出（`micarray/src/neural.c`）。阵列库的 STFT 与 GTCRN 训练时完全相同（16 kHz、512 点、跳 256、sqrt-Hann、正变换不缩放、输入 [-1, 1]），波束输出频谱直接送进网络，只乘输入增益 `NN_IN_GAIN`（+40 dB）。复数掩码 M 按强度 s 混合：`g = b + (1 - b) M`，`b` 为 −30·s dB，和 Wiener 后滤波一样把降噪上限定为 30·s dB。Wiener 后滤波照常运行，提供自动强度和啸叫陷波（陷波频点再乘它的增益）。s = 0 时不跑网络，恢复时从复位开始。
+
+```bash
+make -C software/firmware/micarray neural                    # 主机：test_postfilter 和试听文件，开 GTCRN
+make -C software/firmware/micarray neural NN_GAIN=400 O=...  # 换输入增益
+make -C software/firmware/t113-amp XCC=1 GTCRN=1 O=<目录> <目录>/hifi4-echo.elf
+software/firmware/gtcrn/xcc-gtcrn.sh micarray-build && software/firmware/gtcrn/xcc-gtcrn.sh micarray nn-ddr 60 60 2 3
+```
+
+`test_postfilter` 的仿真场景（Windows TTS 语音，60 dB SPL，在麦克风处约 −71 dBFS，加模拟的显卡噪声和啸叫）8 项都通过。和 Wiener 后滤波比（同一场景）：
+
+| | Wiener | GTCRN（增益 +40 dB） |
+|---|---:|---:|
+| 停顿处噪声，s = 0.4 / 0.8 / 1 比 s = 0 | 11.4 / 23.7 / 29.5 dB | 11.9 / 23.3 / 28.4 dB |
+| 语音 SDR，10 dB 信噪比，s = 0.4 | 15.5 dB | 23.3 dB |
+| s = 0.8 啸叫 / 宽带衰减 | 33.6 / 12.7 dB | 38.1 / 7.6 dB |
+
+降噪量相同时，GTCRN 保留的语音多约 8 dB。输入增益 +24、+40、+52、+64 dB 的 SDR 分别为 22.1、23.3、23.4、21.5 dB，取 +40 dB。场景是合成的，真实显卡噪声和人声下要重新比较、再定增益和强度对应关系。
+
+固件（XCC，`GTCRN=1`）：`.text` 52 KB（IRAM 64 KB），`.rodata` 94 KB，`.bss` 353 KB（阵列库状态 290 KB 放在 320 KB 的缓冲里，另 32 KB 栈），`dsp_data` 共用约 450 KB，1 MB 够用。不开 GTCRN 时 `.text` 35 KB、`.bss` 161 KB。
+
+阵列库整体周期（`micarray/hifi4/bench.c`，噪声加单音输入，60 块统计后 30 块，NatureDSP；状态和 GTCRN 权重在系统 RAM，阵列库只读表在 DRAM0；600 MHz 下每 10 ms 块的占用，峰值块是正好做一次 STFT 帧的块）：
+
+| 模式 | Wiener 理想 | Wiener DDR-60 | GTCRN 理想 | GTCRN DDR-60 |
+|---|---:|---:|---:|---:|
+| 指向性 s = 40 | 36.3（峰值 50.8） | 38.8（54.7） | 107.1（162.6） | 120.2（183.4） |
+| 自动 + 参考麦 | 37.4（50.0） | 39.6（53.5） | 108.2（161.8） | 120.9（182.1） |
+
+GTCRN 多约 71 MHz（理想）到 81 MHz（DDR-60），合计约 120 MHz，占 600 MHz 的 20%；峰值块 1.83M 周期 = 3.1 ms，10 ms 块里余量充足。
 
 ## 运行（随机权重的算力估算）
 
@@ -179,6 +211,6 @@ NNLib 里有 GRU 层 API（`xa_nnlib_gru_*` 支持 float32），但每个单步�
 
 ## 结论（移植前的估算）
 
-**能装下。**（实际移植后的数字见上面「C 移植」，比这里低。）按优化后的阵列库，阵列路径约 38–39 MHz（DDR，理想值约 36–37 MHz 加 3.6–5.6%）加 GTCRN 约 119–124 MHz（DDR），合计约 **157–163 MHz，占 600 MHz 的约 27%**；按全冷缓存上界再加约 40 MHz，也只有约 200 MHz（34%）。优化前（阵列约 64 MHz）合计约 185–190 MHz。时序上，GTCRN 一帧约 3.3 ms（16 ms 周期），阵列库峰值块约 1.6 ms（10 ms 周期），即使互不抢占也各自留有 2 倍以上余量。当前 GRU 实现很粗糙（占 48%），有优化余地，但不必为了装下而优化。
+**能装下。**（实际移植后的数字见上面「C 移植」和「接入阵列库」，比这里低。）按优化后的阵列库，阵列路径约 38–39 MHz（DDR，理想值约 36–37 MHz 加 3.6–5.6%）加 GTCRN 约 119–124 MHz（DDR），合计约 **157–163 MHz，占 600 MHz 的约 27%**；按全冷缓存上界再加约 40 MHz，也只有约 200 MHz（34%）。优化前（阵列约 64 MHz）合计约 185–190 MHz。时序上，GTCRN 一帧约 3.3 ms（16 ms 周期），阵列库峰值块约 1.6 ms（10 ms 周期），即使互不抢占也各自留有 2 倍以上余量。当前 GRU 实现很粗糙（占 48%），有优化余地，但不必为了装下而优化。
 
 **放置**：权重（95 KB）和状态（72 KB）放 DDR 保留区，开数据缓存；代价是 GTCRN 多 7–11%，阵列库多 3.6–5.6%，都很小。本地 D-RAM 如果有，留给激活和内核暂存（约 45 KB）更划算，但这是优化，不是前提。DDR 保留区按阵列库约 100 KB（现在 `micarray_state_size()` 为 102680 B） + GTCRN 约 210 KB，再加余量，1 MB 足够。

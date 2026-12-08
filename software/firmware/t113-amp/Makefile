@@ -40,6 +40,20 @@ XT_FLAGS = -Wall -Wextra -Werror -ffreestanding -fno-stack-protector \
 	-DHIFI4 -DMICARRAY_FLOAT=1 -DMICARRAY_NDSP=1 $(MIC_FLAGS) -I$(NDSP)/library/include
 XT_OBJ = $(patsubst $(MICARRAY)/src/%.c,$(O)/xcc/%.o,$(MIC_SRC))
 
+# GTCRN=1 takes the post-filter gain from the GTCRN network (92 KB of weights
+# and 167 KB of state in dsp_data, about 70-80 MHz more on the simulator).
+GTCRN ?= 0
+ifeq ($(GTCRN),1)
+GTCRN_DIR ?= ../gtcrn
+XT_FLAGS += -DMICARRAY_GTCRN=1 -I$(GTCRN_DIR)
+MIC_DEPS += $(wildcard $(GTCRN_DIR)/gtcrn*.c $(GTCRN_DIR)/gtcrn.h)
+XT_OBJ += $(O)/xcc/gtcrn/gtcrn.o $(O)/xcc/gtcrn/gtcrn_dns3.o
+
+$(O)/xcc/gtcrn/%.o: $(GTCRN_DIR)/%.c $(MIC_DEPS)
+	@mkdir -p "$(@D)"
+	$(XT_CC) -O3 $(XT_FLAGS) -c $< -o "$@"
+endif
+
 $(O)/hifi4.ld: firmware.ld.S | $(O)
 	$(XT_CC) -DHIFI4 -DSTACK_SIZE=0x8000 -E -P -x assembler-with-cpp $< -o "$@"
 

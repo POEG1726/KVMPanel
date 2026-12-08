@@ -5,10 +5,12 @@
 #   xcc-gtcrn.sh nnlib                    build NNLib (float32 kernels) into $WORK/build/gtcrn/nnlib
 #   xcc-gtcrn.sh gtcrn ideal|ddr [lat]    one GTCRN frame per layer, ideal memory or cached
 #                                         system RAM with `lat` wait states (default 60)
-#   xcc-gtcrn.sh micarray-build           micarray bench.c, state in DRAM1 (dram) and in system RAM (ddr)
-#   xcc-gtcrn.sh micarray dram|ideal|ddr|dram-mem [lat] [blocks] [modes]
+#   xcc-gtcrn.sh micarray-build           micarray bench.c, state in DRAM1 (dram), in system RAM (ddr)
+#                                         and with MICARRAY_GTCRN=1 in system RAM (nn)
+#   xcc-gtcrn.sh micarray dram|ideal|ddr|dram-mem|nn|nn-ddr [lat] [blocks] [modes]
 #                                         dram = as xcc.sh bench; ideal = state in system RAM, no memory model;
 #                                         ddr = cached system RAM with `lat`; dram-mem = dram with memory model
+#                                         nn = GTCRN build, ideal memory; nn-ddr = with `lat`
 #   xcc-gtcrn.sh memtest ideal|ddr [lat]  what a cache miss costs in the simulator (bench_mem.c)
 #   xcc-gtcrn.sh vectors                  export.py: PyTorch reference vectors (torch venv)
 #   xcc-gtcrn.sh host                     C port vs PyTorch on the PC (gcc)
@@ -99,6 +101,16 @@ micarray_build() {
 	mv "$d"/bench_*.o "$d/lib/"
 	timeout 300 xt-clang $CORE -mlsp=sim "$d"/*.o "$d/lib/bench_dram.o" "$a" -lm -o "$d/bench_dram"
 	timeout 300 xt-clang $CORE -mlsp="$OUT/lsp-ddr" "$d"/*.o "$d/lib/bench_ddr.o" "$a" -lm -o "$d/bench_ddr"
+	# nn: MICARRAY_GTCRN=1, state and GTCRN weights in system RAM.
+	local n=$d/nn
+	mkdir -p "$n"
+	flags="$flags -DMICARRAY_GTCRN=1 -I$HERE -DBENCH_STATE_KB=400"
+	for f in "$lib"/src/*.c "$HERE/gtcrn.c" "$HERE/gtcrn_dns3.c"; do
+		timeout 300 xt-clang $CORE -O3 $flags '-DGTCRN_RODATA=__attribute__((section(".sram.rodata")))' \
+			-c "$f" -o "$n/$(basename "$f" .c).o"
+	done
+	timeout 300 xt-clang $CORE -O2 $flags -c "$d/bench_ddr.c" -o "$d/lib/bench_nn.o"
+	timeout 300 xt-clang $CORE -mlsp="$OUT/lsp-ddr" "$n"/*.o "$d/lib/bench_nn.o" "$a" -lm -o "$d/bench_nn"
 }
 
 # micarray run dram|ddr|ideal [lat] [blocks] [mode ...]; modes in parallel (0 raw, 1 dir s0, 2 dir s40, 3 auto+ref)
@@ -111,6 +123,8 @@ micarray() {
 	ddr) mem=$(memopts "$lat") ;;
 	dram-mem) mem=$(memopts "$lat"); bin=$d/bench_dram ;;
 	ideal) bin=$d/bench_ddr ;;
+	nn) bin=$d/bench_nn ;;
+	nn-ddr) mem=$(memopts "$lat"); bin=$d/bench_nn ;;
 	esac
 	for m in $modes; do
 		xt-run $CORE $mem "$bin" "$m" "$blocks" | grep -v '^state' &
@@ -169,5 +183,5 @@ gtcrn) shift; gtcrn "$@" ;;
 vectors) vectors ;;
 host) host ;;
 port) shift; port "$@" ;;
-*) sed -n '3,20p' "$0"; exit 1 ;;
+*) sed -n '3,22p' "$0"; exit 1 ;;
 esac

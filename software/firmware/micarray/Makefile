@@ -11,7 +11,7 @@ SRC = $(wildcard src/*.c)
 TESTS = $(patsubst test/test_%.c,$(O)/test_%,$(wildcard test/test_*.c))
 TOOLS = $(filter-out test/test_%.c test/render.c test/vectors.c test/replay.c,$(wildcard test/*.c))
 
-.PHONY: test render vectors replay clean
+.PHONY: test render vectors replay neural clean
 test: $(TESTS)
 	@set -e; for t in $(TESTS); do echo "== $$t"; $$t; done
 
@@ -39,6 +39,20 @@ replay: $(O)/replay
 
 $(O)/replay: test/replay.c $(SRC) $(wildcard include/*.h src/*.h) | $(O)
 	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(INC) $< $(SRC) -o $@ -lm
+
+# GTCRN post-filter (MICARRAY_GTCRN=1): the post-filter tests and the
+# listening files on it, in $(O)/nn. NN_GAIN overrides the network input gain.
+GTCRN = ../gtcrn
+NN_SRC = $(GTCRN)/gtcrn.c $(GTCRN)/gtcrn_dns3.c
+NN_DEFS = -DMICARRAY_GTCRN=1 -I$(GTCRN) -DRENDER_DIR='"$(O)/nn"' $(if $(NN_GAIN),-DNN_IN_GAIN=$(NN_GAIN).0f)
+
+neural: $(O)/nn/test_postfilter $(O)/nn/render
+	$(O)/nn/test_postfilter
+	$(O)/nn/render
+
+$(O)/nn/%: test/%.c $(SRC) $(NN_SRC) $(TOOLS) $(wildcard include/*.h src/*.h test/*.h $(GTCRN)/*.h)
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(WARN) $(DEFS) $(NN_DEFS) $(INC) $< $(SRC) $(NN_SRC) $(TOOLS) -o $@ -lm
 
 $(O):
 	mkdir -p $@

@@ -14,6 +14,15 @@
 #define MICARRAY_NDSP 0
 #endif
 
+/* MICARRAY_GTCRN takes the post-filter gain from the GTCRN network
+ * (software/firmware/gtcrn: add gtcrn.c, gtcrn_dns3.c and its include path). */
+#ifndef MICARRAY_GTCRN
+#define MICARRAY_GTCRN 0
+#endif
+#if MICARRAY_FLOAT && MICARRAY_GTCRN
+#include "gtcrn.h"
+#endif
+
 #define MA_PI 3.14159265f
 #define MA_2PI 6.28318531f
 
@@ -224,6 +233,25 @@ void postfilter_reset(struct postfilter *p);
 /* Gains for strength @s (0..1) and the automatic strength for later frames. */
 void postfilter_update(struct postfilter *p, const cf Y[NBINS], const struct whine *w, float s);
 void postfilter_apply(const struct postfilter *p, cf Y[NBINS]);
+/* Bins around the whine that the post-filter notches; wider than the tracker
+ * because the sqrt-Hann sidelobes spread the whine. */
+#define PF_NOTCH_WIDTH 4
+
+#if MICARRAY_GTCRN
+/* GTCRN complex mask as the post-filter, reduction capped at 30 s dB, whine notch kept. */
+struct neural {
+	struct gtcrn_state st;
+	float spec[GTCRN_BINS][2], mask[GTCRN_BINS][2];
+	cf g[NBINS];
+	int idle; /* stopped at strength 0; restarts from a reset */
+};
+
+void neural_reset(struct neural *n);
+/* Run the network on the beam spectrum; @p supplies the whine notch gains. */
+void neural_update(struct neural *n, const cf Y[NBINS], const struct postfilter *p, const struct whine *w,
+		   float s);
+void neural_apply(const struct neural *n, cf Y[NBINS]);
+#endif
 #endif
 
 struct micarray {
@@ -244,6 +272,9 @@ struct micarray {
 	struct doa doa;
 	struct mvdr mvdr;
 	struct postfilter post;
+#if MICARRAY_GTCRN
+	struct neural nn;
+#endif
 	int32_t raw_delay[FRAME_N];     /* raw path aligned with the STFT path */
 	unsigned raw_pos;
 	float fade; /* 1 outputs the STFT path, 0 the raw path */

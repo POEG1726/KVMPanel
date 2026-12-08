@@ -40,6 +40,9 @@ static void array_reset(struct micarray *m)
 		stream_reset(&m->comp[c]);
 #endif
 	postfilter_reset(&m->post);
+#if MICARRAY_GTCRN
+	neural_reset(&m->nn);
+#endif
 	m->fade = m->set.directional ? 1.0f : 0.0f;
 	array_retune(m);
 }
@@ -47,6 +50,15 @@ static void array_reset(struct micarray *m)
 static float strength_now(const struct micarray *m)
 {
 	return m->set.denoise_auto ? m->post.s_auto : m->set.strength * 0.01f;
+}
+
+static void post_apply(const struct micarray *m, cf Y[NBINS])
+{
+#if MICARRAY_GTCRN
+	neural_apply(&m->nn, Y);
+#else
+	postfilter_apply(&m->post, Y);
+#endif
 }
 
 /* One hop: weights from the mix, then the same weights on every stream. */
@@ -76,13 +88,16 @@ static void array_hop(struct micarray *m, struct stream *const extra[], unsigned
 	mvdr_update(&m->mvdr, &m->geo, (const cf(*)[NBINS])m->X, m->pd, (const cf(*)[MICARRAY_CHANNELS])m->d);
 	mvdr_apply(&m->mvdr, &m->geo, (const cf(*)[NBINS])m->X, Y);
 	postfilter_update(&m->post, Y, &m->whine, strength_now(m));
-	postfilter_apply(&m->post, Y);
+#if MICARRAY_GTCRN
+	neural_update(&m->nn, Y, &m->post, &m->whine, strength_now(m));
+#endif
+	post_apply(m, Y);
 	stream_synth(&m->fft, m->hp, &m->mix, Y);
 	for (unsigned e = 0; e < nextra; e++) {
 		for (unsigned ch = 0; ch < MICARRAY_CHANNELS; ch++)
 			stream_analyze(&m->fft, extra[e], ch, m->X[ch]);
 		mvdr_apply(&m->mvdr, &m->geo, (const cf(*)[NBINS])m->X, Y);
-		postfilter_apply(&m->post, Y);
+		post_apply(m, Y);
 		stream_synth(&m->fft, m->hp, extra[e], Y);
 	}
 }

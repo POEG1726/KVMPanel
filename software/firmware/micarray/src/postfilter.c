@@ -19,7 +19,6 @@
 #define PF_XI_MIN 1e-4f
 #define PF_FLOOR_DB 30.0f
 #define PF_NOTCH_DB 12.0f
-#define PF_NOTCH_WIDTH 4 /* wider than the tracker: the sqrt-Hann sidelobes spread the whine */
 /* Automatic strength: long-term SNR over 300-3400 Hz, about 2 s. */
 #define PF_K0 10
 #define PF_K1 109

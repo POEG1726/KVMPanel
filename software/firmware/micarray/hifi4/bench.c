@@ -14,6 +14,9 @@ static unsigned ccount(void)
 
 #define BLOCK 480
 #define BLOCKS 150
+#ifndef BENCH_STATE_KB
+#define BENCH_STATE_KB 110 /* MICARRAY_GTCRN needs 290 KB, outside DRAM1 */
+#endif
 
 int main(int argc, char **argv)
 {
@@ -24,7 +27,7 @@ int main(int argc, char **argv)
 		{ 1, 1, 40, MICARRAY_LAYOUT_KEY3_REF },
 	};
 	static const char *names[] = { "raw", "dir s0", "dir s40", "dir auto ref" };
-	static char state[110 * 1024] __attribute__((section(".dram1.bss"), aligned(16)));
+	static char state[BENCH_STATE_KB * 1024] __attribute__((section(".dram1.bss"), aligned(16)));
 	if (micarray_state_size() > sizeof(state))
 		return 1;
 	void *m = state;
