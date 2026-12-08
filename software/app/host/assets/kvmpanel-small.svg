@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- The same icon simplified for 16-32 px: no pointer, thicker lines. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.55" stop-color="#0EA5E9"/>
+      <stop offset="1" stop-color="#7C3AED"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="31" height="31" rx="7" fill="url(#bg)"/>
+  <rect x="4" y="6" width="24" height="16" rx="3" fill="#FFFFFF"/>
+  <rect x="14" y="22" width="4" height="3" fill="#FFFFFF"/>
+  <rect x="9" y="24.5" width="14" height="3" rx="1.5" fill="#FFFFFF"/>
+  <polyline points="7,15 11,15 13.5,10 17,19.5 19.5,13 21,15 25,15" fill="none"
+            stroke="#0B7FC0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

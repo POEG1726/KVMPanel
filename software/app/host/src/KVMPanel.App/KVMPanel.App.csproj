@@ -1,0 +1,50 @@
+<!-- Adapted from Fantec (MIT License, Copyright (c) 2026 Fantec contributors). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>KVMPanel.App</AssemblyName>
+    <RootNamespace>KVMPanel.App</RootNamespace>
+    <DefaultLanguage>zh-CN</DefaultLanguage>
+    <ApplicationIcon>../../assets/kvmpanel.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../../assets/kvmpanel.ico" Link="Assets/kvmpanel.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../assets/kvmpanel-256.png" Link="Assets/kvmpanel-256.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" />
+    <ProjectReference Include="../KVMPanel.Host.Contracts/KVMPanel.Host.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- 关于 shows which build is installed: the commit (with -dirty for uncommitted changes) and the build time. -->
+  <Target Name="StampBuildId" BeforeTargets="GetAssemblyAttributes">
+    <Exec Command="git describe --always --dirty --abbrev=7 2&gt;nul" WorkingDirectory="$(MSBuildProjectDirectory)" ConsoleToMSBuild="true"
+          IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="KVMPanelCommit" />
+      <Output TaskParameter="ExitCode" PropertyName="KVMPanelGitExit" />
+    </Exec>
+    <!-- A copy without git history, or no git on the PATH, still builds and says so. -->
+    <PropertyGroup Condition="'$(KVMPanelGitExit)' != '0'">
+      <KVMPanelCommit>no-git</KVMPanelCommit>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>BuildId</_Parameter1>
+        <_Parameter2>$(KVMPanelCommit) $([System.DateTime]::Now.ToString("yyyy-MM-dd HH:mm"))</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>
