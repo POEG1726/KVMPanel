@@ -86,7 +86,7 @@ flowchart LR
 | [Web UI](software/app/web/) | React and TypeScript. Remote console plus a settings window for the whole board. |
 | [API contract](software/app/api/) | OpenAPI and JSON schemas for the HTTP, WebSocket and panel socket messages, with a mock server for frontend work. |
 | [Dashboard](software/app/dashboard/README.md) | C and LVGL 9 on the Linux framebuffer. A separate process that talks to kvmd over a local Unix socket. |
-| [PC agent](software/app/pc-telemetry/README.md) | Native Win32 C. Samples hardware sensors and sends them over a vendor HID report; also runs the optional host channel. |
+| [PC agent](software/app/host/README.md) | C#/.NET 10 with a WinUI 3 settings window. Samples hardware sensors and sends them over a vendor HID report; also runs the host channel, panel cards, board settings and USB update. |
 | [STC8 firmware](software/firmware/stc8/README.md) | C for SDCC. Power sequencing, power key gestures, shutdown handshake and in-system updates from the T113. |
 | [AMP firmware](software/firmware/t113-amp/) | Bring-up firmware for the C906 and HiFi4 cores through remoteproc and RPMsg. |
 | [OS](software/os/README.md) | Linux 6.18 with board device trees and patches, U-Boot, a Debian 13 armhf SD image, and a Buildroot initramfs for USB FEL diagnostics. |

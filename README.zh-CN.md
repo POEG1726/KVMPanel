@@ -86,7 +86,7 @@ flowchart LR
 | [网页](software/app/web/) | React 和 TypeScript。远程控制台，以及管理整块板子的设置窗口。 |
 | [接口契约](software/app/api/) | HTTP、WebSocket 和 panel socket 消息的 OpenAPI 与 JSON Schema，附带供前端开发用的 mock 服务。 |
 | [副屏](software/app/dashboard/README.md) | C 和 LVGL 9，运行在 Linux framebuffer 上。独立进程，通过本地 Unix socket 与 kvmd 通信。 |
-| [电脑端程序](software/app/pc-telemetry/README.md) | 原生 Win32 C。采集硬件传感器，经厂商 HID 报告发送，同时运行可选的主机通道。 |
+| [电脑端程序](software/app/host/README.md) | C#/.NET 10，设置窗口为 WinUI 3。采集硬件传感器，经厂商 HID 报告发送，同时运行主机通道、副屏卡片、板端设置和 USB 升级。 |
 | [STC8 固件](software/firmware/stc8/README.md) | SDCC 下的 C。负责上电时序、电源键手势、关机握手，以及由 T113 发起的在线升级。 |
 | [AMP 固件](software/firmware/t113-amp/) | C906 和 HiFi4 核的启动固件，经 remoteproc 和 RPMsg 通信。 |
 | [系统](software/os/README.md) | Linux 6.18 加本板设备树和补丁、U-Boot、Debian 13 armhf SD 镜像，以及用于 USB FEL 诊断的 Buildroot initramfs。 |

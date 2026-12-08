@@ -6,22 +6,22 @@
 
 核对日期 2026-12-08。
 
-- 用户要求：设置窗口按 Fantec 风格全面重写（WinUI 3 侧边栏单窗口），上位机后端一起换成 Fantec 同栈的 C#/.NET 10，能从 `D:\MyProj\Fantec` 直接抄的就抄（MIT，复制的文件头注明出处）。设计见 [C# 重写设计](docs/superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)，代码在 `software/app/host/`。
-- 已在 `main`：骨架和协议（8f78d1a）、`HostBclk`（d860465）、设置存储（注册表值名沿用旧版）、Basalt 启动命令规则和命名管道服务端（c0cb98b，`dotnet test` 14 项通过）。Host 外壳（`src/KVMPanel.Host/`：从 Fantec.Tray 抄的 `Native.cs`、托盘 `Tray.cs`、`Program.cs`、`HostRuntime.cs`）已写，要等下面几个分支合入才能编译。
-- 进行中（Orca 运行 `run_d3d4f701db81`，worker 不提交，主代理验证后提交并合入）：T1 传感器和 `--once`（`.worktrees/host-telemetry`）、T2 USB 链路、卡片、板端 RPC 和升级（`.worktrees/host-usb`）、T3 本地 LLM、AI 配额和媒体（Qwen，`.worktrees/host-services`）、T5 WinUI 窗口（`.worktrees/host-app`）。任务说明在 `build/specs/`（不提交）。T4 BCLK（编译开关默认关，只做模拟测试）还没派。
-- 剩余：合入后接 `HostRuntime` 的显示器列表、配额快照类型和 BCLK；AOT 发布 Host 和 App；`--once` 与旧 exe 对照；App `--demo --shots` 看图；App 与 Host 走管道联调；通过后删 `software/app/pc-telemetry/` 并改 README、`software/app/api/host-agent.md`。实板 USB 和真实 BCLK 写入都没法在本机验证。
-- 接手入口：`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`；各工作树的 worker 报告在 Orca 里。
+- 用户要求：设置窗口按 Fantec 风格全面重写（WinUI 3 侧边栏单窗口），上位机后端一起换成 Fantec 同栈的 C#/.NET 10，能从 `D:\MyProj\Fantec` 直接抄的就抄（MIT，复制的文件头注明出处，清单在 `software/app/host/THIRD-PARTY-NOTICES.md`）。设计见 [C# 重写设计](docs/superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)。
+- 状态：已完成并合入 `main`（T1 传感器 e6fb367、T5 窗口 75f7612、T2 USB 5ea5c9c、T4 BCLK 3c7450b、T3 服务 d6ed987、Host 外壳 91468cd、图标 1fbba3b），旧 `software/app/pc-telemetry/` 已删。互斥量 `Local\KVMPanelTelemetry`、窗口类和注册表 `HKCU\Software\KVMPanel\Telemetry` 沿用旧版，旧版设置直接可用。
+- 已验证（本机，无板）：`dotnet test KVMPanel.Host.slnx` 307 项通过；默认和 `-p:KVMPanelBclkControl=true` 两种构建 0 警告；AOT 发布 Host 8.5 MB、App 8.7 MB（发布目录 `build/host`，不提交）；`--once` 与旧 exe 对照 333 项指标 id、标签、顺序一致、无 BOM；`build/pipe_probe.ps1` 收到 6 个回复和 status 事件；App 连 Host 显示实时数据；第二次启动 72 ms 退出；`app.quit` 正常退出；无崩溃事件。
+- 剩余：实板 USB（卡片发布、板端 RPC、宿主登录、Download/COMM 升级）；真实 BCLK 写入（默认不编译，已停用）；需管理员的传感器；真实 Basalt 上的本地 LLM 启动和加载。
+- 接手入口：[上位机说明](software/app/host/README.md)（构建、发布、运行、管道协议）；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
 
 ## Dashboard 本地 LLM 卡片（AI 页）
 
 核对日期 2026-12-08。
 
-- 链路：`software/app/pc-telemetry/local_llm.c`（WinHTTP 每秒读 Basalt `/health`，在线时再读 `/metrics`、`/slots`；`local_llm_build` 是纯函数，加载计时在 `poll_worker`）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `lvgl/llm_view.c`。按钮：副屏 `llm_control`（start/load）→ kvmd `queue_llm` → `dashboard.publish` 回复 `llm_action` → 上位机 `local_llm_action`（start 跑注册表 `HKCU\Software\KVMPanel\Telemetry` 的 `BasaltStart`，由设置窗口「Basalt 启动命令」写入；load 发 `POST /v1/load`，带设置窗口「默认模型」存的 `BasaltModel`）→ `llm_ack`。上位机在线时读 `/v1/models` 记模型列表；Start 后由 `follow_start` 在 Basalt 不再加载时补发默认模型的加载（Basalt 非 lazy 时会先自动加载配置里的第一个模型）。卡片 `next_model` 是将拉起的模型。Mock 初始离线，点启动后变 generating。
+- 链路（2026-12-08 起上位机换成 C# 版，本地 LLM 在 `software/app/host/src/KVMPanel.Host.Core/Services/LocalLlm.cs`，逻辑照搬；下面的 C 文件和函数名是旧版的）：旧 `local_llm.c`（WinHTTP 每秒读 Basalt `/health`，在线时再读 `/metrics`、`/slots`；`local_llm_build` 是纯函数，加载计时在 `poll_worker`）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `lvgl/llm_view.c`。按钮：副屏 `llm_control`（start/load）→ kvmd `queue_llm` → `dashboard.publish` 回复 `llm_action` → 上位机 `local_llm_action`（start 跑注册表 `HKCU\Software\KVMPanel\Telemetry` 的 `BasaltStart`，由设置窗口「Basalt 启动命令」写入；load 发 `POST /v1/load`，带设置窗口「默认模型」存的 `BasaltModel`）→ `llm_ack`。上位机在线时读 `/v1/models` 记模型列表；Start 后由 `follow_start` 在 Basalt 不再加载时补发默认模型的加载（Basalt 非 lazy 时会先自动加载配置里的第一个模型）。卡片 `next_model` 是将拉起的模型。Mock 初始离线，点启动后变 generating。
 - 副屏 AI 页只做横屏，字体是 `lvgl/fonts` 里的 Geist（字表很窄，换文案前看 [字体说明](software/app/dashboard/lvgl/fonts/README.md)）。加载完成弹窗由副屏在状态从 `loading` 变为在线时触发，耗时取 `load_s`；之前见过 `asleep` 时标题换成「MODEL AWAKE」，从 `asleep` 直接变为在线时不显示耗时（Basalt 唤醒也报 loading，但常短于 1 秒轮询）。Basalt 没有卸载进度，没做。
-- 已验证：`pc-telemetry\test.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating、idle（含 4 个 slot 和专家），`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline，`--action start` 用临时注册表命令验证了离线启动（已删掉该值）；默认模型用 `build/fake_basalt.py`（不提交，WSL 里跑 `python3 fake_basalt.py 日志 端口 [boot]`，Windows 上的 Python 在本机不能监听端口）配 `local_llm_test.exe --action load|start [秒数]` 验证了请求体和启动后补换；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 98 项；副屏原生、ARM 构建无警告。截图夹具在 `build/dashboard-shot`（不提交，`shot` 的参数 `wait:毫秒 输出.ppm` 推进虚拟时钟截动画帧）。
+- 已验证（C 旧版；C# 版只跑了 `LocalLlmTests` 单元测试，Basalt 实测待重做）：`pc-telemetry\test.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating、idle（含 4 个 slot 和专家），`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline，`--action start` 用临时注册表命令验证了离线启动（已删掉该值）；默认模型用 `build/fake_basalt.py`（不提交，WSL 里跑 `python3 fake_basalt.py 日志 端口 [boot]`，Windows 上的 Python 在本机不能监听端口）配 `local_llm_test.exe --action load|start [秒数]` 验证了请求体和启动后补换；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 98 项；副屏原生、ARM 构建无警告。截图夹具在 `build/dashboard-shot`（不提交，`shot` 的参数 `wait:毫秒 输出.ppm` 推进虚拟时钟截动画帧）。
 - 注意：kvmd 的 schema 不允许多余字段，上位机和板端要一起更新。
 - 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过（唤醒弹窗也只用夹具看过，真实 idle-sleep 唤醒待看），卸载模型时用 `local_llm_test.exe --live` 核对。
-- 接手入口：[上位机卡片](software/app/pc-telemetry/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
+- 接手入口：[上位机卡片](software/app/host/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
 
 ## USB/IP 远程设备透传
 

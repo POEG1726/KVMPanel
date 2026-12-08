@@ -18,7 +18,7 @@ cargo run --manifest-path software/app/ipkvm/Cargo.toml -- --sim \
 
 正式 Windows 上位机的设备发现、指标清单和实施顺序见 [遥测采集计划](../../../docs/superpowers/specs/2026-11-23-pc-telemetry-design.md)。
 
-[Windows 采集器](../pc-telemetry/README.md) 沿用 HID Output report 3。支持批量 `id=value`、会话心跳和设备名，也兼容原有单项报告。新版会话按采样周期判断缺样，支持低频采集、多个 GPU、磁盘和网卡。动态设备指标通过现有 panel socket 的 `telemetry` 消息上报。
+[Windows 采集器](../host/README.md) 沿用 HID Output report 3。支持批量 `id=value`、会话心跳和设备名，也兼容原有单项报告。新版会话按采样周期判断缺样，支持低频采集、多个 GPU、磁盘和网卡。动态设备指标通过现有 panel socket 的 `telemetry` 消息上报。
 
 `board` 每秒上报板子自身状态，PC 遥测离线时也继续发送。`pc_power_on` 读取 PE12 后才短按 PE3，电源灯亮或刚发过开机脉冲时返回 `pc_on`，读不到灯时返回 `device_unavailable`。副屏用 `metric_catalogue` 获取已知字段，包括隐藏项。 [副屏程序](../dashboard/README.md)
 

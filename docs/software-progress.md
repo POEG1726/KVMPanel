@@ -10,7 +10,7 @@
 
 - **OCR 级联升级规则（WSL）**。`bench.py --escalate` 加逐字最低概率和难行模式两类规则及 `--prefer-fallback`。`min(0.5)` 只升级 9.8% 的行，3 元组 F1 从 95.8 到 96.5，耗时和原规则相同；没有规则能比 tiny 检测 + small 识别明显更快地达到 97.3，选择不变。板上太慢时可退到 `min(0.5)` 级联。 [级联升级规则](../software/ocr-bench/README.md#级联升级规则2026-12-08)
 
-- **Dashboard 本地 LLM 卡片（AI 页）**。Windows 上位机每秒读本机 Basalt（`KVMPANEL_LLM_URL`，默认 `http://127.0.0.1:8080`）的 `/health`，模型在线时再读 `/metrics`、`/slots`，随卡片快照发 `llm`：服务离线、在线没模型、加载中、休眠，或模型在线时的解码/预填速度、60 秒解码曲线、阶段文字、4 个 slot 的状态/速度/上下文、专家驻留和专家图，以及上位机计时的加载耗时 `load_s`。kvmd 按 6 秒超时保存。副屏 AI 页照 Basalt 网页重做（Geist 字体，只做横屏）：解码大字和曲线、SLOTS 横向卡片列表、专家图，底部按 Codex/Claude 分卡片的额度；停机状态是大标题、大按钮和加载圆环，加载完成弹出耗时卡片（Basalt 区域先留空，3 秒后弹窗淡出、内容淡入），从 Basalt 休眠唤醒时同样弹「MODEL AWAKE」（看到唤醒的加载过程才带耗时）。离线时可点「Start Basalt」（命令在上位机设置窗口的「Basalt 启动命令」里填，存注册表 `BasaltStart`），未加载时点「Load model」（`POST /v1/load`），走 `llm_control` → kvmd 排队 → 上位机确认。多模型：上位机在线时读 `/v1/models`，设置窗口「默认模型」从中选（存 `BasaltModel`），Load 和离线 Start 都用它；Start 后 Basalt 若先自动加载了别的模型，上位机等它加载完再换成默认模型；卡片的 `next_model` 让副屏在离线/未加载画面上显示将拉起的模型。Basalt 不提供卸载进度，没做。已验证：MSVC 严格构建、`local_llm_test` 夹具（含 slot 和专家）、本机 Basalt 实测 generating/idle 卡片和端口不通的 offline，注册表启动命令用临时测试命令验证了离线启动；默认模型在 WSL 假 Basalt 上验证了 Load 的请求体（列出/未列出/未设置）和 Start 后先加载首个模型再补换默认模型，设置窗口列表来自本机真实 Basalt；kvmd 库测试 126 项和全部集成测试（另 1 项 `mcp::image` 是 WSL 缺 libturbojpeg 的既有失败），Mock 98 项，副屏原生和 ARM 构建无警告，临时 LVGL 截图夹具看了生成、离线（有/无命令）、未加载、加载中和加载完成弹窗的动画帧，以及休眠→在线、休眠→加载中→在线两种唤醒弹窗。没在真实 Basalt 上点过启动和加载，真实多模型切换未测（本机只配了一个模型）；实板 USB 未测；面板上的字号和动画流畅度没看过；没在真实的 unloaded/loading 状态下核对 Basalt 返回（只用夹具）。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片) · [协议](../software/app/api/host-agent.md) · [副屏](../software/app/dashboard/README.md)
+- **Dashboard 本地 LLM 卡片（AI 页）**。Windows 上位机每秒读本机 Basalt（`KVMPANEL_LLM_URL`，默认 `http://127.0.0.1:8080`）的 `/health`，模型在线时再读 `/metrics`、`/slots`，随卡片快照发 `llm`：服务离线、在线没模型、加载中、休眠，或模型在线时的解码/预填速度、60 秒解码曲线、阶段文字、4 个 slot 的状态/速度/上下文、专家驻留和专家图，以及上位机计时的加载耗时 `load_s`。kvmd 按 6 秒超时保存。副屏 AI 页照 Basalt 网页重做（Geist 字体，只做横屏）：解码大字和曲线、SLOTS 横向卡片列表、专家图，底部按 Codex/Claude 分卡片的额度；停机状态是大标题、大按钮和加载圆环，加载完成弹出耗时卡片（Basalt 区域先留空，3 秒后弹窗淡出、内容淡入），从 Basalt 休眠唤醒时同样弹「MODEL AWAKE」（看到唤醒的加载过程才带耗时）。离线时可点「Start Basalt」（命令在上位机设置窗口的「Basalt 启动命令」里填，存注册表 `BasaltStart`），未加载时点「Load model」（`POST /v1/load`），走 `llm_control` → kvmd 排队 → 上位机确认。多模型：上位机在线时读 `/v1/models`，设置窗口「默认模型」从中选（存 `BasaltModel`），Load 和离线 Start 都用它；Start 后 Basalt 若先自动加载了别的模型，上位机等它加载完再换成默认模型；卡片的 `next_model` 让副屏在离线/未加载画面上显示将拉起的模型。Basalt 不提供卸载进度，没做。已验证：MSVC 严格构建、`local_llm_test` 夹具（含 slot 和专家）、本机 Basalt 实测 generating/idle 卡片和端口不通的 offline，注册表启动命令用临时测试命令验证了离线启动；默认模型在 WSL 假 Basalt 上验证了 Load 的请求体（列出/未列出/未设置）和 Start 后先加载首个模型再补换默认模型，设置窗口列表来自本机真实 Basalt；kvmd 库测试 126 项和全部集成测试（另 1 项 `mcp::image` 是 WSL 缺 libturbojpeg 的既有失败），Mock 98 项，副屏原生和 ARM 构建无警告，临时 LVGL 截图夹具看了生成、离线（有/无命令）、未加载、加载中和加载完成弹窗的动画帧，以及休眠→在线、休眠→加载中→在线两种唤醒弹窗。没在真实 Basalt 上点过启动和加载，真实多模型切换未测（本机只配了一个模型）；实板 USB 未测；面板上的字号和动画流畅度没看过；没在真实的 unloaded/loading 状态下核对 Basalt 返回（只用夹具）。 [上位机卡片](../software/app/host/README.md#usb-dashboard-卡片) · [协议](../software/app/api/host-agent.md) · [副屏](../software/app/dashboard/README.md)
 
 - **HiFi4 本地 SRAM 探针**。独立固件 `software/firmware/hifi4-sramtest` 只在 IRAM 前 16 KB 运行，数据、栈和结果放 `dsp_data` 非缓存页，只经两条带标签的访存指令碰 DRAM0/DRAM1：测边界地址和 1 KiB 扫描的存在性、异常、唯一图案别名、显式镜像对和走 1/走 0。每次访问前记步骤、访问后加心跳；板上 `sram-test.sh` 卡死时经 remoteproc 停核，给出手动 runstall/RST_DSP 方法和 `--skip-above` 重跑。已验证：GCC 构建与段布局、ISS 正常/故障/KVEX/跳过四种运行、`decode_test.py` 的镜像/越界/读 0 模型、shellcheck。实板未跑。 [探针说明](../software/firmware/hifi4-sramtest/README.md)
 
@@ -22,7 +22,7 @@
 
 - **WSL 空间整理**。删除今天解压的 `upstream/tina5-sdk`（压缩包在 `sources/donors/tina5-sdk-100ask`）和 9 份旧内核及 U-Boot 副本（未提交改动先归档到 `~/work/KVMPanel/archive/wip-2026-12-07`），以及未被文档引用、近两天没动过的构建目录：`build` 111→47 GB，`upstream` 45→13 GB。`build/debian-standard-clock` 里两个 root 所有的文件（`kvmpanel.img`、`c906-echo.elf`）需用户 `sudo` 删除。
 
-- **SiTime BCLK 调频停用**。2026-12-07 起不再使用。代码保留，由 `KVMPANEL_BCLK_CONTROL` 控制，默认关闭。默认构建不启动 SiTime 监视，不声明 `bclk` 能力，网页隐藏 PC BCLK 状态卡。FCH `cpu.bclk` 读数保留。MSVC 默认构建和 `test.cmd` 夹具通过，开关打开的构建可编译，网页 settings 44 项通过。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **SiTime BCLK 调频停用**。2026-12-07 起不再使用。代码保留，C# 版由 MSBuild 属性 `KVMPanelBclkControl` 控制，默认关闭。默认构建不启动 SiTime 监视，不声明 `bclk` 能力，网页隐藏 PC BCLK 状态卡。FCH `cpu.bclk` 读数保留。C# 默认构建和开关打开的构建都无警告，开关打开时的模拟测试通过；网页 settings 44 项通过。 [BCLK 说明](../software/app/host/README.md#ms-7e92-rev-2-bclk)
 
 - **四麦克风采集**。Key 板 4 颗 ICS-41351 经 DATA0（PB11）和 DATA1（PB10）接入，ALSA 采集 4 通道。`kvmd` 每包发 30 帧给 HiFi4，HiFi4 四路平均后送 UAC2。Core U6 按不贴处理。DTB 反编译比对、HiFi4 交叉构建、主机混音测试和 `kvmd` 全部测试通过。通道顺序和录音效果待实板。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 
@@ -30,17 +30,17 @@
 
 - **2026-12-07 PCB2 网表适配**。归档 Core 和 Key 板原理图与网表。电源键、复位键改为 PE3、PE13（GPIO 131、141）。SGM3851A 的 CTRL、EN_VO3 改回 PD12、PD13，修正旧设备树的对调。位号和接线说明已同步。四份 DTB 比对只有 SGM3851A 引脚变化。实板待测。 [硬件归档](../hardware/README.md#2026-12-07-pcb2-版本)
 
-- **MS-7E92 Rev 2 Direct OC 读回修正**。实板 CLI 在 BIOS 102 MHz 时两次读到 `SELECT=0xC8`、分频图像 `32000000`。Windows 在已知 Direct OC 状态留空 CPU 外频并拒绝软件写入，HID 公布原因。MSVC x64 构建、假端口和 HID 夹具通过。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **MS-7E92 Rev 2 Direct OC 读回修正**。实板 CLI 在 BIOS 102 MHz 时两次读到 `SELECT=0xC8`、分频图像 `32000000`。Windows 在已知 Direct OC 状态留空 CPU 外频并拒绝软件写入，HID 公布原因。MSVC x64 构建、假端口和 HID 夹具通过。 [BCLK 控制](../software/app/host/README.md#ms-7e92-rev-2-bclk)
 
-- **MS-7E92 Rev 2 SiTime 控制核心**。实现 SMBIOS 与 eCLK1 门槛、Nuvoton EC 间接访问、CPU 分频编码、读回及回滚。MSVC x64 严格构建和假端口测试通过。目标 PC 与实际输出待授权验证。 [BCLK 控制](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **MS-7E92 Rev 2 SiTime 控制核心**。实现 SMBIOS 与 eCLK1 门槛、Nuvoton EC 间接访问、CPU 分频编码、读回及回滚。MSVC x64 严格构建和假端口测试通过。目标 PC 与实际输出待授权验证。 [BCLK 控制](../software/app/host/README.md#ms-7e92-rev-2-bclk)
 
-- **Windows BCLK 设置与自动模式**。托盘和设置支持手动目标、快捷加减、会话授权、渐变及三档自动切换。MSVC x64 严格构建，模拟 EC、自动策略和独立 HID/WinUSB 夹具已通过。界面运行、实机读写及自动回退待用户授权。 [操作入口](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk)
+- **Windows BCLK 设置与自动模式**。托盘和设置支持手动目标、快捷加减、会话授权、渐变及三档自动切换。MSVC x64 严格构建，模拟 EC、自动策略和独立 HID/WinUSB 夹具已通过。界面运行、实机读写及自动回退待用户授权。 [操作入口](../software/app/host/README.md#ms-7e92-rev-2-bclk)
 
 - **BCLK 板端只读状态**。Windows 通过原有 HID 公布缓存，网页按 `panel` 权限手动读取，MCP `host_info` 按 `observe` 权限返回同一结构。Windows HID 分片、板端 HTTP 权限与离线响应、MCP、Mock 84 项及网页 187 项通过。全量 Rust 133 项通过，现有 MJPEG 帧率用例 1 项失败，在接入前的基线复现。实体 USB 待联调。 [主机端协议](../software/app/api/host-agent.md)
 
 - **升级期间独占 USB0**。USB0 在普通组合和两端点 WinUSB 维护接口之间切换，网口安装时解绑整个控制器。可写虚拟盘阻止切换；中断、校验失败和成功退出后恢复原组合及只读介质。ARM QEMU 已验证高速枚举、USB 进程终止后的恢复、网络应用升级和系统新槽确认前后的 USB 状态。 [板端维护模式](../software/os/debian/usb-update.md)
 
-- **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/pc-telemetry/README.md#downloadcomm-usb-升级)
+- **Windows 高速 USB 更新入口**。Download/COMM 经 HID 认证后重新枚举为 WinUSB，上位机确认物理端口、高速链路和双向 512 字节端点，发送 256 KiB 块并校验 CRC32、SHA-256。MSVC x64 严格构建、协议自测和上位机自测通过。Windows 实板绑定及吞吐待测。 [上位机说明](../software/app/host/README.md#downloadcomm-usb-升级)
 
 - **标准外设 PLL 与 DDR3-1600**。改用 600/1200/800 MHz 外设 PLL、200/100 MHz AHB/APB0、1.5 Mbaud UART0，普通组合 DTB 的 C906/HiFi4 目标 1008/600 MHz。SD/FEL、独立 792 MHz 恢复 SPL、Linux zImage 与四份 DTB 已构建；ARM QEMU 中新镜像服务和默认 USB 配置通过。时钟、训练和物理远端核吞吐待实板。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
@@ -52,13 +52,13 @@
 
 - **原 UART0 4 Mbaud 启动配置（已被标准 PLL 方案取代）**。核对 SPL 分频、SD/FEL U-Boot、四份 DTB 和 Buildroot 串口配置，另建 115200 恢复配置。共享 PLL 和整板外设待实板复测。 [时钟树](linux-6.18.md#t113-i-时钟与-uart0)
 
-- **原 Windows AUX 串口升级入口（已由 WinUSB 取代）**。托盘可选 CH343K 串口与本地包，初版使用 4 Mbaud 和分块 CRC32，现行调试配置为 1.5 Mbaud，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/pc-telemetry/README.md)
+- **原 Windows AUX 串口升级入口（已由 WinUSB 取代）**。托盘可选 CH343K 串口与本地包，初版使用 4 Mbaud 和分块 CRC32，现行调试配置为 1.5 Mbaud，校验整包 SHA-256。MSVC x64 构建与伪串口登录、重传和断线测试通过。 [上位机](../software/app/host/README.md)
 
 - **Debian SSH**。镜像包含 Dropbear 服务端和 OpenSSH 客户端。在 ARM QEMU 中已验证电脑使用密码登录模拟板，以及模拟板使用密钥登录 SSH 服务器。 [入口](../software/os/debian/README.md#ssh-登录)
 
 - **T113-i CPU DVFS 离线实现**。独立 DTB 接入 Tina 六个 OPP、SID 分档、PE16 PWM7 和调压接管，按标注阻值配置 200 kHz、1.05 V 启动目标和 8 ms 调压等待。ARM 内核、模块、四份 DTB、相关绑定和 81 个分档逻辑用例通过。常规 DTB 的 PWM 控制器继续禁用。 [DVFS 配置与验证](linux-6.18.md#cpu-dvfs)
 
-- **Windows 上位机卡片数据**。通过共用 USB HID 发布 Codex 和 Claude Code 配额、应用资源、系统媒体及封面，处理副屏播放操作。Windows x64 全量构建和主机通道自测通过，配额和媒体使用合成样本验证，应用资源用本机进程夹具验证。实板 USB、订阅账户与播放器待联调。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片)
+- **Windows 上位机卡片数据**。通过共用 USB HID 发布 Codex 和 Claude Code 配额、应用资源、系统媒体及封面，处理副屏播放操作。Windows x64 全量构建和主机通道自测通过，配额和媒体使用合成样本验证，应用资源用本机进程夹具验证。实板 USB、订阅账户与播放器待联调。 [上位机卡片](../software/app/host/README.md#usb-dashboard-卡片)
 
 - **Dashboard 滑页与卡片**。主页显示本地时间和 PC 状态，新增 AI 配额、应用占用、媒体页及顺序固定在末尾的设置入口。原生和 ARM 构建以及无屏手势和卡片模拟通过。板端接收 USB 卡片快照并向 Windows 发送媒体操作。 [Dashboard](../software/app/dashboard/README.md)
 
@@ -68,17 +68,17 @@
 
 - **机箱物理按键**。E12 阻值已同步到硬件分配表、STC 1.3 窗口和 `kvmd` 比例窗口。GPADC 满量程码可确认松开，保留已学基准。SDCC、WSL ARM 静态 `kvmd` 及网页构建通过。模拟通过 Rust 57 项单测及 54 项集成、Mock 81 项、网页 181 项、HTTP 22 个 MCP 工具、可写 ADC 文件截幅与急停、无屏副屏，以及 STC 状态机和 ISP 回归。实板待测新阻值对应的 ADC 读数、窗口余量、STC 手势、FUNC 短长按手感和急停。 [T113 说明](../software/app/ipkvm/README.md#机箱物理按键) · [STC 说明](../software/firmware/stc8/README.md)
 
-- **MCP 服务离线实现**。板端提供标准 Streamable HTTP、22 个工具、分权限密钥、审计和网页及副屏急停。Windows 上位机通过厂商 HID 提供窗口和显示器信息、受限剪贴板和共享盘安全弹出。Rust、Mock、网页测试与 Windows x64、WSL ARM 构建通过。全部工具通过原生及 ARM Linux 来宾 HTTP 模拟。MCP Inspector 和无屏副屏验证通过。 [板端验证](../software/app/ipkvm/README.md#mcp-服务) · [上位机验证](../software/app/pc-telemetry/README.md#mcp-主机端通道)
+- **MCP 服务离线实现**。板端提供标准 Streamable HTTP、22 个工具、分权限密钥、审计和网页及副屏急停。Windows 上位机通过厂商 HID 提供窗口和显示器信息、受限剪贴板和共享盘安全弹出。Rust、Mock、网页测试与 Windows x64、WSL ARM 构建通过。全部工具通过原生及 ARM Linux 来宾 HTTP 模拟。MCP Inspector 和无屏副屏验证通过。 [板端验证](../software/app/ipkvm/README.md#mcp-服务) · [上位机验证](../software/app/host/README.md#mcp-主机端通道)
 - **MCP 人工输入优先设置**。网页可设置优先开关及 1–60 秒交还等待，默认开启及两秒。原生模拟验证默认拦截与到期放行、关闭后输入交错、急停仍生效和 `host_status` 返回设置。Rust 104 项、Mock 80 项、网页构建及 181 项测试通过。实板键鼠交错待测。 [接口与默认值](../software/app/api/README.md#mcp)
 - **全志 DDR PHY ZQ 寄存器对照**。离线核对 R528、D1、V853 与 T113 Tina SPL 的 ZQ 写入，复核 D1 板级配置、Centauri Boot0 的 ZQ 参数和全志公开手册。已追出 H3 六个半字节到三个 ZQDR 的校准路径，并核对 T113-i 的 DX0/DX1 引脚和 240 Ω ZQ 参考。 [ZQ 查证](../software/os/vendor/tina/README.md#主控-zq-编码查证)
 - **SDC0、RGMII 与 DDR3 颗粒驱动配置**。SD 启动的 SPL、U-Boot 和 Linux 将 SDC0 设为 Level 3（典型 45 Ω，PCB2 已改 Level 2，见上），RGMII 的 PG 引脚设为 `drive-strength = <40>`。SD/FEL SPL 启用主控读端 ODT，三星 DDR3 用 `MR1=0x40` 选 40 Ω 输出和 120 Ω RTT_NOM。SD/FEL U-Boot 与三份板级 DTB 构建通过，核对了 SPL 指令和 DTB 属性。实板待复测。 [启动配置](../software/os/u-boot/README.md) · [板级设备树](linux-6.18.md#触摸sd-和-gpio)
-- **Windows 遥测缺值保留**。已知指标缺测时上报 `null`，副屏保留行并显示 `—`。Windows x64 构建、本机 BCLK 和 DRAM 有无读取组件的探测、HID 编码模拟及板端缺值恢复测试通过。实板 USB 待测。 [遥测协议](../software/app/pc-telemetry/README.md#usb-与-panel)
-- **Windows Ryzen DRAM 带宽**。通过已有 SMU 表独立采集实际读写流量，Panel 使用 B/s。Windows x64 构建、板端 Panel 测试及 9950X3D 顺序读写负载验证通过，实板 USB、9800X3D 和 5600X 待复测。 [带宽来源与验证](../software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
-- **Windows Ryzen BCLK**。从 FCH 内部 PLL 读取超频参考频率。Windows x64 构建及 9950X3D 实测通过，读到 100 MHz。板端 Panel 测试通过，实板 USB、其它主板和非默认频率待测。 [BCLK 采集](../software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
+- **Windows 遥测缺值保留**。已知指标缺测时上报 `null`，副屏保留行并显示 `—`。Windows x64 构建、本机 BCLK 和 DRAM 有无读取组件的探测、HID 编码模拟及板端缺值恢复测试通过。实板 USB 待测。 [遥测协议](../software/app/host/README.md#usb-与-panel)
+- **Windows Ryzen DRAM 带宽**。通过已有 SMU 表独立采集实际读写流量，Panel 使用 B/s。Windows x64 构建、板端 Panel 测试及 9950X3D 顺序读写负载验证通过，实板 USB、9800X3D 和 5600X 待复测。 [带宽来源与验证](../software/app/host/README.md#cpu-和-dimm-硬件读数)
+- **Windows Ryzen BCLK**。从 FCH 内部 PLL 读取超频参考频率。Windows x64 构建及 9950X3D 实测通过，读到 100 MHz。板端 Panel 测试通过，实板 USB、其它主板和非默认频率待测。 [BCLK 采集](../software/app/host/README.md#cpu-和-dimm-硬件读数)
 - **板端 Dashboard 与指标选择**。LVGL framebuffer 程序接入 `kvmd` 的 `board`、`telemetry` 和指标清单。主机离线时显示板子状态，支持 PE12 检查后的短按开机、四方向旋转、逐项显隐和息屏唤醒。通过 Rust、Mock、网页测试、ARM 静态构建和原生及 ARM/QEMU 无屏测试。Debian 镜像已加入 Dashboard 服务和 WS2812 内核。 [Dashboard](../software/app/dashboard/README.md) · [镜像](../software/os/debian/README.md)
-- **Windows CPU 与 DIMM 硬件读数**。支持指定 Ryzen SMU 表的核心温度、时钟域、供电读数、功耗限值和物理核心倍频。DDR5 SPD5118 温度及支持的 PMIC 告警、功率和六路电压接入 SMBus。Windows x64 构建通过，9950X3D 与两条 DIMM 实测，并核对 PMIC ADC 恢复。 [采集器与支持范围](../software/app/pc-telemetry/README.md#cpu-和-dimm-硬件读数)
+- **Windows CPU 与 DIMM 硬件读数**。支持指定 Ryzen SMU 表的核心温度、时钟域、供电读数、功耗限值和物理核心倍频。DDR5 SPD5118 温度及支持的 PMIC 告警、功率和六路电压接入 SMBus。Windows x64 构建通过，9950X3D 与两条 DIMM 实测，并核对 PMIC ADC 恢复。 [采集器与支持范围](../software/app/host/README.md#cpu-和-dimm-硬件读数)
 - **WS2812 板级驱动**。组合 DTB 接入 PG13 的硬件 LEDC 和四颗独立 RGB 灯，按 WS2812B-2020-V6 手册设定 GRB 和发送时序。通过 ARM zImage 构建、驱动链接和 LEDC 绑定检查。实板波形及点灯待测。 [WS2812](linux-6.18.md#ws2812)
-- **Windows PC 遥测基础采集**。原生 C 设置窗口和托盘支持调整采样间隔及指标组。Windows x64 构建和本机只读探测通过，验证基础 CPU、内存、磁盘、逐网卡及 GPU 指标。RTX 5090 管理员探测实测核心热点 31.1875 °C、显存结温 40 °C。`kvmd` 批量 HID 遥测接收已通过离线测试和 ARM 静态构建。 [采集器与验证范围](../software/app/pc-telemetry/README.md)
+- **Windows PC 遥测基础采集**。原生 C 设置窗口和托盘支持调整采样间隔及指标组。Windows x64 构建和本机只读探测通过，验证基础 CPU、内存、磁盘、逐网卡及 GPU 指标。RTX 5090 管理员探测实测核心热点 31.1875 °C、显存结温 40 °C。`kvmd` 批量 HID 遥测接收已通过离线测试和 ARM 静态构建。 [采集器与验证范围](../software/app/host/README.md)
 - **T113 硬件 MJPEG 接入**。组合 DTB 启用 VE 和 IOMMU，`kvmd` 使用 Cedrus JPEG 编码并提供软件回退。ARM 内核、DTB、静态应用已构建，VE 和 IOMMU 绑定通过检查。已打包 Debian 镜像并通过 QEMU 用户态冒烟。 [编码说明](linux-6.18.md#jpegmjpeg-编码)
 - **电脑电源灯状态**。板端 `kvmd` 只读 PE12，REST 和 WebSocket 电源状态只包含 `on`。Mock、类型和网页均已同步。通过 `kvmd` 和 Mock 测试、网页构建及测试，实板电源灯读数待测。 [主板控制接线](../software/app/ipkvm/README.md#板端接口)
 - **接口与 Mock**。OpenAPI、WebSocket、panel socket 和本机 Mock 已合入 `main`。Mock 源码和测试已涵盖关闭绝对鼠标时遥测占用独立 IN 端点的规则。 [接口与运行说明](../software/app/api/README.md)
@@ -88,16 +88,15 @@
 - **KVM 网页**。登录、远程控制台、设置、文件和终端工作台已合入 `main`。已有 Chrome 对 Mock 的双语走查，以及 `kvmd --sim` 静态页面、路由和文件往返验证。 [前端验证记录](../software/app/web/README.md)
 - **副屏原型**。LVGL 9、Slint、Qt 6 Quick 的竖屏原型分别在 `feat/panel-proto`、`feat/panel-slint`、`feat/panel-qt`，各带 PC 端帧率和 CPU 记录。 [原型计划](superpowers/plans/2026-11-20-04-panel-prototypes.md)
 - **`kvmd` 后端**。模拟模式、板端服务、Buildroot 打包和新版应用启动失败后的回滚逻辑已实现。已有 ARM 镜像在 QEMU 的 `/api/health` 与 dummy_hcd 冒烟记录。 [后端说明](../software/app/ipkvm/README.md) · [镜像验证](development.md#构建-kvmd-与验证镜像)
+- **上位机 C# 重写**（2026-12-08）。Windows 上位机从 C 换成 C#/.NET 10：`KVMPanel.Host.exe`（托盘、采样、USB、命名管道 `kvmpanel-host-v1`）和 `KVMPanel.App.exe`（WinUI 3 侧边栏单窗口，Fantec 风格）。旧 `software/app/pc-telemetry/` 已删，源码留在 Git 历史。互斥量、窗口类和注册表值沿用旧版。已验证（本机）：`dotnet test` 307 项通过；两种 BCLK 配置构建 0 警告；AOT 发布 Host 8.5 MB、App 8.7 MB；`--once` 与旧 exe 对照 333 项指标 id、标签、顺序一致；管道探针 6 个回复和 status 事件；App 连 Host 显示实时数据；第二次启动 72 ms 退出；`app.quit` 正常退出。未验证：实板 USB（卡片、RPC、升级）、真实 BCLK 写入、需管理员的传感器。 [上位机说明](../software/app/host/README.md) · [重写设计](superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)
 
 ## In Progress
-
-- **上位机 C# 重写**。Windows 上位机后端从 C 换成 C#/.NET 10，设置界面换成 WinUI 3 单窗口（Fantec 风格）。已在 `main`：骨架、管道协议、设置存储和管道服务端（`dotnet test` 通过）。T1 传感器、T2 USB、T3 服务、T5 窗口在 `.worktrees/host-*` 进行中，T4 BCLK 待派。验证通过前旧 `software/app/pc-telemetry/` 仍是在用版本。 [重写设计](superpowers/specs/2026-12-08-host-csharp-rewrite-design.md) · [接手入口](../HANDOFF.md)
 
 - **USB/IP 远程设备透传**。设计和[实施计划](superpowers/plans/2026-12-07-usb-passthrough.md)已定。`main` 已合入：Task 1 USB/IP 报文（3fa71ce）、Task 2 描述符解析和分类（d29b472）、Task 3 端点预算（e28e08b）、Task 4 gadget 脚本 `PASSTHROUGH_DIR`（7f5616e）、Task 5 内核选项和打包（4455dea）、代理的 VHCI 选口和接口授权（5f3f1d5）、Task 8 kvmd 事务式会话和接口（dae28c5）；均为 WSL 单元和集成测试，未上 QEMU 和实板。进行中：Task 6 假 FIDO 服务器（`.worktrees/pt-fakefido`）、Task 7 代理程序（`.worktrees/pt-proxy`）、Task 9 OpenAPI、Mock 和网页（`.worktrees/pt-web`），均由 Codex 当负责人派 Qwen 写；Task 11 FunctionFS 后端由主代理写（`.worktrees/pt-ffs`）。待做：Task 10 QEMU 端到端，之后用 YubiKey 实板验证。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 
-- **USB 上位机与 Dashboard 实板联调**。验证宿主登录改配、USB 重新枚举、实体触屏、真实配额、本地 LLM 卡片和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
+- **USB 上位机与 Dashboard 实板联调**。用 C# 版 `KVMPanel.Host` 验证宿主登录改配、USB 重新枚举、实体触屏、真实配额、本地 LLM 卡片和媒体设备的状态与操作。 [接手入口](../HANDOFF.md)
 
 - **四麦克风实板验证**。验证 3.072 MHz PDM 时钟、四路 PCM 的通道顺序、HiFi4 持续传输和 Windows 录音。外壳装好后录制四路样本，再定滤波和降噪。需要参考麦克风时启用 Core U6，它与 Key U1 同在 DATA1 右时隙，需改 SELECT 或拆掉 U1。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
@@ -115,7 +114,7 @@
 
 - **GTCRN 实板评估**。C 移植和阵列库接入已完成（见已完成），只在合成场景上比过。实板录到显卡噪声和真人语音后：用上位机的「后滤波」切换 GTCRN 与默认 Wiener 对比（Whisper 识别率和试听），定输入增益 `NN_IN_GAIN`（现 +40 dB）和强度对应关系，测实际负载；需要的话再微调模型。 [GTCRN 说明](../software/firmware/gtcrn/README.md#接入阵列库micarray_gtcrn)
 
-- **SiTime BCLK 调频（已停用）**。需要时再用 `KVMPANEL_BCLK_CONTROL=1` 构建。重新启用前先在 MS-7E92 实机核对 Direct OC 提示、HID 空值和拒写，以及分频模式单步、渐变、HWiNFO 并发和自动模式。板端设频还需与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk) [HID 主机端协议](../software/app/api/host-agent.md)
+- **SiTime BCLK 调频（已停用）**。需要时用 `dotnet build software/app/host/src/KVMPanel.Host -p:KVMPanelBclkControl=true` 构建（C# 版只做过模拟测试）。重新启用前先在 MS-7E92 实机核对 Direct OC 提示、HID 空值和拒写，以及分频模式单步、渐变、HWiNFO 并发和自动模式。板端设频还需与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [BCLK 说明](../software/app/host/README.md#ms-7e92-rev-2-bclk) [HID 主机端协议](../software/app/api/host-agent.md)
 
 - **CPU DVFS 实板验证**。待有可用板卡时核对 PE16 接管前的 `VDD_CPU`，确认 eFuse 分档，再测 PWM 波形、调压稳定时间和各档负载稳定性。 [DVFS 实测入口](linux-6.18.md#cpu-dvfs)
 

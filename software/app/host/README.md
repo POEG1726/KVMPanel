@@ -319,9 +319,9 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 
 [PMIC5100 寄存器表](https://studylib.net/doc/28499813/pmic5100-jesd301-2)
 
-## MS-7E92 Rev 2 BCLK 调频（默认不编译）
+## MS-7E92 Rev 2 BCLK
 
-2026-12-07 起不再使用 SiTime BCLK 调频。代码保留在 `Core/Bclk`，只有用 `-p:KVMPanelBclkControl=true` 构建 `KVMPanel.Host` 才会编入。
+SiTime BCLK 调频默认不编译：2026-12-07 起不再使用。代码保留在 `Core/Bclk`，只有用 `-p:KVMPanelBclkControl=true` 构建 `KVMPanel.Host` 才会编入。
 
 **默认构建不编入时**：
 - 不启动 SiTime 监视。
