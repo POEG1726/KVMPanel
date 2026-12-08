@@ -83,7 +83,7 @@
 
 ## In Progress
 
-- **USB/IP 远程设备透传**。设计已写成，待用户确认：USB/IP + VHCI + libusb 导入，`f_hid`（FIDO/HID）和 FunctionFS（其他接口）模块化后端，按 IN/OUT、传输类型、FIFO 和 HID 实例分别计算预算并临时释放非必要功能，事务式切换和断开自动恢复。先做 YubiKey FIDO2/U2F，暂不做 CCID，不改硬件。尚无代码。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
+- **USB/IP 远程设备透传**。设计和[实施计划](superpowers/plans/2026-12-07-usb-passthrough.md)已定。`main` 已合入：Task 1 USB/IP 报文（3fa71ce）、Task 2 描述符解析和分类（d29b472）、Task 3 端点预算（e28e08b）、Task 4 gadget 脚本 `PASSTHROUGH_DIR`（7f5616e）、Task 5 内核选项和打包（4455dea）、代理的 VHCI 选口和接口授权（5f3f1d5）、Task 8 kvmd 事务式会话和接口（dae28c5）；均为 WSL 单元和集成测试，未上 QEMU 和实板。进行中：Task 6 假 FIDO 服务器（`.worktrees/pt-fakefido`）、Task 7 代理程序（`.worktrees/pt-proxy`）、Task 9 OpenAPI、Mock 和网页（`.worktrees/pt-web`），均由 Codex 当负责人派 Qwen 写；Task 11 FunctionFS 后端由主代理写（`.worktrees/pt-ffs`）。待做：Task 10 QEMU 端到端，之后用 YubiKey 实板验证。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 

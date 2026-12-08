@@ -2,6 +2,20 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## USB/IP 远程设备透传
+
+核对日期 2026-12-07。
+
+- 按 [实施计划](docs/superpowers/plans/2026-12-07-usb-passthrough.md) 分 11 个任务推进，设计见 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md)。
+- 已合入 `main`（WSL 单元和集成测试通过，未上 QEMU 和实板）：
+  - Task 1 `src/usbip.rs`、Task 2 `src/usbdesc.rs`、Task 3 `src/passthrough/budget.rs`
+  - Task 4 gadget 脚本的 `PASSTHROUGH_DIR`、Task 5 内核 `USBIP_VHCI_HCD` 和 `kvmpanel-usbproxy` 打包（rusb vendored 静态链接）
+  - 代理的 `vhci.rs`（选口、授权）；Task 8 `src/passthrough.rs`（事务式会话、`/api/usb/passthrough`、kvmd 重启后从 `session.json` 恢复）
+- 进行中（Codex 负责人派 Qwen，Orca 运行 `run_2484c72619be`）：Task 6 `.worktrees/pt-fakefido`、Task 7 `.worktrees/pt-proxy`、Task 9 `.worktrees/pt-web`。主代理写 Task 11 FunctionFS 后端，工作树 `.worktrees/pt-ffs`。
+- 已知限制（Task 11 处理）：多个备用设置复用同一端点地址时 FunctionFS 绑定返回 EINVAL；非零控制端点要拦截；除 HID 0x21 外的类描述符不进 FunctionFS 描述符。
+- WSL 全量测试：`mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 必败；`core.rs` 的 `health_config_permissions_and_usb` 在高负载下偶发超时一次，复跑 5 次均过。
+- 接手入口：Task 6、7、9 的负责人报告「通过」后在对应工作树跑验收命令再提交；全部合入后做 Task 10 QEMU 端到端，再上 YubiKey 实板。
+
 ## MCP OCR 资源对比
 
 核对日期 2026-12-07。
@@ -11,14 +25,6 @@
 - HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
 - 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
 - 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计；不需要实板的是改进级联触发条件。两项都在 [软件进度 TODO](docs/software-progress.md#todo)。
-
-## USB/IP 远程设备透传
-
-核对日期 2026-12-07。
-
-- 设计文档 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md) 待用户确认，尚无代码。用户已定：不改硬件（不加 MCU、不换 STC），USB/IP + VHCI-HCD + libusb，FIDO/HID 用 `f_hid`、其他接口用 FunctionFS，暂不做 CCID，键鼠和大容量存储不透传，先验证 YubiKey FIDO2/U2F。
-- 已在 6.18.64 源码核对：`HIDG_MINORS=4`（现有组合最多用 3 个）；sunxi MUSB 每端点每方向 512 B 单缓冲，共 5 KiB，旧规格「吃满 8 KB」已改正；FunctionFS 控制请求路由、`MAX_ALT_SETTINGS=2`、关闭 ep0 默认解绑整个 gadget（需 `no_disconnect=1`）；VHCI `attach` 只收 `SOCK_STREAM`。
-- 接手入口：用户确认设计后用 writing-plans 写实施计划。
 
 ## GTCRN 降噪移植与阵列库接入
 
