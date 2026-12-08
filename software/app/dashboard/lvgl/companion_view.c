@@ -15,7 +15,7 @@
 enum {
     SHELL = 0x101722, SURFACE = 0x182331, TEXT = 0xf0f6fc,
     MUTED = 0x92a7ba, ACCENT = 0x77ddc2, ALERT = 0xffad76,
-    MAX_QUOTAS = 12, MAX_APPS = 32, COVER_BYTES = 4096, COVER_EDGE = 96
+    MAX_QUOTAS = 12, MAX_APPS = 32, COVER_BYTES = 4096, COVER_EDGE = 96, LLM_POINTS = 60
 };
 
 typedef struct {
@@ -32,6 +32,9 @@ static lv_obj_t *sort_buttons[4], *sort_labels[4];
 static lv_obj_t *media_empty, *media_card, *media_image, *media_title, *media_details;
 static lv_obj_t *media_position, *media_progress, *media_feedback, *play_label;
 static lv_obj_t *media_buttons[3];
+static lv_obj_t *llm_state, *llm_model, *llm_stats, *llm_chart, *llm_info;
+static lv_obj_t *llm_values[2], *llm_notes[2];
+static lv_chart_series_t *llm_series;
 static companion_media_action_fn send_media_action;
 static cJSON *snapshot;
 static QuotaRow quotas[MAX_QUOTAS];
@@ -431,6 +434,116 @@ static void show_media(void)
     show_position();
 }
 
+/** @brief A compact token count such as 164k or 1.2M. */
+static void tokens(char *out, size_t size, double value)
+{
+    if (value >= 1e6)
+        snprintf(out, size, "%.1fM", value / 1e6);
+    else if (value >= 1e3)
+        snprintf(out, size, "%.0fk", value / 1e3);
+    else
+        snprintf(out, size, "%.0f", value);
+}
+
+static void show_rate(unsigned index, double value, bool live, const char *format, const char *idle_note)
+{
+    char line[32] = "-";
+    if (isfinite(value) && value >= 0)
+        snprintf(line, sizeof(line), format, value);
+    change_label(llm_values[index], line);
+    lv_obj_set_style_text_color(llm_values[index], lv_color_hex(live ? TEXT : MUTED), 0);
+    change_label(llm_notes[index], live ? "live" : isfinite(value) ? idle_note : "");
+}
+
+static void show_llm_history(const cJSON *history)
+{
+    const int count = cJSON_GetArraySize(history);
+    double top = 0;
+    for (int i = 0; i < count; ++i)
+        top = fmax(top, cJSON_GetNumberValue(cJSON_GetArrayItem(history, i)));
+    lv_chart_set_axis_range(llm_chart, LV_CHART_AXIS_PRIMARY_Y, 0, (int32_t)fmax(100, ceil(top * 1.1 / 50) * 50));
+    /* newest sample on the left, like the other Dashboard charts */
+    for (int id = 0; id < LLM_POINTS; ++id) {
+        const double v = id < count ? cJSON_GetNumberValue(cJSON_GetArrayItem(history, count - 1 - id)) : NAN;
+        lv_chart_set_series_value_by_id(llm_chart, llm_series, (uint32_t)id,
+                                        isfinite(v) && v >= 0 ? (int32_t)lround(v) : LV_CHART_POINT_NONE);
+    }
+    lv_chart_refresh(llm_chart);
+}
+
+/** @brief Basalt state, speeds and the 60 s decode chart; speeds only while a model is up.
+ *  ASCII separators only: the bundled fonts have no glyph for U+00B7 or U+2014. */
+static void show_llm(void)
+{
+    const cJSON *llm = field(snapshot, "llm");
+    const char *state = text(llm, "state"), *model = text(llm, "model");
+    const bool down = !cJSON_IsObject(llm) || !strcmp(state, "offline") || !strcmp(state, "unloaded") ||
+                      !strcmp(state, "loading") || !strcmp(state, "asleep");
+    char heading[32], detail[200];
+    unsigned color = MUTED;
+    snprintf(detail, sizeof(detail), "%s", *model ? model : !strcmp(state, "loading") ? "Loading model" : "-");
+    if (!cJSON_IsObject(llm)) {
+        snprintf(heading, sizeof(heading), "No data");
+        snprintf(detail, sizeof(detail), "Waiting for the PC companion");
+    } else if (!strcmp(state, "offline")) {
+        snprintf(heading, sizeof(heading), "Offline");
+        snprintf(detail, sizeof(detail), "Basalt is not running");
+    } else if (!strcmp(state, "unloaded")) {
+        snprintf(heading, sizeof(heading), "No model");
+        snprintf(detail, sizeof(detail), "Basalt online, no model loaded");
+    } else if (!strcmp(state, "loading")) {
+        const double percent = number(llm, "load_percent");
+        snprintf(heading, sizeof(heading), isfinite(percent) ? "Loading %.0f%%" : "Loading", percent);
+        color = ALERT;
+    } else if (!strcmp(state, "asleep")) {
+        snprintf(heading, sizeof(heading), "Asleep");
+    } else if (!strcmp(state, "generating")) {
+        snprintf(heading, sizeof(heading), "Generating");
+        color = ACCENT;
+    } else if (!strcmp(state, "reading")) {
+        snprintf(heading, sizeof(heading), "Prefill");
+        color = ACCENT;
+    } else {
+        snprintf(heading, sizeof(heading), "%c%s", state[0] ? state[0] - 'a' + 'A' : '?', state[0] ? state + 1 : "");
+    }
+    change_label(llm_state, heading);
+    lv_obj_set_style_text_color(llm_state, lv_color_hex(color), 0);
+    change_label(llm_model, detail);
+    lv_obj_set_hidden(llm_stats, down);
+    lv_obj_set_hidden(llm_chart, down);
+    lv_obj_set_hidden(llm_info, down);
+    if (down)
+        return;
+
+    show_rate(0, number(llm, "decode_tok_s"), cJSON_IsTrue(field(llm, "decode_live")), "%.1f tok/s", "last request");
+    show_rate(1, number(llm, "prefill_tok_s"), cJSON_IsTrue(field(llm, "prefill_live")), "%.0f tok/s", "last read");
+    show_llm_history(field(llm, "decode_history"));
+
+    char info[160] = "", part[48], used[16], limit[16];
+    const double active = number(llm, "slots_active"), total = number(llm, "slots_total");
+    const double queued = number(llm, "queued"), ttft = number(llm, "ttft_s");
+    const double context = number(llm, "context_tokens"), context_max = number(llm, "context_max");
+    if (isfinite(active) && isfinite(total)) {
+        snprintf(part, sizeof(part), "Slots %.0f/%.0f", active, total);
+        strncat(info, part, sizeof(info) - strlen(info) - 1);
+    }
+    if (isfinite(queued) && queued > 0) {
+        snprintf(part, sizeof(part), "%sQueue %.0f", *info ? "  |  " : "", queued);
+        strncat(info, part, sizeof(info) - strlen(info) - 1);
+    }
+    if (isfinite(ttft)) {
+        snprintf(part, sizeof(part), "%sTTFT %.2f s", *info ? "  |  " : "", ttft);
+        strncat(info, part, sizeof(info) - strlen(info) - 1);
+    }
+    if (isfinite(context) && isfinite(context_max) && context_max > 0) {
+        tokens(used, sizeof(used), context);
+        tokens(limit, sizeof(limit), context_max);
+        snprintf(part, sizeof(part), "%sCtx %s / %s", *info ? "  |  " : "", used, limit);
+        strncat(info, part, sizeof(info) - strlen(info) - 1);
+    }
+    change_label(llm_info, info);
+}
+
 void companion_view_update(const cJSON *message)
 {
     const cJSON *previous = field(snapshot, "media");
@@ -457,6 +570,7 @@ void companion_view_update(const cJSON *message)
     show_applications();
     show_quotas(time(NULL));
     show_media();
+    show_llm();
 }
 
 void companion_view_tick(lv_timer_t *timer)
@@ -489,6 +603,47 @@ void companion_view_create(lv_obj_t *home, lv_obj_t *ai, lv_obj_t *applications,
     lv_obj_set_width(home_media, lv_pct(100));
     lv_label_set_long_mode(home_media, LV_LABEL_LONG_DOT);
     lv_obj_set_hidden(home_media, true);
+
+    lv_obj_t *llm_card = card(ai, LV_FLEX_FLOW_COLUMN, SURFACE);
+    lv_obj_set_flex_align(llm_card, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_t *llm_head = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
+    lv_obj_set_style_pad_all(llm_head, 0, 0);
+    stretch_label(label(llm_head, "Local LLM", TEXT), 1);
+    llm_state = label(llm_head, "", MUTED);
+    llm_model = label(llm_card, "", MUTED);
+    lv_obj_set_width(llm_model, lv_pct(100));
+    lv_label_set_long_mode(llm_model, LV_LABEL_LONG_DOT);
+    llm_stats = card(llm_card, LV_FLEX_FLOW_ROW, SURFACE);
+    lv_obj_set_style_pad_all(llm_stats, 0, 0);
+    static const char *const rate_names[] = {"Decode", "Prefill"};
+    for (unsigned i = 0; i < 2; ++i) {
+        lv_obj_t *column = card(llm_stats, LV_FLEX_FLOW_COLUMN, SURFACE);
+        lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_all(column, 0, 0);
+        lv_obj_set_style_pad_gap(column, 2, 0);
+        lv_obj_set_width(column, 0);
+        lv_obj_set_flex_grow(column, 1);
+        label(column, rate_names[i], MUTED);
+        llm_values[i] = label(column, "", TEXT);
+        lv_obj_set_style_text_font(llm_values[i], &lv_font_montserrat_28, 0);
+        llm_notes[i] = label(column, "", MUTED);
+        lv_obj_set_style_text_font(llm_notes[i], &lv_font_montserrat_16, 0);
+    }
+    llm_chart = lv_chart_create(llm_card);
+    lv_obj_set_size(llm_chart, lv_pct(100), 80);
+    lv_chart_set_type(llm_chart, LV_CHART_TYPE_LINE);
+    lv_chart_set_point_count(llm_chart, LLM_POINTS);
+    lv_chart_set_div_line_count(llm_chart, 3, 0);
+    lv_obj_set_style_bg_color(llm_chart, lv_color_hex(SHELL), 0);
+    lv_obj_set_style_border_width(llm_chart, 0, 0);
+    lv_obj_set_style_line_color(llm_chart, lv_color_hex(SURFACE), LV_PART_MAIN);
+    lv_obj_set_style_line_width(llm_chart, 2, LV_PART_ITEMS);
+    lv_obj_set_style_size(llm_chart, 0, 0, LV_PART_INDICATOR);
+    llm_series = lv_chart_add_series(llm_chart, lv_color_hex(ACCENT), LV_CHART_AXIS_PRIMARY_Y);
+    llm_info = label(llm_card, "", MUTED);
+    lv_obj_set_width(llm_info, lv_pct(100));
+    lv_obj_set_style_text_font(llm_info, &lv_font_montserrat_16, 0);
+    show_llm();
 
     quotas_empty = label(ai, "No AI limits available", MUTED);
     quotas_box = card(ai, LV_FLEX_FLOW_COLUMN, SHELL);

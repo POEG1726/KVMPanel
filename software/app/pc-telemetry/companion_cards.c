@@ -8,6 +8,7 @@
 #include "companion_ui.h"
 #include "ai_quota.h"
 #include "applications.h"
+#include "local_llm.h"
 #include "media.h"
 #include <math.h>
 #include <stdlib.h>
@@ -17,7 +18,7 @@ enum {
     SAMPLE_MS = 1000, QUOTA_REFRESH_MS = 45000, MEDIA_REFRESH_MS = 5000,
     MEDIA_ACTION_CACHE_MS = 10000, COVER_BASE64_MAX = 5464, APPLICATION_LIMIT = 12,
 };
-static BOOL quota_started, applications_started, media_started;
+static BOOL quota_started, applications_started, media_started, llm_started;
 /* After startup these fields are used only by the USB worker. */
 static ULONGLONG next_sample, next_quota, next_media, action_at;
 static cJSON *last_quota, *last_media;
@@ -28,6 +29,7 @@ void companion_cards_start(void)
     quota_started = ai_quota_start();
     applications_started = applications_start();
     media_started = media_start();
+    llm_started = local_llm_start();
 }
 
 void companion_cards_detach(void)
@@ -41,6 +43,8 @@ void companion_cards_detach(void)
 void companion_cards_stop(void)
 {
     companion_cards_detach();
+    if (llm_started)
+        local_llm_stop();
     if (media_started)
         media_stop();
     if (applications_started)
@@ -116,16 +120,18 @@ UsbResult companion_cards_tick(Usb *usb, HANDLE cancel)
     cJSON *quota = or_null(quota_started ? ai_quota_snapshot() : NULL);
     cJSON *apps = or_null(applications_started ? applications_snapshot() : NULL);
     cJSON *media = or_null(media_started ? media_snapshot() : NULL);
+    cJSON *llm = or_null(llm_started ? local_llm_snapshot() : NULL);
     cJSON *message = cJSON_CreateObject();
     cJSON *data = cJSON_AddObjectToObject(message, "data");
     const BOOL quota_due = now >= next_quota || !cJSON_Compare(quota, last_quota, TRUE);
     const BOOL media_due = now >= next_media || !cJSON_Compare(media, last_media, TRUE);
-    if (!data || !quota || !apps || !media ||
+    if (!data || !quota || !apps || !media || !llm ||
         !cJSON_AddStringToObject(message, "method", "dashboard.publish")) {
         cJSON_Delete(message);
         cJSON_Delete(quota);
         cJSON_Delete(apps);
         cJSON_Delete(media);
+        cJSON_Delete(llm);
         return USB_OK;
     }
     cJSON *media_data = media_due ? media_payload(media) : NULL;
@@ -143,6 +149,8 @@ UsbResult companion_cards_tick(Usb *usb, HANDLE cancel)
         cJSON_DeleteItemFromArray(apps, i);
     if (!cJSON_AddItemToObject(data, "applications", apps))
         cJSON_Delete(apps);
+    if (!cJSON_AddItemToObject(data, "llm", llm))
+        cJSON_Delete(llm);
 
     char *wire = cJSON_PrintUnformatted(message);
     if (wire && strlen(wire) > HOST_REPLY_LIMIT) {

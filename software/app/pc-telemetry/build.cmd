@@ -20,11 +20,11 @@ cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0
   "%~dp0sit_bclk.c" "%~dp0sit_bclk_win.c" ^
   "%~dp0bclk_auto.c" "%~dp0bclk_control.c" "%~dp0bclk_ui.c" ^
   "%~dp0host_agent.c" "%~dp0host_eject.c" "%~dp0companion_ui.c" "%~dp0usb_update.c" "%~dp0usb_update_ui.c" ^
-  "%~dp0ai_quota.c" "%~dp0applications.c" "%~dp0companion_cards.c" media.obj ^
+  "%~dp0ai_quota.c" "%~dp0applications.c" "%~dp0companion_cards.c" "%~dp0local_llm.c" media.obj ^
   "%~dp0..\dashboard\lvgl\third_party\cjson\cJSON.c" ^
   /Fe:KVMPanelTelemetry.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib shell32.lib ^
   advapi32.lib iphlpapi.lib pdh.lib hid.lib setupapi.lib wlanapi.lib cfgmgr32.lib shcore.lib wtsapi32.lib windowsapp.lib ole32.lib ^
-  bcrypt.lib comctl32.lib comdlg32.lib winusb.lib
+  bcrypt.lib comctl32.lib comdlg32.lib winusb.lib winhttp.lib
 set "result=%errorlevel%"
 popd
 exit /b %result%

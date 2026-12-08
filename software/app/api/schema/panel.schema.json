@@ -38,7 +38,7 @@
       }
     },
     "Companion": {
-      "type": "object", "required": ["t", "quotas", "applications", "media"], "additionalProperties": false,
+      "type": "object", "required": ["t", "quotas", "applications", "media", "llm"], "additionalProperties": false,
       "properties": {
         "t": { "const": "companion" },
         "quotas": {
@@ -82,6 +82,28 @@
             "position_s": { "type": ["number", "null"], "minimum": 0 },
             "duration_s": { "type": ["number", "null"], "minimum": 0 },
             "cover": { "type": ["string", "null"], "maxLength": 5464, "pattern": "^[A-Za-z0-9+/]*={0,2}$" }
+          }
+        },
+        "llm": {
+          "type": ["object", "null"],
+          "required": ["state", "model", "load_percent", "decode_tok_s", "decode_live", "prefill_tok_s", "prefill_live",
+                       "ttft_s", "slots_active", "slots_total", "queued", "context_tokens", "context_max", "decode_history"],
+          "additionalProperties": false,
+          "properties": {
+            "state": { "type": "string", "pattern": "^[a-z_]{1,24}$" },
+            "model": { "type": ["string", "null"], "maxLength": 128 },
+            "load_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+            "decode_tok_s": { "type": ["number", "null"], "minimum": 0 },
+            "decode_live": { "type": "boolean" },
+            "prefill_tok_s": { "type": ["number", "null"], "minimum": 0 },
+            "prefill_live": { "type": "boolean" },
+            "ttft_s": { "type": ["number", "null"], "minimum": 0 },
+            "slots_active": { "type": ["integer", "null"], "minimum": 0 },
+            "slots_total": { "type": ["integer", "null"], "minimum": 0 },
+            "queued": { "type": ["integer", "null"], "minimum": 0 },
+            "context_tokens": { "type": ["integer", "null"], "minimum": 0 },
+            "context_max": { "type": ["integer", "null"], "minimum": 0 },
+            "decode_history": { "type": "array", "maxItems": 60, "items": { "type": "number", "minimum": 0 } }
           }
         }
       }

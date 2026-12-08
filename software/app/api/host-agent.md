@@ -42,6 +42,8 @@ USB 升级使用同一 HID 登录会话申请 `update.bulk`，要求账号拥有
 
 ### Dashboard 数据
 
-`dashboard.publish` 的 `data` 可包含 `quotas`、`applications`、`media`。省略的字段保留至各自超时，显式 `null` 清除。配额时间是 Unix 秒，应用列表最多 12 行。媒体用 `id` 区分当前曲目，同曲目省略 `cover` 时复用上一张图。封面是小于等于 96×96 的 PNG，解码前用 base64，原始数据最大 4 KiB。板端通过本地 panel socket 的 `companion` 消息提供快照。
+`dashboard.publish` 的 `data` 可包含 `quotas`、`applications`、`media`、`llm`。省略的字段保留至各自超时，显式 `null` 清除。配额时间是 Unix 秒，应用列表最多 12 行。媒体用 `id` 区分当前曲目，同曲目省略 `cover` 时复用上一张图。封面是小于等于 96×96 的 PNG，解码前用 base64，原始数据最大 4 KiB。板端通过本地 panel socket 的 `companion` 消息提供快照。
+
+`llm` 是本机 Basalt 推理服务的状态，每秒随应用列表发送，6 秒无更新即清空。`state` 为 `offline`（服务没响应）、`unloaded`（服务在线、没加载模型）、`loading`（带 `load_percent`）、`asleep`，或模型在线时 Basalt 自己的 `idle`、`reading`、`generating` 等。只在模型在线时给出 `decode_tok_s`、`prefill_tok_s`、首字延迟、槽位、排队、上下文和最近 60 秒解码速度 `decode_history`。`*_live` 为假表示数值来自最近一次请求。字段约束见 [panel.schema.json](schema/panel.schema.json) 的 `Companion.llm`。旧版板端不认 `llm`，会拒收整份卡片，上位机和板端需一起更新。
 
 副屏的 `media_control` 命令排队后由 `dashboard.publish` 回复提供 `media_action` 和 `media_action_id`。上位机按 ID 执行一次，下一份请求在顶层带 `media_ack`。板端在确认或超时后清队。

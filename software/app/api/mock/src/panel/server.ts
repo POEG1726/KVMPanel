@@ -116,6 +116,12 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
       ? { id: String(mediaTrack), title: mediaTitles[mediaTrack], artist: 'Demo artist', source: 'Demo player',
            playing, position_s: 15, duration_s: 180 }
       : null,
+    llm: state.pc.connected && state.usbApplied.companion
+      ? { state: 'generating', model: 'Demo model', load_percent: null,
+           decode_tok_s: 120 + (tick % 10), decode_live: true, prefill_tok_s: 1450, prefill_live: false,
+           ttft_s: 0.4, slots_active: 1, slots_total: 4, queued: 0, context_tokens: 32000, context_max: 262144,
+           decode_history: Array.from({ length: 60 }, (_, i) => 100 + ((i * 7 + tick) % 40)) }
+      : null,
   });
   let wasConnected = state.pc.connected;
   const telemetry = setInterval(() => {

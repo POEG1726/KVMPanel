@@ -42,6 +42,7 @@ pub(super) struct Cards {
     quotas: Sample,
     applications: Sample,
     media: Sample,
+    llm: Sample,
     action: Option<MediaAction>,
     next_id: u32,
 }
@@ -52,7 +53,8 @@ impl Cards {
             "t":"companion",
             "quotas":self.quotas.current(now, QUOTA_TTL),
             "applications":self.applications.current(now, ACTIVE_TTL),
-            "media":self.media.current(now, MEDIA_TTL)
+            "media":self.media.current(now, MEDIA_TTL),
+            "llm":self.llm.current(now, ACTIVE_TTL)
         })
     }
 
@@ -62,7 +64,7 @@ impl Cards {
             .filter(|fields| {
                 fields
                     .keys()
-                    .all(|key| matches!(key.as_str(), "quotas" | "applications" | "media"))
+                    .all(|key| matches!(key.as_str(), "quotas" | "applications" | "media" | "llm"))
             })
             .ok_or_else(|| ApiError::new(400, "invalid_dashboard_data"))?;
         let mut next = self.snapshot(now);
@@ -86,6 +88,7 @@ impl Cards {
                 "quotas" => self.quotas.update(&next[key], now),
                 "applications" => self.applications.update(&next[key], now),
                 "media" => self.media.update(&next[key], now),
+                "llm" => self.llm.update(&next[key], now),
                 _ => unreachable!(),
             }
         }
@@ -173,5 +176,28 @@ mod tests {
             .publish(&json!({"data":{"media":later_media}}), later + MEDIA_TTL)
             .unwrap();
         assert_eq!(cards.snapshot(later + MEDIA_TTL)["media"]["cover"], "YQ==");
+    }
+
+    #[test]
+    fn local_llm_card_validates_and_expires_with_active_samples() {
+        let now = Instant::now();
+        let mut cards = Cards::default();
+        let llm = json!({"state":"generating","model":"Qwen","load_percent":null,
+            "decode_tok_s":128.7,"decode_live":true,"prefill_tok_s":1476,"prefill_live":false,
+            "ttft_s":0.4,"slots_active":2,"slots_total":4,"queued":0,
+            "context_tokens":1024,"context_max":262144,"decode_history":[1.5,0,3]});
+        cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
+        assert_eq!(cards.snapshot(now)["llm"]["decode_tok_s"], 128.7);
+        let offline = json!({"state":"offline","model":null,"load_percent":null,
+            "decode_tok_s":null,"decode_live":false,"prefill_tok_s":null,"prefill_live":false,
+            "ttft_s":null,"slots_active":null,"slots_total":null,"queued":null,
+            "context_tokens":null,"context_max":null,"decode_history":[]});
+        cards.publish(&json!({"data":{"llm":offline}}), now).unwrap();
+        assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
+        let mut bad = llm.clone();
+        bad["state"] = "Generating!".into();
+        assert!(cards.publish(&json!({"data":{"llm":bad}}), now).is_err());
+        assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
+        assert!(cards.snapshot(now + ACTIVE_TTL)["llm"].is_null());
     }
 }

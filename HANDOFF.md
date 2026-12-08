@@ -2,6 +2,17 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## Dashboard 本地 LLM 卡片
+
+核对日期 2026-12-08。
+
+- 链路：`software/app/pc-telemetry/local_llm.c`（WinHTTP 每秒读 Basalt `/health`、`/metrics`，`local_llm_build` 是纯函数）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `companion_view.c` 的 AI 页顶部卡片。Mock 也发示例 `llm`。
+- 状态：`offline`（/health 不通，约 2 秒判定）、`unloaded`、`loading`（`load_percent`）、`asleep`、模型在线时取 Basalt 的 `live.state`（`idle`/`reading`/`generating`，未知值记作 `idle`）。速度算法照 Basalt 网页：解码实时或上次请求，预填实时或上次新读 ≥512 token 的请求。
+- 已验证：`pc-telemetry	est.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating，`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 84 项；副屏原生、ARM 构建和无屏启动；截图夹具在 `build/dashboard-shot`（不提交）。
+- 注意：旧版 kvmd 收到 `llm` 会拒收整份卡片，上位机和板端要一起更新。显式设成 `lv_font_montserrat_16/28` 的标签没有回退字体，缺 `·`、`—` 字形，所以新卡片只用 ASCII。应用页 16 px 数值列缺测时的 `—` 可能显示方框，待确认：在截图夹具里照 `main.c` 设好屏幕字体回退链再看应用页。
+- 剩余：实板 USB 联调；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过，卸载模型时用 `local_llm_test.exe --live` 核对。
+- 接手入口：[上位机卡片](software/app/pc-telemetry/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)。
+
 ## USB/IP 远程设备透传
 
 核对日期 2026-12-07。
@@ -43,13 +54,3 @@
 - 已验证（不含实板）：GCC 构建，代码只占 IRAM 0x400000–0x400c8c，资源表在 0x4fc00000，数据和栈在 0x4fc01000–0x4fc01990，DRAM0/DRAM1 内没有任何段；ISS 正常运行 3165 次访问到 DONE，故障变体的非对齐访问记 EXCCAUSE 9 后继续，KVEX 变体 `ill` 进停机记录，只跳过 0x00428000 时扫描孪生点和 +32 KiB 别名对一并跳过；`decode_test.py` 的完整、32K 镜像、32K 后异常、32K 后读 0 四种模型结论正确；shellcheck 通过。ISS 所有地址都有存储，越界和镜像只能在实板上看到。
 - 手动复位依据：RST_DSP 为 CCU 0x02001c7c bit16，低有效（ccu-sun20i-d1.c:1306）；runstall 为 DSP_CTRL0 0x01700004 bit0（sunxi_hifi4_rproc.c）。
 - 接手入口：板上把 ELF、`sram-test.sh`、`decode.py` 放同一目录，`sudo ./sram-test.sh`；卡死时按提示 `--skip-above <地址>` 重跑。结果写进 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」，再据此决定 HiFi4 的数据放 DRAM 还是 DDR。
-
-## 四麦克风阵列处理与 HiFi4 接入
-
-核对日期 2026-12-07。
-
-- 计划 Task 1–7 全部完成并合入 `main`（`7da2f9a..` 之后的提交）；执行账本已删除，评审搁置的三项记在 [软件进度 TODO](docs/software-progress.md#todo) 的「麦克风阵列实板验证」。阵列处理在 HiFi4 上运行，协议 `KVA2`/`KVO2`、`KVC1`/`KVK1`，阵列设置在 Windows 上位机（网页只有「USB 功能」里的麦克风开关，阵列设置按规格不做），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1（`key4`）或 U6（`key3_ref`）一致。
-- 已验证（不含实板）：电脑端 17 项；`make vectors` 后 `hifi4/xcc.sh replay 1` 原始路径逐位一致、其余 −77.1 至 −91.5 dB（复数乘加是融合运算，s0 最敏感）；`xcc.sh bench` 约 35–37 MHz、峰值块约 50 MHz；t113-amp 主机测试 5 项、GCC 和 XCC 构建、模拟器里 CPENABLE 清零后仍能启动；`kvmd` 143 项通过（1 项 libturbojpeg 为 WSL 环境问题）；Mock 84、网页 188；Windows 构建和麦克风设置夹具。
-- 完整处理要用 XCC 构建固件：`make -C software/firmware/t113-amp XCC=1 O=<目录> <目录>/hifi4-echo.elf`，Buildroot 里设 `KVMPANEL_AMP_HIFI4_ELF` 指向它。`dsp_data` 已扩到 1 MB；异常记录在 `0x4fc00f00`。
-- GTCRN 已移植并可用 `MICARRAY_GTCRN` 接入（默认关），见本文件顶部「GTCRN 降噪移植与阵列库接入」。
-- 接手入口：上板按 [协议与上板](docs/linux-6.18.md#麦克风与-usb-音频) 测通道顺序、HiFi4 启动与负载、1600 包/秒、Windows 录音和 Whisper 对比；其余见 [软件进度 TODO](docs/software-progress.md#todo) 的「HiFi4 本地内存与实板负载」「麦克风阵列实板验证」「GTCRN 实板评估」。

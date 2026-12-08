@@ -11,6 +11,7 @@ cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT "%~dp0sit_bclk.c" "%~dp0bclk_auto.c" 
   "%~dp0sit_bclk_test.c" /Fe:sit_bclk_test.exe
 if not errorlevel 1 sit_bclk_test.exe
 if not errorlevel 1 call :run_existing
+if not errorlevel 1 call :run_llm
 set "result=%errorlevel%"
 popd
 exit /b %result%
@@ -24,4 +25,12 @@ cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /Gy /DUNICODE /D_UNICODE /D_WIN32_WIN
   advapi32.lib hid.lib setupapi.lib cfgmgr32.lib shcore.lib wtsapi32.lib bcrypt.lib comctl32.lib winusb.lib
 if errorlevel 1 exit /b 1
 telemetry_protocol_test.exe
+exit /b %errorlevel%
+
+:run_llm
+cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 ^
+  /I"%~dp0..\dashboard\lvgl\third_party\cjson" "%~dp0local_llm_test.c" "%~dp0local_llm.c" ^
+  "%~dp0..\dashboard\lvgl\third_party\cjson\cJSON.c" /Fe:local_llm_test.exe /link winhttp.lib
+if errorlevel 1 exit /b 1
+local_llm_test.exe
 exit /b %errorlevel%
