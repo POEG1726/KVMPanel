@@ -30,6 +30,8 @@ clap = { version = "4", features = ["derive","env"] }
 axum-server = { version = "0.8", default-features = false, features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring","std","tls12"] }
 rcgen = { version = "0.14", default-features = false, features = ["crypto","ring","pem"] }
+# Only kvmpanel-usbproxy links libusb; vendored keeps the ARM build static.
+rusb = { version = "0.9", features = ["vendored"] }
 
 [target.'cfg(not(target_arch = "arm"))'.dependencies]
 libloading = "0.8"

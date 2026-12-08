@@ -28,7 +28,7 @@ fi
 dtb=sun8i-t113i-kvmpanel-drivers.dtb
 bootenv=$(dirname "$uboot")/u-boot-initial-env
 for input in "$base" "$uboot" "$bootenv" "$kernel/arch/arm/boot/zImage" "$kernel/$dtb" \
-    "$apps/usr/sbin/kvmd" "$apps/usr/sbin/kvmpanel-stc-power" \
+    "$apps/usr/sbin/kvmd" "$apps/usr/sbin/kvmpanel-usbproxy" "$apps/usr/sbin/kvmpanel-stc-power" \
     "$gadget_script" "$apps/usr/sbin/mdnsd" \
     "$apps/usr/bin/gpioget" "$apps/usr/bin/gpioset" "$web/index.html"; do
     if [[ ! -s $input ]]; then
@@ -87,6 +87,7 @@ ln -sfn /run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 install -d "$root/data" "$root/mnt/sd" "$root/mnt/share" "$data/sd"
 install -d -m 0700 "$data/kvmd" "$data/kvmd/ssh"
 install -Dm0755 "$apps/usr/sbin/kvmd" "$root/usr/sbin/kvmd"
+install -Dm0755 "$apps/usr/sbin/kvmpanel-usbproxy" "$root/usr/sbin/kvmpanel-usbproxy"
 install -Dm0755 "$gadget_script" "$root/usr/sbin/kvmpanel-gadget"
 install -Dm0755 "$files/usb-maintenance.sh" "$root/usr/sbin/kvmpanel-usb-maintenance"
 install -Dm0755 "$apps/usr/sbin/kvmpanel-stc-power" "$root/usr/libexec/kvmpanel/stc-power"

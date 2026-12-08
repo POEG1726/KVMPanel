@@ -28,12 +28,13 @@ define KVMD_BUILD_CMDS
 	mkdir -p $(@D)/rust-unwind
 	ln -sf "$$($(KVMD_RUSTC) --print target-libdir --target $(KVMD_RUST_TARGET))/self-contained/libunwind.a" $(@D)/rust-unwind/
 	cd $(@D) && $(TARGET_MAKE_ENV) $(KVMD_CARGO_ENV) \
-		$(KVMD_CARGO) build --locked --release --target $(KVMD_RUST_TARGET) --bin kvmd --bin kvmpanel-system-update
+		$(KVMD_CARGO) build --locked --release --target $(KVMD_RUST_TARGET) --bin kvmd --bin kvmpanel-system-update --bin kvmpanel-usbproxy
 endef
 
 define KVMD_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/target/$(KVMD_RUST_TARGET)/release/kvmd $(TARGET_DIR)/usr/sbin/kvmd
 	$(INSTALL) -D -m 0755 $(@D)/target/$(KVMD_RUST_TARGET)/release/kvmpanel-system-update $(TARGET_DIR)/usr/sbin/kvmpanel-system-update
+	$(INSTALL) -D -m 0755 $(@D)/target/$(KVMD_RUST_TARGET)/release/kvmpanel-usbproxy $(TARGET_DIR)/usr/sbin/kvmpanel-usbproxy
 endef
 
 define KVMD_INSTALL_INIT_SYSV

@@ -10,3 +10,6 @@ CONFIG_USB_CONFIGFS_ACM=y
 CONFIG_SOUND=y
 CONFIG_SND=y
 CONFIG_USB_CONFIGFS_F_UAC2=y
+# Remote USB devices are imported over USB/IP and relayed into the gadget.
+CONFIG_USBIP_CORE=y
+CONFIG_USBIP_VHCI_HCD=y
