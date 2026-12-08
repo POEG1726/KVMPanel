@@ -93,7 +93,26 @@ pub fn root_hubs() -> io::Result<Vec<PathBuf>> {
 
 /// Keep host drivers off every interface until we authorize the selected ones.
 pub fn deny_interfaces_by_default() -> io::Result<()> {
-    for hub in root_hubs()? {
+    require_hubs(&root_hubs()?)
+}
+
+/// vhci_hcd registers one high-speed and one super-speed root hub.
+const VHCI_ROOT_HUBS: usize = 2;
+
+/// Writes `0` to `interface_authorized_default` of both vhci_hcd root hubs.
+/// Importing with a hub left out would let the local kernel drivers claim
+/// interfaces the operator never selected, so an incomplete set is an error.
+fn require_hubs(hubs: &[PathBuf]) -> io::Result<()> {
+    if hubs.len() != VHCI_ROOT_HUBS {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "found {} of {VHCI_ROOT_HUBS} vhci_hcd root hubs",
+                hubs.len()
+            ),
+        ));
+    }
+    for hub in hubs {
         fs::write(hub.join("interface_authorized_default"), "0")?;
     }
     Ok(())
@@ -122,6 +141,40 @@ hs  0001 004 000 00000000 000000 0-0
 hs  0002 004 000 00000000 000000 0-0
 ss  0008 004 000 00000000 000000 0-0
 ";
+
+    /// A hub directory with an `interface_authorized_default` to write.
+    fn hub(root: &Path, name: &str, value: &str) -> PathBuf {
+        let at = root.join(name);
+        fs::create_dir_all(&at).unwrap();
+        fs::write(at.join("interface_authorized_default"), value).unwrap();
+        at
+    }
+
+    #[test]
+    fn interface_authorization_requires_both_vhci_root_hubs() {
+        let root = tempfile::tempdir().unwrap();
+        // vhci_hcd.0 always registers two root hubs, high speed and super speed.
+        // An empty list, and a single hub, must not be accepted as success.
+        assert!(require_hubs(&[]).is_err());
+        let one = hub(root.path(), "usb1", "1");
+        assert!(require_hubs(std::slice::from_ref(&one)).is_err());
+        assert_eq!(
+            fs::read_to_string(one.join("interface_authorized_default")).unwrap(),
+            "1"
+        );
+        let two = vec![one.clone(), hub(root.path(), "usb2", "1")];
+        require_hubs(&two).unwrap();
+        for at in &two {
+            assert_eq!(
+                fs::read_to_string(at.join("interface_authorized_default")).unwrap(),
+                "0"
+            );
+        }
+        // A hub we cannot write is an error, not a silently skipped hub.
+        let broken = root.path().join("not-a-directory");
+        fs::write(&broken, "").unwrap();
+        assert!(require_hubs(&[one, broken]).is_err());
+    }
 
     #[test]
     fn free_port_picks_hs_hub_null_slot() {
