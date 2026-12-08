@@ -11,6 +11,7 @@ mod schema;
 pub mod storage;
 pub mod system;
 mod usb_maintenance;
+pub mod usbip;
 use axum::{
     extract::{FromRequest, Request, State},
     http::{HeaderMap, StatusCode},
