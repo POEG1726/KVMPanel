@@ -1,5 +1,6 @@
-// Fake USB/IP server exporting one CTAPHID (FIDO) key, for testing the
-// USB/IP passthrough without a physical token. Speaks the wire format of
+// Fake USB/IP server exporting one CTAPHID (FIDO) key plus a vendor bulk
+// loopback interface, for testing the USB/IP passthrough (f_hid and
+// FunctionFS backends) without a physical token. Speaks the wire format of
 // Documentation/usb/usbip_protocol.rst through kvmd::usbip: DEVLIST and
 // IMPORT, then URB traffic until the client disconnects. The kernel's
 // vhci_hcd answers SET_ADDRESS and other dev-0 requests itself, so this
@@ -53,8 +54,9 @@ fn device() -> ExportedDevice {
         protocol: 0,
         configuration_value: 1,
         num_configurations: 1,
-        num_interfaces: 1,
-        interfaces: vec![(3, 0, 0)], // HID, not boot protocol
+        num_interfaces: 2,
+        // HID (not boot protocol) and the vendor bulk loopback
+        interfaces: vec![(3, 0, 0), (0xFF, 0, 0)],
     }
 }
 
@@ -64,8 +66,8 @@ const DEV_DESC: [u8; 18] = [
     0x00, 0x01,
 ];
 
-/// Configuration header: value 1, one interface, bus powered, 100 mA.
-const CFG_HDR: [u8; 9] = [0x09, 0x02, 41, 0x00, 0x01, 0x01, 0x00, 0xc0, 0x32];
+/// Configuration header: value 1, two interfaces, bus powered, 100 mA.
+const CFG_HDR: [u8; 9] = [0x09, 0x02, 64, 0x00, 0x02, 0x01, 0x00, 0xc0, 0x32];
 /// Interface 0: HID class 3/0/0, two endpoints.
 const IF_DESC: [u8; 9] = [0x09, 0x04, 0x00, 0x00, 0x02, 0x03, 0x00, 0x00, 0x00];
 /// HID 1.11 functional descriptor, one 0x22 report descriptor.
@@ -74,6 +76,11 @@ const HID_DESC: [u8; 9] = [0x09, 0x21, 0x11, 0x01, 0x00, 0x01, 0x22, 25, 0x00];
 const EP_IN: [u8; 7] = [0x07, 0x05, 0x81, 0x03, 0x40, 0x00, 0x01];
 /// Interrupt OUT 0x01: 64 bytes, 1 ms.
 const EP_OUT: [u8; 7] = [0x07, 0x05, 0x01, 0x03, 0x40, 0x00, 0x01];
+/// Interface 1: vendor class 0xFF/0/0, two endpoints.
+const IF1_DESC: [u8; 9] = [0x09, 0x04, 0x01, 0x00, 0x02, 0xFF, 0x00, 0x00, 0x00];
+/// Bulk IN 0x82 and OUT 0x02: 64 bytes (full speed).
+const EP_BULK_IN: [u8; 7] = [0x07, 0x05, 0x82, 0x02, 0x40, 0x00, 0x00];
+const EP_BULK_OUT: [u8; 7] = [0x07, 0x05, 0x02, 0x02, 0x40, 0x00, 0x00];
 
 fn config_desc() -> Vec<u8> {
     [
@@ -82,6 +89,9 @@ fn config_desc() -> Vec<u8> {
         HID_DESC.as_slice(),
         EP_IN.as_slice(),
         EP_OUT.as_slice(),
+        IF1_DESC.as_slice(),
+        EP_BULK_IN.as_slice(),
+        EP_BULK_OUT.as_slice(),
     ]
     .concat()
 }
@@ -105,7 +115,7 @@ const REPORT_DESC: [u8; 25] = [
 ];
 
 const _: () = assert!(REPORT_DESC.len() == 25 && HID_DESC[7] as usize == 25);
-const _: () = assert!(CFG_HDR[2] as usize == 41);
+const _: () = assert!(CFG_HDR[2] as usize == 9 + 9 + 9 + 7 + 7 + 9 + 7 + 7);
 
 fn main() {
     let mut listen = "127.0.0.1:3240".to_string();
@@ -176,16 +186,21 @@ fn serve_conn(mut w: TcpStream) -> io::Result<()> {
 
 /// State of one import: interrupt IN urbs parked while no report is
 /// queued, and accepted CTAPHID replies waiting for the next IN, oldest
-/// first and never dropped.
+/// first and never dropped. The loopback interface keeps OUT bytes in one
+/// stream and parks bulk INs while it is empty.
 struct Fido {
     waiting_in: VecDeque<(UrbHeader, u32)>,
     reports: VecDeque<Vec<u8>>,
+    waiting_bulk: VecDeque<(UrbHeader, u32)>,
+    loopback: VecDeque<u8>,
 }
 
 fn urb_loop(r: &mut impl Read, w: &mut impl Write) -> io::Result<()> {
     let mut fido = Fido {
         waiting_in: VecDeque::new(),
         reports: VecDeque::new(),
+        waiting_bulk: VecDeque::new(),
+        loopback: VecDeque::new(),
     };
     loop {
         match read_urb(r)? {
@@ -212,6 +227,17 @@ fn urb_loop(r: &mut impl Read, w: &mut impl Write) -> io::Result<()> {
                     }
                     None => fido.waiting_in.push_back((h, length)),
                 },
+                // Bulk loopback: OUT bytes come back on IN. A zero-length
+                // OUT only ends a transfer and queues nothing.
+                2 if h.direction == DIR_OUT => {
+                    w.write_all(&ret_submit(&h, 0, length, data.len() as u32, &[]))?;
+                    fido.loopback.extend(&data);
+                    flush_loopback(&mut fido, w)?;
+                }
+                2 => {
+                    fido.waiting_bulk.push_back((h, length));
+                    flush_loopback(&mut fido, w)?;
+                }
                 // Endpoints the descriptor does not declare stall at
                 // once instead of parking forever.
                 _ => w.write_all(&ret_submit(&h, EPIPE, length, 0, &[]))?,
@@ -219,17 +245,13 @@ fn urb_loop(r: &mut impl Read, w: &mut impl Write) -> io::Result<()> {
             Urb::Unlink { h, unlink_seqnum } => {
                 // A parked IN is cancelled with -ECONNRESET and never
                 // gets a RET_SUBMIT; already completed urbs answer 0.
-                let status = match fido
-                    .waiting_in
-                    .iter()
-                    .position(|(h, _)| h.seqnum == unlink_seqnum)
-                {
-                    Some(i) => {
-                        fido.waiting_in.remove(i);
-                        ECONNRESET
+                let mut status = 0;
+                for parked in [&mut fido.waiting_in, &mut fido.waiting_bulk] {
+                    if let Some(i) = parked.iter().position(|(h, _)| h.seqnum == unlink_seqnum) {
+                        parked.remove(i);
+                        status = ECONNRESET;
                     }
-                    None => 0,
-                };
+                }
                 w.write_all(&ret_unlink(&h, status))?;
             }
         }
@@ -246,6 +268,20 @@ fn flush_reports(fido: &mut Fido, w: &mut impl Write) -> io::Result<()> {
             }
             None => break,
         }
+    }
+    Ok(())
+}
+
+/// Hand queued loopback bytes to parked bulk INs, at most the requested
+/// length each, oldest first.
+fn flush_loopback(fido: &mut Fido, w: &mut impl Write) -> io::Result<()> {
+    while !fido.loopback.is_empty() {
+        let Some((h, length)) = fido.waiting_bulk.pop_front() else {
+            break;
+        };
+        let n = fido.loopback.len().min(length as usize);
+        let data: Vec<u8> = fido.loopback.drain(..n).collect();
+        w.write_all(&ret_submit(&h, 0, length, n as u32, &data))?;
     }
     Ok(())
 }

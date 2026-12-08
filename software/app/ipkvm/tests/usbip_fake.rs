@@ -167,7 +167,7 @@ fn devlist_import_enum_and_ctaphid_init() {
     assert_eq!(d.busid, "1-1");
     assert_eq!((d.id_vendor, d.id_product), (0x1050, 0x0407));
     assert_eq!(d.speed, 2); // USB_SPEED_FULL
-    assert_eq!(d.interfaces, vec![(3, 0, 0)]);
+    assert_eq!(d.interfaces, vec![(3, 0, 0), (0xFF, 0, 0)]);
 
     // An unknown busid is refused and the connection stays usable.
     s.write_all(&import_request("2-2").unwrap()).unwrap();
@@ -344,17 +344,17 @@ fn ep0_stalls_unsupported_requests_and_unknown_endpoints() {
         );
     }
 
-    // Only endpoint 1 has interrupt traffic; other endpoints stall.
-    s.write_all(&submit(DIR_OUT, 2, 20, 3, [0; 8], &[1, 2, 3]))
+    // Endpoints the descriptor does not declare stall.
+    s.write_all(&submit(DIR_OUT, 3, 20, 3, [0; 8], &[1, 2, 3]))
         .unwrap();
     let (cmd, seq, status, actual, _) = read_ret(&mut s, false);
     assert_eq!((cmd, seq, status, actual), (3, 20, -32, 0));
-    s.write_all(&submit(DIR_IN, 2, 21, 64, [0; 8], &[]))
+    s.write_all(&submit(DIR_IN, 3, 21, 64, [0; 8], &[]))
         .unwrap();
     let (cmd, seq, status, actual, _) = read_ret(&mut s, true);
     assert_eq!((cmd, seq, status, actual), (3, 21, -32, 0));
 
-    // The endpoint 2 IN stalled instead of parking: endpoint 1 traffic
+    // The endpoint 3 IN stalled instead of parking: endpoint 1 traffic
     // is unaffected and still answers a PING.
     let ping = frame([0x01, 0x02, 0x03, 0x04], 0x81, 1, &[0xab]);
     s.write_all(&submit(DIR_OUT, 1, 22, 64, [0; 8], &ping))
@@ -440,4 +440,54 @@ fn pending_in_is_cancelled_and_ping_echoes() {
     s.write_all(&unlink(14, 13)).unwrap();
     let (cmd, seq, status, _, _) = read_ret(&mut s, false);
     assert_eq!((cmd, seq, status), (4, 14, 0));
+}
+
+#[test]
+fn bulk_loopback_echoes_out_data() {
+    let fake = start_fake();
+    let mut s = fake.connect();
+    import(&mut s);
+
+    // Interface 1: vendor class, bulk IN 0x82 and OUT 0x02, 64 bytes.
+    s.write_all(&submit(DIR_IN, 0, 1, 255, get_desc(0x80, 2, 0, 255), &[]))
+        .unwrap();
+    let (_, _, status, _, c) = read_ret(&mut s, true);
+    assert_eq!(status, 0);
+    assert_eq!(c[4], 2); // bNumInterfaces
+    assert_eq!(&c[41..50], &[9, 0x04, 1, 0, 2, 0xFF, 0, 0, 0]);
+    assert_eq!(&c[50..57], &[7, 0x05, 0x82, 0x02, 0x40, 0, 0]);
+    assert_eq!(&c[57..64], &[7, 0x05, 0x02, 0x02, 0x40, 0, 0]);
+
+    // An IN with nothing queued parks until OUT data arrives.
+    s.write_all(&submit(DIR_IN, 2, 2, 16384, [0; 8], &[]))
+        .unwrap();
+    let data: Vec<u8> = (0..512u32).map(|i| i as u8).collect();
+    s.write_all(&submit(DIR_OUT, 2, 3, 512, [0; 8], &data))
+        .unwrap();
+    let (cmd, seq, status, actual, _) = read_ret(&mut s, false);
+    assert_eq!((cmd, seq, status, actual), (3, 3, 0, 512));
+    let (cmd, seq, status, actual, r) = read_ret(&mut s, true);
+    assert_eq!((cmd, seq, status, actual), (3, 2, 0, 512));
+    assert_eq!(r, data);
+
+    // A zero-length OUT only terminates a transfer and queues nothing;
+    // queued bytes come back in pieces no larger than the request.
+    s.write_all(&submit(DIR_OUT, 2, 4, 0, [0; 8], &[])).unwrap();
+    let (_, seq, status, actual, _) = read_ret(&mut s, false);
+    assert_eq!((seq, status, actual), (4, 0, 0));
+    s.write_all(&submit(DIR_OUT, 2, 5, 100, [0; 8], &[7; 100]))
+        .unwrap();
+    read_ret(&mut s, false);
+    s.write_all(&submit(DIR_IN, 2, 6, 64, [0; 8], &[])).unwrap();
+    let (_, seq, _, actual, r) = read_ret(&mut s, true);
+    assert_eq!((seq, actual, r), (6, 64, vec![7; 64]));
+    s.write_all(&submit(DIR_IN, 2, 7, 64, [0; 8], &[])).unwrap();
+    let (_, seq, _, actual, _) = read_ret(&mut s, true);
+    assert_eq!((seq, actual), (7, 36));
+
+    // A parked bulk IN can be unlinked.
+    s.write_all(&submit(DIR_IN, 2, 8, 64, [0; 8], &[])).unwrap();
+    s.write_all(&unlink(9, 8)).unwrap();
+    let (cmd, seq, status, _, _) = read_ret(&mut s, false);
+    assert_eq!((cmd, seq, status), (4, 9, -104));
 }
