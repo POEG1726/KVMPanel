@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **USB/IP 远程设备透传（软件）**。操作者电脑上的 USB 设备经 USB/IP 导入 KVM，由 `kvmpanel-usbproxy` 挂到 `vhci_hcd` 并作为 USB0 的附加功能交给被控 PC；kvmd 按快照事务切换组合，失败、断开或重启后恢复；网页「远程 USB 设备」区列出、探测、预演和连接。普通 HID 接口（FIDO2/U2F）走 `f_hid`，其他接口走 FunctionFS（ep0 请求转发、按包搬运、补零长度包）。计划 11 个任务全部合入（最后为 T10 冒烟 0b59052、HID 中断 IN 去掉超时 b6b2e06、T11 FunctionFS 3c3cf0f）。已验证：WSL kvmd 全量（仅既有 `mcp::image`）、代理 37 项、网页 196 项和构建；QEMU（6.18.64 + Buildroot plan2）里假服务器 → VHCI → 代理 → gadget → dummy_hcd 主机：CTAPHID INIT 回 nonce、FunctionFS 批量回环 512/1000/64 字节、服务器断开后代理退出并释放端口、默认组合恢复，连跑三次稳定。实板未测（见 In Progress）。 [透传说明](linux-6.18.md#usbip-透传) · [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
+
 - **Home 横屏方案 B**。横屏时 Home 的指标分 CPU、GPU、内存加系统三栏（约 1.1 : 1 : 1），CPU 和 GPU 栏底部各一张 60 秒曲线（占用/温度、占用/功耗，固定量程，最新在左）；离线时开机按钮和板子状态卡并排；竖屏不变。新增无屏截图（`KVMPANEL_HEADLESS_SIZE`、`KVMPANEL_SNAPSHOT`）和冒充 kvmd 的 `lvgl/tools/panel_fixture.py`。已验证：原生和 ARM 构建无警告，1920×1080 横屏、横屏离线和 1080×1920 竖屏截图。实板未看。 [Dashboard](../software/app/dashboard/README.md)
 
 - **GTCRN 后滤波运行时切换**。`KVC1` 第 9 字节选后滤波，`KVK1` 多一个标志字节（内置/生效）；kvmd 存 `microphone.postfilter`（默认 `wiener`），兼容旧固件的 2 字节回复；HID 配置回复的对象改名 `microphone_report`，不再和 REST 的 `microphone_status` 字符串同名；Windows 上位机加「后滤波」下拉框。XCC 固件默认编入 GTCRN。已验证：阵列库主机测试和 neural、t113-amp 三种主机变体、xt-gdb 模拟器中途切换（与主机逐字节一致，GTCRN 段 −74.2 dB）、kvmd 全量（仅既有 `mcp::image`）、Mock 98、网页 196、Windows 构建和夹具。上位机新下拉框未截图，实板未测。 [GTCRN 说明](../software/firmware/gtcrn/README.md)
@@ -92,7 +94,7 @@
 
 ## In Progress
 
-- **USB/IP 远程设备透传**。设计和[实施计划](superpowers/plans/2026-12-07-usb-passthrough.md)已定。`main` 已合入：Task 1 USB/IP 报文（3fa71ce）、Task 2 描述符解析和分类（d29b472）、Task 3 端点预算（e28e08b）、Task 4 gadget 脚本 `PASSTHROUGH_DIR`（7f5616e）、Task 5 内核选项和打包（4455dea）、代理的 VHCI 选口和接口授权（5f3f1d5）、Task 8 kvmd 事务式会话和接口（dae28c5）；均为 WSL 单元和集成测试，未上 QEMU 和实板。进行中：Task 6 假 FIDO 服务器（`.worktrees/pt-fakefido`）、Task 7 代理程序（`.worktrees/pt-proxy`）、Task 9 OpenAPI、Mock 和网页（`.worktrees/pt-web`），均由 Codex 当负责人派 Qwen 写；Task 11 FunctionFS 后端由主代理写（`.worktrees/pt-ffs`）。待做：Task 10 QEMU 端到端，之后用 YubiKey 实板验证。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
+- **USB/IP 透传实板验证**。软件已完成 QEMU 端到端（见已完成）。待在实板上用 YubiKey 验证：操作者电脑用 usbipd-win 导出，经 KVM 接回同一台 PC，在 Windows 浏览器里完成 WebAuthn 注册、登录和 U2F；同时看 T113-i MUSB 上的端点和 FIFO 预算、真实网络往返下的 CTAPHID 延迟，以及网页上连接、断开和失败回滚。前置：实板 USB0 可枚举、板端镜像带 `kvmpanel-usbproxy` 和 VHCI 内核。 [透传说明](linux-6.18.md#usbip-透传)
 
 - **升级和调试实板联调**。用 Windows 实测 Download/COMM 的 WinUSB 绑定、升级用时和含麦克风配置的恢复；在实体 SD 上验证试启动、断电、看门狗回退及 UART2 的真实 STC 版本。AUX 用 CH343P 单独测 1.5 Mbaud 调试收发。 [板端更新](../software/os/debian/README.md#升级包与回滚)
 

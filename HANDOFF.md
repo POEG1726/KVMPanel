@@ -2,6 +2,17 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## USB/IP 远程设备透传
+
+核对日期 2026-12-08。
+
+- 按 [实施计划](docs/superpowers/plans/2026-12-07-usb-passthrough.md) 的 11 个任务已全部合入 `main`（最后三次：T10 QEMU 冒烟 0b59052、HID 中断 IN 去掉超时 b6b2e06、T11 FunctionFS 后端 3c3cf0f），设计见 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md)，实现和限制见 [透传说明](docs/linux-6.18.md#usbip-透传)。
+- 已验证：WSL kvmd 全量（仅既有 `mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 失败）、代理 37 项、网页 196 项和构建；QEMU 五个 PASS（CTAPHID INIT、FunctionFS 批量回环、服务器断开后退出并释放 VHCI 端口、默认组合恢复），连跑三次稳定。
+- 复测 QEMU：WSL 里 `sh build/pt-qemu/arm-build.sh <ipkvm 源码> <输出目录>`（脚本不提交，内容是 Buildroot plan2 工具链交叉构建代理和全部示例），再 `sh software/os/linux/qemu-passthrough-smoke.sh ~/work/KVMPanel/build/linux-pt-qemu/arch/arm/boot/zImage ~/work/KVMPanel/build/buildroot-plan2/images/rootfs.cpio.gz <输出目录> <日志>`。
+- 注意：FunctionFS 按包搬运，批量吞吐不高；kvmd 的 `prepared` 校验要求代理报的 `in`/`out`/`hid` 与设备事件里的端点数一致。
+- 剩余：YubiKey 实板（usbipd-win 导出、经 KVM 接回同一台 PC，WebAuthn 注册登录和 U2F），T113-i MUSB 上的端点和 FIFO 预算，真实网络下的延迟。
+- 接手入口：[透传说明](docs/linux-6.18.md#usbip-透传)、`software/app/ipkvm/src/bin/kvmpanel-usbproxy/`、`software/app/ipkvm/src/passthrough.rs`。
+
 ## 上位机 C# 重写（KVMPanel.Host + WinUI 窗口）
 
 核对日期 2026-12-08。
@@ -22,20 +33,6 @@
 - 注意：kvmd 的 schema 不允许多余字段，上位机和板端要一起更新。
 - 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过（唤醒弹窗也只用夹具看过，真实 idle-sleep 唤醒待看），卸载模型时用 `local_llm_test.exe --live` 核对。
 - 接手入口：[上位机卡片](software/app/host/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
-
-## USB/IP 远程设备透传
-
-核对日期 2026-12-07。
-
-- 按 [实施计划](docs/superpowers/plans/2026-12-07-usb-passthrough.md) 分 11 个任务推进，设计见 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md)。
-- 已合入 `main`（WSL 单元和集成测试通过，未上 QEMU 和实板）：
-  - Task 1 `src/usbip.rs`、Task 2 `src/usbdesc.rs`、Task 3 `src/passthrough/budget.rs`
-  - Task 4 gadget 脚本的 `PASSTHROUGH_DIR`、Task 5 内核 `USBIP_VHCI_HCD` 和 `kvmpanel-usbproxy` 打包（rusb vendored 静态链接）
-  - 代理的 `vhci.rs`（选口、授权）；Task 8 `src/passthrough.rs`（事务式会话、`/api/usb/passthrough`、kvmd 重启后从 `session.json` 恢复）
-- 进行中（Codex 负责人派 Qwen，Orca 运行 `run_2484c72619be`）：Task 6 `.worktrees/pt-fakefido`、Task 7 `.worktrees/pt-proxy`、Task 9 `.worktrees/pt-web`。主代理写 Task 11 FunctionFS 后端，工作树 `.worktrees/pt-ffs`。
-- 已知限制（Task 11 处理）：多个备用设置复用同一端点地址时 FunctionFS 绑定返回 EINVAL；非零控制端点要拦截；除 HID 0x21 外的类描述符不进 FunctionFS 描述符。
-- WSL 全量测试：`mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 必败；测试偶发超时的原因是 WSL 的 `HTTP_PROXY` 把发往 127.0.0.1 的请求转给了本机代理（reqwest 不认 `NO_PROXY` 里的 `127.*`），f818edc 已让测试客户端不走代理。
-- 接手入口：Task 6、7、9 的负责人报告「通过」后在对应工作树跑验收命令再提交；全部合入后做 Task 10 QEMU 端到端，再上 YubiKey 实板。
 
 ## MCP OCR 资源对比
 
