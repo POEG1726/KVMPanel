@@ -79,8 +79,9 @@ typedef struct {
 } SlotCell;
 
 static lv_obj_t *slots_col, *slots_span;
-static lv_obj_t *toast, *toast_value, *toast_model;
+static lv_obj_t *toast, *toast_title, *toast_figure, *toast_value, *toast_model;
 static char last_state[25];
+static bool slept; /* the model was asleep and has not been up since */
 static SlotCell slot_cells[SLOT_CELLS];
 static LimitGroup limit_groups[GROUPS];
 static lv_obj_t *none_box, *none_text, *none_title, *none_sub, *none_model, *none_ring, *none_ring_value, *none_button, *none_button_label, *none_feedback;
@@ -761,13 +762,15 @@ static void toast_hide(lv_event_t *event)
 
 /**
  * The card pops up over an empty hero so it stands out; when it fades out the figures fade in
- * underneath. A tap dismisses it at once.
+ * underneath. A tap dismisses it at once. Without a duration (NAN) the "in N s" line is left out.
  */
-static void show_toast(double seconds, const char *model)
+static void show_toast(const char *title, double seconds, const char *model)
 {
     char value[16];
     snprintf(value, sizeof(value), "%.0f", seconds);
+    set_text(toast_title, title);
     set_text(toast_value, value);
+    lv_obj_set_hidden(toast_figure, !isfinite(seconds));
     set_text(toast_model, model);
     lv_anim_delete(toast, NULL);
     lv_anim_delete(hero, NULL);
@@ -818,9 +821,9 @@ static void build_toast(lv_obj_t *parent)
     lv_obj_set_style_pad_row(toast, 14, 0);
     lv_obj_set_style_transform_pivot_x(toast, lv_pct(50), 0);
     lv_obj_set_style_transform_pivot_y(toast, lv_pct(50), 0);
-    lv_obj_t *k = key_label(toast, "MODEL LOADED");
-    set_color(k, ACCENT);
-    lv_obj_t *figure = box(toast, LV_FLEX_FLOW_ROW);
+    toast_title = key_label(toast, "MODEL LOADED");
+    set_color(toast_title, ACCENT);
+    lv_obj_t *figure = toast_figure = box(toast, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(figure, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
     lv_obj_set_style_pad_column(figure, 14, 0);
     text(figure, &geist_40, FG2, "in");
@@ -858,10 +861,22 @@ void llm_view_update(const cJSON *snapshot)
         show_slots(llm);
         show_experts(llm);
     }
-    /* a load this page watched has just finished */
+    /*
+     * A load this page watched has just finished, or the model woke from Basalt's sleep. A wake shows as a
+     * short load, or, when it takes under a poll, goes straight from asleep to up with no duration.
+     */
     const double load_s = num(llm, "load_s");
-    if (!strcmp(last_state, "loading") && !down && isfinite(load_s))
-        show_toast(load_s, str(llm, "model"));
+    const bool was_loading = !strcmp(last_state, "loading");
+    if (!strcmp(state, "asleep"))
+        slept = true;
+    else if (!cJSON_IsObject(llm) || !strcmp(state, "offline") || !strcmp(state, "unloaded"))
+        slept = false;
+    if (!down && slept && (was_loading || !strcmp(last_state, "asleep")))
+        show_toast("MODEL AWAKE", was_loading ? load_s : NAN, str(llm, "model"));
+    else if (!down && was_loading && isfinite(load_s))
+        show_toast("MODEL LOADED", load_s, str(llm, "model"));
+    if (!down)
+        slept = false;
     snprintf(last_state, sizeof(last_state), "%s", state);
     show_limits(time(NULL));
 }

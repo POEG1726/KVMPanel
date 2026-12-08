@@ -7,10 +7,10 @@
 核对日期 2026-12-08。
 
 - 链路：`software/app/pc-telemetry/local_llm.c`（WinHTTP 每秒读 Basalt `/health`，在线时再读 `/metrics`、`/slots`；`local_llm_build` 是纯函数，加载计时在 `poll_worker`）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `lvgl/llm_view.c`。按钮：副屏 `llm_control`（start/load）→ kvmd `queue_llm` → `dashboard.publish` 回复 `llm_action` → 上位机 `local_llm_action`（start 跑注册表 `HKCU\Software\KVMPanel\Telemetry` 的 `BasaltStart`，由设置窗口「Basalt 启动命令」写入；load 发 `POST /v1/load`，带设置窗口「默认模型」存的 `BasaltModel`）→ `llm_ack`。上位机在线时读 `/v1/models` 记模型列表；Start 后由 `follow_start` 在 Basalt 不再加载时补发默认模型的加载（Basalt 非 lazy 时会先自动加载配置里的第一个模型）。卡片 `next_model` 是将拉起的模型。Mock 初始离线，点启动后变 generating。
-- 副屏 AI 页只做横屏，字体是 `lvgl/fonts` 里的 Geist（字表很窄，换文案前看 [字体说明](software/app/dashboard/lvgl/fonts/README.md)）。加载完成弹窗由副屏在状态从 `loading` 变为在线时触发，耗时取 `load_s`。Basalt 没有卸载进度，没做。
+- 副屏 AI 页只做横屏，字体是 `lvgl/fonts` 里的 Geist（字表很窄，换文案前看 [字体说明](software/app/dashboard/lvgl/fonts/README.md)）。加载完成弹窗由副屏在状态从 `loading` 变为在线时触发，耗时取 `load_s`；之前见过 `asleep` 时标题换成「MODEL AWAKE」，从 `asleep` 直接变为在线时不显示耗时（Basalt 唤醒也报 loading，但常短于 1 秒轮询）。Basalt 没有卸载进度，没做。
 - 已验证：`pc-telemetry\test.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating、idle（含 4 个 slot 和专家），`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline，`--action start` 用临时注册表命令验证了离线启动（已删掉该值）；默认模型用 `build/fake_basalt.py`（不提交，WSL 里跑 `python3 fake_basalt.py 日志 端口 [boot]`，Windows 上的 Python 在本机不能监听端口）配 `local_llm_test.exe --action load|start [秒数]` 验证了请求体和启动后补换；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 98 项；副屏原生、ARM 构建无警告。截图夹具在 `build/dashboard-shot`（不提交，`shot` 的参数 `wait:毫秒 输出.ppm` 推进虚拟时钟截动画帧）。
 - 注意：kvmd 的 schema 不允许多余字段，上位机和板端要一起更新。
-- 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过，卸载模型时用 `local_llm_test.exe --live` 核对。
+- 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过（唤醒弹窗也只用夹具看过，真实 idle-sleep 唤醒待看），卸载模型时用 `local_llm_test.exe --live` 核对。
 - 接手入口：[上位机卡片](software/app/pc-telemetry/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
 
 ## USB/IP 远程设备透传
