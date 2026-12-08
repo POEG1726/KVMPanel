@@ -123,13 +123,13 @@ MIPI_PAD = (10.0, 3.0)
 MIPI_PAD_TOP = -1.5            # plug back ~-1.0; add ~1 mm foam on the pad
 # connector faces: (x0, x1, z0, z1) for +Y ports, (y0, y1, z0, z1) for USB-A
 PORTS_TOP = {
-    'HDMI': ((-24.50, -9.50, -6.16, -0.61), 1.5),
-    'RJ45': ((-47.52, -31.48, -13.50, 0.00), 1.0),
-    'USBC1': ((-78.97, -70.03, -3.26, -0.10), 1.5),
-    'USBC2': ((-62.47, -53.53, -3.26, -0.10), 1.5),
-    'TF': ((-97.90, -83.15, -2.05, 0.00), 0.6),
+    'HDMI': (-24.50, -9.50, -6.16, -0.61),
+    'RJ45': (-47.52, -31.48, -13.50, 0.00),
+    'USBC1': (-78.97, -70.03, -3.26, -0.10),
+    'USBC2': (-62.47, -53.53, -3.26, -0.10),
+    'TF': (-97.90, -83.15, -2.05, 0.00),
 }
-PORT_USBA = ((30.41, 43.51, -5.70, 0.00), 1.5)
+PORT_USBA = (30.41, 43.51, -5.70, 0.00)
 
 # ---------------------------------------------------------------- aux board
 # JLCEDA "Key" board (PCB3), 70 x 15 x AUX_T. Parts sit on the top face at
@@ -212,18 +212,16 @@ def rear_shell():
     s -= bx(IN['x0'] - GROOVE_D, IN['x0'] + 0.01, IN['y0'] - GROOVE_D, IN['y1'] + GROOVE_D, G_Z0, G_Z1)
     # first FPC fold bulges past the screen's left edge
     s -= bx(IN['x0'] - FPC_POCKET, IN['x0'] + 0.01, IN['y0'], IN['y1'], PCB_T, Z_SCR1)
-    # ports on the top wall: opening + outer relief, ribs between them stay
-    for (x0, x1, z0, z1), m in PORTS_TOP.values():
+    # ports on the top wall: straight openings through the wall, ribs between them stay
+    for x0, x1, z0, z1 in PORTS_TOP.values():
         c = PORT_CLR
-        s -= bx(x0 - c, x1 + c, IN['y1'] - 0.1, OUT['y1'] + 0.1, z0 - c, z1 + c)
-        s -= bx(x0 - c - m, x1 + c + m, IN['y1'] + PORT_SKIN, OUT['y1'] + 0.1,
-                max(z0 - c - m, OUT['z0'] + 0.8), z1 + c + m)
-    (x0, x1, z0, z1), _ = PORTS_TOP['TF']           # fingernail room for the card
+        zb = z0 - c if z0 - c - IN['z0'] > 0.5 else IN['z0']   # RJ45: no thin sill above the floor
+        s -= bx(x0 - c, x1 + c, IN['y1'] - 0.1, OUT['y1'] + 0.1, zb, z1 + c)
+    x0, x1, z0, z1 = PORTS_TOP['TF']           # fingernail room for the card
     s -= bx(x0 - 0.9, x1 + 0.9, IN['y1'] + PORT_SKIN, OUT['y1'] + 0.1, z0 - 0.9, 2.5)
-    (y0, y1, z0, z1), m = PORT_USBA
+    y0, y1, z0, z1 = PORT_USBA
     c = PORT_CLR
     s -= bx(OUT['x0'] - 0.1, IN['x0'] + 0.1, y0 - c, y1 + c, z0 - c, z1 + c)
-    s -= bx(OUT['x0'] - 0.1, IN['x0'] - PORT_SKIN, y0 - c - m, y1 + c + m, z0 - c - m, z1 + c + m)
     # main board: locating posts through the two holes, pads, MIPI clamp
     hollow = []                    # bores cut after every solid is added
     for x, y in MAIN_HOLES:
