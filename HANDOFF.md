@@ -13,7 +13,7 @@
   - 代理的 `vhci.rs`（选口、授权）；Task 8 `src/passthrough.rs`（事务式会话、`/api/usb/passthrough`、kvmd 重启后从 `session.json` 恢复）
 - 进行中（Codex 负责人派 Qwen，Orca 运行 `run_2484c72619be`）：Task 6 `.worktrees/pt-fakefido`、Task 7 `.worktrees/pt-proxy`、Task 9 `.worktrees/pt-web`。主代理写 Task 11 FunctionFS 后端，工作树 `.worktrees/pt-ffs`。
 - 已知限制（Task 11 处理）：多个备用设置复用同一端点地址时 FunctionFS 绑定返回 EINVAL；非零控制端点要拦截；除 HID 0x21 外的类描述符不进 FunctionFS 描述符。
-- WSL 全量测试：`mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 必败；`core.rs` 的 `health_config_permissions_and_usb` 在高负载下偶发超时一次，复跑 5 次均过。
+- WSL 全量测试：`mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 必败；测试偶发超时的原因是 WSL 的 `HTTP_PROXY` 把发往 127.0.0.1 的请求转给了本机代理（reqwest 不认 `NO_PROXY` 里的 `127.*`），f818edc 已让测试客户端不走代理。
 - 接手入口：Task 6、7、9 的负责人报告「通过」后在对应工作树跑验收命令再提交；全部合入后做 Task 10 QEMU 端到端，再上 YubiKey 实板。
 
 ## MCP OCR 资源对比
