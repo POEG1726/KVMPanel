@@ -129,11 +129,12 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 | 请求 | 回复 |
 |---|---|
 | `KVA2` + 30 帧 × 4 声道 S24_LE（480 字节） | `KVO2` + 10 个 16 kHz 样本 S24_3LE（30 字节） |
-| `KVC1` + `{1, directional, denoise_auto, strength, layout, 0}` | `KVK1` + `{full_supported, effective_strength}` |
+| `KVC1` + `{1, directional, denoise_auto, strength, layout, postfilter}` | `KVK1` + `{full_supported, effective_strength, flags}` |
 
 - 长度不对、`KVC1` 版本不是 1、未知标签：不处理，按原 echo 回显。
-- `KVC1` 和当前设置相同时不重新配置，音频桥可以每秒重发一次来读强度。固件启动时用库的默认设置（指向性开、自动降噪、强度 40、`key4`）。
-- `full_supported` 为 0 表示固件只有原始路径（GCC 构建）。完整处理要用 XCC 构建：`make -C software/firmware/t113-amp XCC=1 O=<输出目录> <输出目录>/hifi4-echo.elf`，前提是装好 XtensaTools RI-2020.4 并运行过 `software/firmware/micarray/hifi4/xcc.sh ndsp`。Buildroot 里跑不了 XCC，构建镜像时把 `KVMPANEL_AMP_HIFI4_ELF` 设为这个 ELF 的路径，包会装它而不是 GCC 版本。
+- `KVC1` 和当前设置相同时不重新配置，音频桥可以每秒重发一次来读强度。固件启动时用库的默认设置（指向性开、自动降噪、强度 40、`key4`、Wiener 后滤波）。
+- `postfilter`（第 9 字节，原为保留的 0）：0 为 Wiener，1 为 GTCRN。版本号仍是 1，旧 `kvmd` 发 0，照旧用 Wiener。固件不含 GTCRN 时忽略 1。`flags` 的 bit0 表示固件含 GTCRN，bit1 表示 GTCRN 正在使用。旧固件的 `KVK1` 没有这个字节，`kvmd` 两种长度都接受，按 `flags` = 0 处理。
+- `full_supported` 为 0 表示固件只有原始路径（GCC 构建）。完整处理要用 XCC 构建：`make -C software/firmware/t113-amp XCC=1 O=<输出目录> <输出目录>/hifi4-echo.elf`（默认含 GTCRN，`GTCRN=0` 只有 Wiener），前提是装好 XtensaTools RI-2020.4 并运行过 `software/firmware/micarray/hifi4/xcc.sh ndsp`。Buildroot 里跑不了 XCC，构建镜像时把 `KVMPANEL_AMP_HIFI4_ELF` 设为这个 ELF 的路径，包会装它而不是 GCC 版本。
 - 板级 DT 的 `dsp_data` 从 64 KB 扩到 1 MB（`0x4fc00000`–`0x4fcfffff`），放约 100 KB 的处理状态和 32 KB 栈；已重编组合与 DVFS DTB，反编译对比只有这一项变化，基础和 DSI DTB 不变。不与 vring、buffer 和 FEL 镜像重叠。
 - 固件新增窗口溢出向量、数据缓存初始化和 0x60000000 区的写回缓存映射，私有数据经缓存访问，vring 和 buffer 仍不缓存。启动时写 CPENABLE（全开）、FCR、FSR 和 PREFCTL，这几个寄存器在这颗核的配置里没有确定的复位值。内存布局和模拟器验证见库的说明。
 - 异常记录：HiFi4 遇到意外异常或中断时停住，并在不缓存的 `0x4fc00f00` 写 6 个字：`0x5845564b`（"KVEX"）、向量偏移（`0x1fc` 为内核异常，`0x23c` 为双重异常）、EXCCAUSE、EPC1、EXCVADDR、DEPC。启动时清零。HiFi4 不响应时在 Linux 上用 `devmem 0x4fc00f00 32`（依次加 4）读取；EPC1 可用 `xt-addr2line` 或 `nm` 对照固件 ELF。

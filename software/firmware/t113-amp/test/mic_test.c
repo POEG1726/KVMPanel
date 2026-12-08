@@ -5,8 +5,9 @@
  * Author: @POEG1726
  *
  * Host check of the HiFi4 microphone packets: KVA2 audio and KVC1 settings.
- * `make test` builds it twice, with MICARRAY_FLOAT=0 (the GCC firmware) and 1
- * (the XCC firmware). The same file also runs under xt-run.
+ * `make test` builds it three times: MICARRAY_FLOAT=0 (the GCC firmware), 1,
+ * and 1 with MICARRAY_GTCRN=1 (the XCC firmware without and with GTCRN).
+ * The same file also runs under xt-run.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,6 +34,13 @@ __asm__(".macro memw\n.endm");
 
 #define PACKET_FRAMES 30
 #define AUDIO_LEN (4 + PACKET_FRAMES * 16)
+#define ACK_LEN 7
+
+#if MICARRAY_FLOAT && defined(MICARRAY_GTCRN) && MICARRAY_GTCRN
+#define GTCRN_BUILT 1
+#else
+#define GTCRN_BUILT 0
+#endif
 
 static uint8_t in[4 + 1024] __attribute__((aligned(4)));
 static uint8_t out[4 + 1024] __attribute__((aligned(4)));
@@ -54,7 +62,7 @@ static unsigned config(uint8_t version, struct micarray_settings s, unsigned len
 	in[6] = s.denoise_auto;
 	in[7] = s.strength;
 	in[8] = s.layout;
-	in[9] = 0;
+	in[9] = s.postfilter;
 	return microphone_packet(in, len, out);
 }
 
@@ -88,34 +96,21 @@ static void pack(const int32_t *samples, unsigned n, uint8_t *bytes)
 }
 
 /*
- * Configure, then compare @packets KVA2 replies with the library called
- * directly. A non-zero @repeat resends the same KVC1 every @repeat packets.
- * Returns the reference state for further checks.
+ * Compare KVA2 replies @first to @first + @packets - 1 with the library
+ * called directly on @ref. A non-zero @repeat resends KVC1 @s every @repeat
+ * packets. False on a mismatch.
  */
-static void *run_identity(struct micarray_settings s, unsigned packets, unsigned repeat, uint8_t *log)
+static bool compare_packets(void *ref, struct micarray_settings s, unsigned first, unsigned packets,
+			    unsigned repeat, uint8_t *log)
 {
-	void *ref = calloc(1, micarray_state_size());
 	int32_t samples[PACKET_FRAMES * 4], mono[PACKET_FRAMES];
 	uint8_t want[PACKET_FRAMES];
 
-	if (!ref || !microphone_init()) {
-		printf("  init failed\n");
-		failed = 1;
-		return ref;
-	}
-	micarray_init(ref);
-	micarray_configure(ref, &s);
-	configure_calls = 0;
-	if (config(1, s, 10) != 6) {
-		printf("  KVC1 reply length\n");
-		failed = 1;
-		return ref;
-	}
-	for (unsigned p = 0; p < packets; p++) {
-		if (repeat && p % repeat == 0 && config(1, s, 10) != 6) {
+	for (unsigned p = first; p < first + packets; p++) {
+		if (repeat && p % repeat == 0 && config(1, s, 10) != ACK_LEN) {
 			printf("  repeated KVC1 reply length\n");
 			failed = 1;
-			return ref;
+			return false;
 		}
 		fill_audio(p, samples);
 		const unsigned n = micarray_process(ref, samples, PACKET_FRAMES, mono);
@@ -125,11 +120,37 @@ static void *run_identity(struct micarray_settings s, unsigned packets, unsigned
 			printf("  packet %u: reply %u, library %u samples, tag %.4s, %s\n", p, len, n, out,
 			       memcmp(out + 4, want, 30) ? "samples differ" : "samples equal");
 			failed = 1;
-			return ref;
+			return false;
 		}
 		if (log)
-			memcpy(log + p * 30, out + 4, 30);
+			memcpy(log + (p - first) * 30, out + 4, 30);
 	}
+	return true;
+}
+
+/*
+ * Configure, then compare @packets KVA2 replies with the library called
+ * directly. A non-zero @repeat resends the same KVC1 every @repeat packets.
+ * Returns the reference state for further checks.
+ */
+static void *run_identity(struct micarray_settings s, unsigned packets, unsigned repeat, uint8_t *log)
+{
+	void *ref = calloc(1, micarray_state_size());
+
+	if (!ref || !microphone_init()) {
+		printf("  init failed\n");
+		failed = 1;
+		return ref;
+	}
+	micarray_init(ref);
+	micarray_configure(ref, &s);
+	configure_calls = 0;
+	if (config(1, s, 10) != ACK_LEN) {
+		printf("  KVC1 reply length\n");
+		failed = 1;
+		return ref;
+	}
+	compare_packets(ref, s, 0, packets, repeat, log);
 	return ref;
 }
 
@@ -143,26 +164,27 @@ static void test_state_buffer(void)
 /* Directional off first, as kvmd sends it when the user turns it off. */
 static void test_raw_identity(void)
 {
-	const struct micarray_settings off = { 0, 1, 40, MICARRAY_LAYOUT_KEY4 };
+	const struct micarray_settings off = { 0, 1, 40, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	void *ref = run_identity(off, 100, 0, NULL);
 	EXPECT(!failed);
 	EXPECT(configure_calls == 1);
-	EXPECT(config(1, off, 10) == 6);
+	EXPECT(config(1, off, 10) == ACK_LEN);
 	EXPECT(memcmp(out, "KVK1", 4) == 0);
 	EXPECT(out[4] == MICARRAY_FLOAT);
 	EXPECT(out[5] == micarray_effective_strength(ref));
 	EXPECT(out[5] == 0);
+	EXPECT(out[6] == (GTCRN_BUILT ? FLAG_GTCRN_SUPPORTED : 0));
 	free(ref);
 }
 
 /* The library defaults: a KVC1 that matches them does not reconfigure. */
 static void test_default_identity(void)
 {
-	const struct micarray_settings def = { 1, 1, 40, MICARRAY_LAYOUT_KEY4 };
+	const struct micarray_settings def = { 1, 1, 40, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	void *ref = run_identity(def, 150, 0, NULL);
 	EXPECT(!failed);
 	EXPECT(configure_calls == 0);
-	EXPECT(config(1, def, 10) == 6);
+	EXPECT(config(1, def, 10) == ACK_LEN);
 	EXPECT(out[4] == MICARRAY_FLOAT);
 	EXPECT(out[5] == micarray_effective_strength(ref));
 	printf("auto strength %u\n", out[5]);
@@ -172,7 +194,7 @@ static void test_default_identity(void)
 /* kvmd resends KVC1 about once a second to read the strength. */
 static void test_repeated_config(void)
 {
-	const struct micarray_settings s = { 1, 0, 70, MICARRAY_LAYOUT_KEY3_REF };
+	const struct micarray_settings s = { 1, 0, 70, MICARRAY_LAYOUT_KEY3_REF, MICARRAY_POSTFILTER_WIENER };
 	static uint8_t once[200 * 30], polled[200 * 30];
 	void *ref = run_identity(s, 200, 0, once);
 	EXPECT(!failed);
@@ -181,20 +203,50 @@ static void test_repeated_config(void)
 	EXPECT(!failed);
 	EXPECT(configure_calls == 1);
 	EXPECT(memcmp(once, polled, sizeof(once)) == 0);
-	EXPECT(config(1, s, 10) == 6);
+	EXPECT(config(1, s, 10) == ACK_LEN);
 	EXPECT(out[4] == MICARRAY_FLOAT);
 	EXPECT(out[5] == (MICARRAY_FLOAT ? 70 : 0));
 	/* A changed setting does reconfigure. */
-	const struct micarray_settings t = { 1, 0, 20, MICARRAY_LAYOUT_KEY3_REF };
-	EXPECT(config(1, t, 10) == 6);
+	const struct micarray_settings t = { 1, 0, 20, MICARRAY_LAYOUT_KEY3_REF, MICARRAY_POSTFILTER_WIENER };
+	EXPECT(config(1, t, 10) == ACK_LEN);
 	EXPECT(configure_calls == 2);
 	EXPECT(out[5] == (MICARRAY_FLOAT ? 20 : 0));
 	free(ref);
 }
 
+/* KVC1 byte 9 switches the post-filter mid-stream; KVK1 byte 6 reports it. */
+static void test_postfilter_switch(void)
+{
+	struct micarray_settings s = { 1, 0, 60, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
+	const uint8_t supported = GTCRN_BUILT ? FLAG_GTCRN_SUPPORTED : 0;
+	const uint8_t active = GTCRN_BUILT ? FLAG_GTCRN_SUPPORTED | FLAG_GTCRN_ACTIVE : 0;
+	void *ref = run_identity(s, 50, 0, NULL);
+	EXPECT(!failed);
+	EXPECT(configure_calls == 1);
+	EXPECT(config(1, s, 10) == ACK_LEN && out[6] == supported);
+
+	s.postfilter = MICARRAY_POSTFILTER_GTCRN;
+	micarray_configure(ref, &s);
+	EXPECT(config(1, s, 10) == ACK_LEN);
+	EXPECT(configure_calls == 2);
+	EXPECT(out[6] == active);
+	/* The periodic resend does not restart GTCRN. */
+	EXPECT(compare_packets(ref, s, 50, 150, 40, NULL));
+	EXPECT(configure_calls == 2);
+	EXPECT(config(1, s, 10) == ACK_LEN && out[6] == active);
+
+	s.postfilter = MICARRAY_POSTFILTER_WIENER;
+	micarray_configure(ref, &s);
+	EXPECT(config(1, s, 10) == ACK_LEN);
+	EXPECT(configure_calls == 3);
+	EXPECT(out[6] == supported);
+	EXPECT(compare_packets(ref, s, 200, 50, 0, NULL));
+	free(ref);
+}
+
 static void test_malformed(void)
 {
-	const struct micarray_settings s = { 1, 1, 40, MICARRAY_LAYOUT_KEY4 };
+	const struct micarray_settings s = { 1, 1, 40, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	int32_t samples[PACKET_FRAMES * 4];
 
 	EXPECT(microphone_init());
@@ -221,14 +273,15 @@ static void test_malformed(void)
 int main(void)
 {
 	static void (*const tests[])(void) = {
-		test_state_buffer, test_raw_identity, test_default_identity, test_repeated_config, test_malformed,
+		test_state_buffer, test_raw_identity, test_default_identity, test_repeated_config,
+		test_postfilter_switch, test_malformed,
 	};
 	static const char *const names[] = {
-		"state_buffer", "raw_identity", "default_identity", "repeated_config", "malformed",
+		"state_buffer", "raw_identity", "default_identity", "repeated_config", "postfilter_switch", "malformed",
 	};
 	int any = 0;
 
-	printf("MICARRAY_FLOAT=%d\n", MICARRAY_FLOAT);
+	printf("MICARRAY_FLOAT=%d GTCRN=%d\n", MICARRAY_FLOAT, GTCRN_BUILT);
 	for (unsigned i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
 		failed = 0;
 		tests[i]();

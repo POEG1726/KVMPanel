@@ -79,11 +79,11 @@ int main(int argc, char **argv)
 		const char *name;
 		struct micarray_settings set;
 	} runs[] = {
-		{ "raw", { 0, 0, 0, MICARRAY_LAYOUT_KEY4 } },
-		{ "s0", { 1, 0, 0, MICARRAY_LAYOUT_KEY4 } },
-		{ "s40", { 1, 0, 40, MICARRAY_LAYOUT_KEY4 } },
-		{ "auto", { 1, 1, 40, MICARRAY_LAYOUT_KEY4 } },
-		{ "ref", { 1, 1, 40, MICARRAY_LAYOUT_KEY3_REF } },
+		{ "raw", { 0, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER } },
+		{ "s0", { 1, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER } },
+		{ "s40", { 1, 0, 40, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER } },
+		{ "auto", { 1, 1, 40, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER } },
+		{ "ref", { 1, 1, 40, MICARRAY_LAYOUT_KEY3_REF, MICARRAY_POSTFILTER_WIENER } },
 	};
 	int err = 0, have = -1;
 	struct sim_out s;

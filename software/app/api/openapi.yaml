@@ -1870,13 +1870,14 @@ components:
             companion: { type: boolean, default: true, description: USB companion management and dashboard cards }
         microphone:
           type: object
-          required: [directional, denoise_auto, denoise_strength, layout]
+          required: [directional, denoise_auto, denoise_strength, layout, postfilter]
           additionalProperties: false
           properties:
             directional: { type: boolean, default: true, description: "Beamform toward the talker; needs the HiFi4 full build, otherwise the raw channel mix is sent" }
             denoise_auto: { type: boolean, default: true, description: "Pick the noise suppression strength from the measured noise" }
             denoise_strength: { type: integer, minimum: 0, maximum: 100, default: 40, description: "Manual noise suppression strength; ignored while denoise_auto is on (the firmware then picks its own, reported as effective_strength)" }
             layout: { type: string, enum: [key4, key3_ref], default: key4, description: "Must match the fitted parts. key4: all four Key-board microphones (Key U1 fitted); key3_ref: Key U1 removed and Core U6 fitted as a rear reference on channel 2" }
+            postfilter: { type: string, enum: [wiener, gtcrn], default: wiener, description: "Noise suppression after the beamformer. gtcrn needs a HiFi4 firmware built with GTCRN (reported as postfilter_supported); otherwise the firmware keeps wiener" }
         web:
           type: object
           required: [language, workspace_open, remember_float, menubar, title]

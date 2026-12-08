@@ -55,10 +55,12 @@ static float strength_now(const struct micarray *m)
 static void post_apply(const struct micarray *m, cf Y[NBINS])
 {
 #if MICARRAY_GTCRN
-	neural_apply(&m->nn, Y);
-#else
-	postfilter_apply(&m->post, Y);
+	if (m->set.postfilter == MICARRAY_POSTFILTER_GTCRN) {
+		neural_apply(&m->nn, Y);
+		return;
+	}
 #endif
+	postfilter_apply(&m->post, Y);
 }
 
 /* One hop: weights from the mix, then the same weights on every stream. */
@@ -87,9 +89,12 @@ static void array_hop(struct micarray *m, struct stream *const extra[], unsigned
 		point_steering(m);
 	mvdr_update(&m->mvdr, &m->geo, (const cf(*)[NBINS])m->X, m->pd, (const cf(*)[MICARRAY_CHANNELS])m->d);
 	mvdr_apply(&m->mvdr, &m->geo, (const cf(*)[NBINS])m->X, Y);
+	/* The Wiener post-filter always runs: it supplies the automatic strength
+	 * and the whine notch, and stays current for a switch back to it. */
 	postfilter_update(&m->post, Y, &m->whine, strength_now(m));
 #if MICARRAY_GTCRN
-	neural_update(&m->nn, Y, &m->post, &m->whine, strength_now(m));
+	if (m->set.postfilter == MICARRAY_POSTFILTER_GTCRN)
+		neural_update(&m->nn, Y, &m->post, &m->whine, strength_now(m));
 #endif
 	post_apply(m, Y);
 	stream_synth(&m->fft, m->hp, &m->mix, Y);
@@ -164,14 +169,30 @@ void micarray_configure(void *state, const struct micarray_settings *settings)
 #if MICARRAY_FLOAT
 	const uint8_t layout = m->set.layout;
 #endif
-	m->set = *settings;
+#if MICARRAY_FLOAT && MICARRAY_GTCRN
+	const uint8_t postfilter = m->set.postfilter;
+#endif
+	/* Field by field: GCC turns a struct copy into a memcpy call, which the
+	 * -nostdlib firmware does not have. */
+	m->set.directional = settings->directional;
+	m->set.denoise_auto = settings->denoise_auto;
+	m->set.strength = settings->strength;
+	m->set.layout = settings->layout;
+	m->set.postfilter = settings->postfilter;
 	if (m->set.strength > 100)
 		m->set.strength = 100;
 	if (m->set.layout > MICARRAY_LAYOUT_KEY3_REF)
 		m->set.layout = MICARRAY_LAYOUT_KEY4;
+	if (m->set.postfilter != MICARRAY_POSTFILTER_GTCRN || !micarray_postfilter_supported())
+		m->set.postfilter = MICARRAY_POSTFILTER_WIENER;
 #if MICARRAY_FLOAT
 	if (m->set.layout != layout)
 		array_retune(m);
+#endif
+#if MICARRAY_FLOAT && MICARRAY_GTCRN
+	/* GTCRN restarts from empty caches. Wiener kept running meanwhile. */
+	if (m->set.postfilter == MICARRAY_POSTFILTER_GTCRN && postfilter != MICARRAY_POSTFILTER_GTCRN)
+		neural_reset(&m->nn);
 #endif
 }
 
@@ -264,4 +285,15 @@ uint8_t micarray_effective_strength(const void *state)
 int micarray_full_supported(void)
 {
 	return MICARRAY_FLOAT;
+}
+
+int micarray_postfilter_supported(void)
+{
+	return MICARRAY_FLOAT && MICARRAY_GTCRN;
+}
+
+uint8_t micarray_postfilter_active(const void *state)
+{
+	const struct micarray *m = state;
+	return m->set.postfilter;
 }

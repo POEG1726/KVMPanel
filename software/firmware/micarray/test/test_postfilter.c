@@ -9,10 +9,15 @@
 
 #define FULL 8388607.0
 
+/* `make neural` runs these tests on the GTCRN post-filter. */
+#ifndef TEST_POSTFILTER
+#define TEST_POSTFILTER MICARRAY_POSTFILTER_WIENER
+#endif
+
 static struct micarray_settings manual(uint8_t strength, uint8_t layout)
 {
 	return (struct micarray_settings){ .directional = 1, .denoise_auto = 0, .strength = strength,
-					   .layout = layout };
+					   .layout = layout, .postfilter = TEST_POSTFILTER };
 }
 
 /* Noise output power where the speech has been silent for at least 50 ms around. */
@@ -150,7 +155,7 @@ static void auto_tracks_snr(void)
 		c.snr_db = snr[i];
 		struct sim_out s;
 		CHECK(sim_scene(&c, &s) == 0);
-		struct micarray_settings set = { 1, 1, 40, MICARRAY_LAYOUT_KEY4 };
+		struct micarray_settings set = { 1, 1, 40, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER };
 		struct run r;
 		process_scene(&s, &set, 0, &r);
 		got[i] = r.strength;
@@ -264,6 +269,116 @@ static void switch_mid_stream(void)
 	sim_free(&s);
 }
 
+/* 10 log10 of the difference over the reference, samples [from, to). */
+static double residual_db(const int32_t *y, const int32_t *ref, unsigned from, unsigned to)
+{
+	double d = 0, e = 0;
+	for (unsigned j = from; j < to; j++) {
+		d += ((double)y[j] - ref[j]) * ((double)y[j] - ref[j]);
+		e += (double)ref[j] * ref[j];
+	}
+	return d > 0 ? 10 * log10(d / e) : -300;
+}
+
+static int32_t peak_of(const int32_t *y, unsigned from, unsigned to)
+{
+	int32_t peak = 0;
+	for (unsigned j = from; j < to; j++)
+		peak = abs(y[j]) > peak ? abs(y[j]) : peak;
+	return peak;
+}
+
+/* The post-filter setting is sanitised and reported. */
+static void postfilter_setting(void)
+{
+	void *m = malloc(micarray_state_size());
+	micarray_init(m);
+	CHECK(micarray_postfilter_supported() == MICARRAY_GTCRN);
+	CHECK(micarray_postfilter_active(m) == MICARRAY_POSTFILTER_WIENER);
+	struct micarray_settings set = manual(40, MICARRAY_LAYOUT_KEY4);
+	set.postfilter = MICARRAY_POSTFILTER_GTCRN;
+	micarray_configure(m, &set);
+	CHECK(micarray_postfilter_active(m) == (MICARRAY_GTCRN ? MICARRAY_POSTFILTER_GTCRN : MICARRAY_POSTFILTER_WIENER));
+	set.postfilter = 7;
+	micarray_configure(m, &set);
+	CHECK(micarray_postfilter_active(m) == MICARRAY_POSTFILTER_WIENER);
+	free(m);
+}
+
+#if MICARRAY_GTCRN
+/* Wiener to GTCRN and back mid-stream, and GTCRN restarting from a reset. */
+static void postfilter_switch(void)
+{
+	struct sim_config c = sim_defaults();
+	struct sim_out s;
+	CHECK(sim_scene(&c, &s) == 0);
+	const unsigned n = s.frames / 3;
+	int32_t *w = malloc(sizeof(int32_t) * n), *g = malloc(sizeof(int32_t) * n);
+	int32_t *y = malloc(sizeof(int32_t) * n), *z = malloc(sizeof(int32_t) * n);
+	struct micarray_settings wi = manual(40, MICARRAY_LAYOUT_KEY4), nn = wi;
+	wi.postfilter = MICARRAY_POSTFILTER_WIENER;
+	nn.postfilter = MICARRAY_POSTFILTER_GTCRN;
+	const struct step sw[] = { { 0, wi } }, sg[] = { { 0, nn } };
+	const struct step sy[] = { { 0, wi }, { 400, nn }, { 800, wi } };
+	const struct step sz[] = { { 0, nn }, { 200, wi }, { 400, nn }, { 800, wi } };
+	unsigned mark[4], mz[4];
+	CHECK(run_steps(&s, sw, 1, 0, w, mark) == n);
+	CHECK(run_steps(&s, sg, 1, 0, g, mark) == n);
+	CHECK(run_steps(&s, sz, 4, 0, z, mz) == n);
+	CHECK(run_steps(&s, sy, 3, 0, y, mark) == n);
+
+	/* Before the switch the output is the Wiener run's; with GTCRN it is not. */
+	unsigned before = 0;
+	for (unsigned j = 0; j < mark[1]; j++)
+		before += y[j] != w[j];
+	const double on = residual_db(y, w, mark[1] + 2 * HOP, mark[2]);
+	/* Back on Wiener: only the overlap-add and high-pass tails differ. */
+	const double back = residual_db(y, w, mark[2] + 8000, n);
+	/* GTCRN selected again starts from the same reset as a first selection. */
+	const double reset = residual_db(z, y, mark[1] + HOP, mark[2]);
+	const int32_t steady = peak_of(w, 16000, n) > peak_of(g, 16000, n) ? peak_of(w, 16000, n) : peak_of(g, 16000, n);
+	const int32_t near1 = peak_of(y, mark[1], mark[1] + 1600), near2 = peak_of(y, mark[2], mark[2] + 1600);
+	printf("  before switch %u samples differ; GTCRN vs Wiener %.1f dB; back on Wiener after 0.5 s %.1f dB\n",
+	       before, on, back);
+	printf("  reselected GTCRN vs first selection %.1f dB; peaks after the switches %.1f / %.1f dB re steady\n",
+	       reset, 20 * log10((double)near1 / steady), 20 * log10((double)near2 / steady));
+	CHECK(before == 0);
+	CHECK(on > -20);
+	CHECK(back < -60);
+	CHECK(reset < -60);
+	CHECK(near1 <= steady && near2 <= steady);
+	free(w);
+	free(g);
+	free(y);
+	free(z);
+	sim_free(&s);
+}
+#else
+/* Without MICARRAY_GTCRN a GTCRN request leaves the Wiener output bit for bit. */
+static void postfilter_switch(void)
+{
+	struct sim_config c = sim_defaults();
+	struct sim_out s;
+	CHECK(sim_scene(&c, &s) == 0);
+	const unsigned n = s.frames / 3;
+	int32_t *w = malloc(sizeof(int32_t) * n), *y = malloc(sizeof(int32_t) * n);
+	struct micarray_settings wi = manual(40, MICARRAY_LAYOUT_KEY4), nn = wi;
+	nn.postfilter = MICARRAY_POSTFILTER_GTCRN;
+	const struct step sw[] = { { 0, wi } }, sy[] = { { 0, wi }, { 400, nn }, { 800, wi } };
+	unsigned mark[3];
+	CHECK(run_steps(&s, sw, 1, 0, w, mark) == n);
+	CHECK(run_steps(&s, sy, 3, 0, y, mark) == n);
+	unsigned bad = 0;
+	for (unsigned j = 0; j < n; j++)
+		bad += y[j] != w[j];
+	printf("  GTCRN requested without MICARRAY_GTCRN: %u samples differ from Wiener\n", bad);
+	CHECK(bad == 0);
+	free(w);
+	free(y);
+	sim_free(&s);
+}
+#endif
+
 static double rms_from(const int32_t *y, unsigned from, unsigned n)
 {
 	double e = 0;
@@ -279,7 +394,7 @@ static void dead_channel(void)
 	CHECK(sim_scene(&c, &s) == 0);
 	const unsigned lead = 100, n = s.frames / 3, total = n + lead * CHUNK / 3;
 	int32_t *ok = malloc(sizeof(int32_t) * total), *y = malloc(sizeof(int32_t) * total);
-	const struct step st[] = { { 0, { 1, 1, 40, MICARRAY_LAYOUT_KEY4 } } };
+	const struct step st[] = { { 0, { 1, 1, 40, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER } } };
 	unsigned mark[1];
 	run_steps(&s, st, 1, lead, ok, mark);
 	for (unsigned i = 0; i < s.frames; i++)
@@ -309,7 +424,7 @@ static void clip_guard(void)
 	CHECK(sim_scene(&c, &s) == 0);
 	const unsigned lead = 200, n = s.frames / 3, total = n + lead * CHUNK / 3;
 	int32_t *ok = malloc(sizeof(int32_t) * total), *y = malloc(sizeof(int32_t) * total);
-	const struct micarray_settings set = { 1, 1, 100, MICARRAY_LAYOUT_KEY4 };
+	const struct micarray_settings set = { 1, 1, 100, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER };
 	void *m[2] = { malloc(micarray_state_size()), malloc(micarray_state_size()) };
 	int32_t in[CHUNK * 4];
 	unsigned got[2] = { 0, 0 };
@@ -362,6 +477,8 @@ int main(void)
 	RUN(ref_helps);
 	RUN(auto_tracks_snr);
 	RUN(switch_mid_stream);
+	RUN(postfilter_setting);
+	RUN(postfilter_switch);
 	RUN(dead_channel);
 	RUN(clip_guard);
 	return check_summary();

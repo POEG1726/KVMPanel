@@ -18,7 +18,7 @@ static void doa_converges(void)
 	struct sim_config c = sim_defaults();
 	struct sim_out s;
 	CHECK(sim_scene(&c, &s) == 0);
-	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4 };
+	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	struct run r;
 	process_scene(&s, &set, 0, &r);
 	const float truth = lateral_deg(c.az_deg, c.el_deg);
@@ -39,7 +39,7 @@ static void speaker_moves(void)
 	c.el2_deg = 10;
 	struct sim_out s;
 	CHECK(sim_scene(&c, &s) == 0);
-	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4 };
+	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	struct run r;
 	process_scene(&s, &set, 0, &r);
 	const float truth = lateral_deg(c.az2_deg, c.el2_deg);
@@ -66,7 +66,7 @@ static void mvdr_gain(void)
 	struct sim_config c = sim_defaults();
 	struct sim_out s;
 	CHECK(sim_scene(&c, &s) == 0);
-	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4 };
+	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	struct run r;
 	process_scene(&s, &set, 1, &r);
 
@@ -92,7 +92,7 @@ static void s0_is_linear(void)
 	c.seconds = 6;
 	struct sim_out s;
 	CHECK(sim_scene(&c, &s) == 0);
-	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4 };
+	struct micarray_settings set = { 1, 0, 0, MICARRAY_LAYOUT_KEY4, MICARRAY_POSTFILTER_WIENER };
 	struct run r;
 	process_scene(&s, &set, 1, &r);
 	double e = 0, p = 0;

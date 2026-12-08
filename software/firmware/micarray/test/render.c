@@ -8,6 +8,9 @@
 #ifndef RENDER_DIR
 #define RENDER_DIR "../../../build/micarray"
 #endif
+#ifndef TEST_POSTFILTER
+#define TEST_POSTFILTER MICARRAY_POSTFILTER_WIENER
+#endif
 
 int main(void)
 {
@@ -19,10 +22,10 @@ int main(void)
 		const char *name;
 		struct micarray_settings set;
 	} runs[] = {
-		{ "raw", { 0, 0, 0, MICARRAY_LAYOUT_KEY4 } },
-		{ "s0", { 1, 0, 0, MICARRAY_LAYOUT_KEY4 } },
-		{ "s40", { 1, 0, 40, MICARRAY_LAYOUT_KEY4 } },
-		{ "auto", { 1, 1, 40, MICARRAY_LAYOUT_KEY4 } },
+		{ "raw", { 0, 0, 0, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER } },
+		{ "s0", { 1, 0, 0, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER } },
+		{ "s40", { 1, 0, 40, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER } },
+		{ "auto", { 1, 1, 40, MICARRAY_LAYOUT_KEY4, TEST_POSTFILTER } },
 	};
 	for (unsigned i = 0; i < sizeof(runs) / sizeof(runs[0]); i++) {
 		struct run r;

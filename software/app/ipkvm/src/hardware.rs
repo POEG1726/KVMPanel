@@ -28,13 +28,37 @@ pub fn usb_audio_worker(parent: u32) -> io::Result<()> {
     audio::worker(parent)
 }
 
+/// The last KVK1 reply from HiFi4.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MicrophoneReport {
+    /// The firmware runs the array path.
+    pub full: bool,
+    /// Noise suppression strength in use, 0..100.
+    pub strength: u8,
+    /// Bit 0: GTCRN built in. Bit 1: GTCRN active. 0 from firmware that predates the byte.
+    pub flags: u8,
+}
+
+impl MicrophoneReport {
+    pub const GTCRN_SUPPORTED: u8 = 1;
+    pub const GTCRN_ACTIVE: u8 = 2;
+
+    pub fn gtcrn_supported(&self) -> bool {
+        self.flags & Self::GTCRN_SUPPORTED != 0
+    }
+
+    pub fn gtcrn_active(&self) -> bool {
+        self.flags & Self::GTCRN_ACTIVE != 0
+    }
+}
+
 pub trait Hardware: Send + Sync {
     fn pause_usb_io(&self) {}
     fn resume_usb_io(&self, _mic: bool) -> io::Result<()> {
         Ok(())
     }
-    /// Last HiFi4 report as (full_supported, effective_strength).
-    fn microphone_report(&self) -> Option<(bool, u8)> {
+    /// Last HiFi4 report; None until the bridge has one.
+    fn microphone_report(&self) -> Option<MicrophoneReport> {
         None
     }
     /// The `microphone` config section changed (or kvmd started).

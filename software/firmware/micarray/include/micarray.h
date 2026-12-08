@@ -26,11 +26,15 @@
 #define MICARRAY_LAYOUT_KEY4 0     /* Key board U2, U3, U1, U13 */
 #define MICARRAY_LAYOUT_KEY3_REF 1 /* channel 2 is the Core back reference mic */
 
+#define MICARRAY_POSTFILTER_WIENER 0
+#define MICARRAY_POSTFILTER_GTCRN 1 /* builds with MICARRAY_GTCRN only, else Wiener */
+
 struct micarray_settings {
 	uint8_t directional;  /* 0 outputs the raw Key mic average */
 	uint8_t denoise_auto; /* 1 chooses the strength from the measured SNR */
 	uint8_t strength;     /* manual strength 0..100, 0 bypasses the post-filter */
 	uint8_t layout;       /* MICARRAY_LAYOUT_* */
+	uint8_t postfilter;   /* MICARRAY_POSTFILTER_* */
 };
 
 size_t micarray_state_size(void);
@@ -49,5 +53,11 @@ uint8_t micarray_effective_strength(const void *state);
 
 /** 1 when this build runs the array path. */
 int micarray_full_supported(void);
+
+/** 1 when this build can run the GTCRN post-filter. */
+int micarray_postfilter_supported(void);
+
+/** Post-filter in use, MICARRAY_POSTFILTER_*: the requested one if this build has it, else Wiener. */
+uint8_t micarray_postfilter_active(const void *state);
 
 #endif

@@ -40,9 +40,11 @@ XT_FLAGS = -Wall -Wextra -Werror -ffreestanding -fno-stack-protector \
 	-DHIFI4 -DMICARRAY_FLOAT=1 -DMICARRAY_NDSP=1 $(MIC_FLAGS) -I$(NDSP)/library/include
 XT_OBJ = $(patsubst $(MICARRAY)/src/%.c,$(O)/xcc/%.o,$(MIC_SRC))
 
-# GTCRN=1 takes the post-filter gain from the GTCRN network (92 KB of weights
-# and 167 KB of state in dsp_data, about 70-80 MHz more on the simulator).
-GTCRN ?= 0
+# GTCRN=1 (the default) builds in the GTCRN post-filter next to Wiener; KVC1
+# picks one at run time. It costs 92 KB of weights and 167 KB of state in
+# dsp_data, and about 70-80 MHz more on the simulator while selected.
+# GTCRN=0 builds Wiener only.
+GTCRN ?= 1
 ifeq ($(GTCRN),1)
 GTCRN_DIR ?= ../gtcrn
 XT_FLAGS += -DMICARRAY_GTCRN=1 -I$(GTCRN_DIR)
@@ -80,14 +82,21 @@ $(O)/hifi4-echo.elf: hifi4-start.S echo.c $(MIC_DEPS) $(O)/hifi4.ld
 		hifi4-start.S echo.c $(MIC_SRC) -lgcc -o "$@"
 endif
 
-# Host check of the KVA2/KVC1 handler, built for both library variants.
+# Host check of the KVA2/KVC1 handler: raw only, full, and full with GTCRN.
 TEST_FLAGS = -O2 -g -Wall -Wextra -Werror -fno-strict-aliasing -DHIFI4 $(MIC_FLAGS) \
 	-Wno-unused-function
+TEST_GTCRN = ../gtcrn
 
 $(O)/test/mic_test_%: test/mic_test.c echo.c $(MIC_DEPS)
 	@mkdir -p "$(@D)"
 	$(HOSTCC) $(TEST_FLAGS) -DMICARRAY_FLOAT=$* $< $(MIC_SRC) -o "$@" -lm
 
-test: $(O)/test/mic_test_0 $(O)/test/mic_test_1
+$(O)/test/mic_test_gtcrn: test/mic_test.c echo.c $(MIC_DEPS) $(wildcard $(TEST_GTCRN)/gtcrn*.c $(TEST_GTCRN)/gtcrn.h)
+	@mkdir -p "$(@D)"
+	$(HOSTCC) $(TEST_FLAGS) -DMICARRAY_FLOAT=1 -DMICARRAY_GTCRN=1 -I$(TEST_GTCRN) $< $(MIC_SRC) \
+		$(TEST_GTCRN)/gtcrn.c $(TEST_GTCRN)/gtcrn_dns3.c -o "$@" -lm
+
+test: $(O)/test/mic_test_0 $(O)/test/mic_test_1 $(O)/test/mic_test_gtcrn
 	$(O)/test/mic_test_0
 	$(O)/test/mic_test_1
+	$(O)/test/mic_test_gtcrn

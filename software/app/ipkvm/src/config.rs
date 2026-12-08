@@ -330,7 +330,8 @@ mod tests {
         let defaults = schema::default_config();
         assert_eq!(
             defaults["microphone"],
-            json!({"directional":true,"denoise_auto":true,"denoise_strength":40,"layout":"key4"})
+            json!({"directional":true,"denoise_auto":true,"denoise_strength":40,"layout":"key4",
+                   "postfilter":"wiener"})
         );
         let cfg = migrate(&defaults, &json!({"panel":{"brightness":30}}));
         assert_eq!(cfg["microphone"], defaults["microphone"]);
@@ -341,7 +342,16 @@ mod tests {
         assert_eq!(cfg["microphone"]["denoise_strength"], 70);
         assert_eq!(cfg["microphone"]["directional"], false);
         assert_eq!(cfg["microphone"]["layout"], "key4");
+        // Saved before the post-filter choice existed: Wiener, as the firmware did.
+        assert_eq!(cfg["microphone"]["postfilter"], "wiener");
         let cfg = migrate(&defaults, &json!({"microphone":{"denoise_strength":200}}));
+        assert_eq!(cfg["microphone"], defaults["microphone"]);
+        let cfg = migrate(&defaults, &json!({"microphone":{"postfilter":"gtcrn"}}));
+        assert_eq!(cfg["microphone"]["postfilter"], "gtcrn");
+        let cfg = migrate(
+            &defaults,
+            &json!({"microphone":{"postfilter":"rnnoise","denoise_strength":70}}),
+        );
         assert_eq!(cfg["microphone"], defaults["microphone"]);
     }
 

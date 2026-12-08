@@ -13,7 +13,7 @@ const DEFAULTS = {
     keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: true,
     net: false, net_mode: 'ncm', acm: false, telemetry: true, companion: true,
   },
-  microphone: { directional: true, denoise_auto: true, denoise_strength: 40, layout: 'key4' },
+  microphone: { directional: true, denoise_auto: true, denoise_strength: 40, layout: 'key4', postfilter: 'wiener' },
   web: { language: 'auto', workspace_open: 'float', remember_float: true, menubar: 'auto_hide', title: 'KVMPanel' },
   video: { quality: 80, fps_max: 30, scale: 'fit', frame_diff: true },
   hid: { keyboard_layout: 'us', mouse_mode: 'abs', wheel_dir: 'normal', wheel_speed: 1, jiggler: false, leader_key: null },
@@ -74,6 +74,7 @@ describe('config', () => {
       [{ panel: { nope: 1 } }, '/panel/nope'],
       [{ microphone: { denoise_strength: 101 } }, '/microphone/denoise_strength'],
       [{ microphone: { layout: 'key5' } }, '/microphone/layout'],
+      [{ microphone: { postfilter: 'rnnoise' } }, '/microphone/postfilter'],
       [{ nosuch: {} }, '/nosuch'],
     ] as const) {
       const res = await app.inject({ method: 'PATCH', url: '/api/config', headers: { cookie }, payload });

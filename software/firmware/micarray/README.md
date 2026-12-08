@@ -39,7 +39,7 @@ make -C software/firmware/micarray test
    - 强度 s：Wiener 增益 G 变成 max(G^(0.5+0.7s), −30s dB)，噪声按 1 + s 倍过估计。s = 0 时完全旁路。
    - 啸叫跟踪到的频点 ±4 个频点（二次谐波 ±8）压到下限，再额外压低 12s dB。比跟踪宽度宽，因为 sqrt-Hann 窗的旁瓣会把啸叫漏到相邻频点。
    - 自适应强度：300–3400 Hz 内 Σ(|Y|² − N) 与 ΣN 各自约 2 s 平滑，比值作为全局信噪比，s = clamp((25 − SNR)/25, 0.1, 0.8)。没有先挑有人声的帧，因为嘈杂时挑出来的只剩最响的音节，信噪比会被高估约 15 dB。
-   - 编译开关 `MICARRAY_GTCRN=1`（默认关）时，增益改由 GTCRN 网络的复数掩码给出（`neural.c`），强度 s 同样把降噪上限定在 30s dB，啸叫陷波和自适应强度仍用上面的结果。仿真场景里降噪量相同时语音 SDR 高约 8 dB，HiFi4 上多约 70–80 MHz、状态多 167 KB、权重 92 KB。`make neural` 跑开关打开时的 `test_postfilter` 和试听文件，详见 [GTCRN 说明](../gtcrn/README.md#接入阵列库micarray_gtcrn)。
+   - 编译开关 `MICARRAY_GTCRN=1`（默认关）时多一种后滤波：GTCRN 网络的复数掩码（`neural.c`），由 `micarray_settings.postfilter` 在运行时选择（`MICARRAY_POSTFILTER_WIENER`，默认，或 `MICARRAY_POSTFILTER_GTCRN`）。强度 s 同样把降噪上限定在 30s dB，啸叫陷波和自适应强度仍用上面的结果，所以 Wiener 后滤波一直在运行，切回时没有残留状态。选 GTCRN 时网络缓存从复位开始。不开编译开关时选 GTCRN 无效，仍用 Wiener。`micarray_postfilter_supported()` 和 `micarray_postfilter_active()` 回报能力和当前选择。仿真场景里降噪量相同时语音 SDR 高约 8 dB，HiFi4 上多约 70–80 MHz、状态多 167 KB、权重 92 KB。`make neural` 编译开关打开并选 GTCRN 跑 `test_postfilter` 和试听文件，详见 [GTCRN 说明](../gtcrn/README.md#接入阵列库micarray_gtcrn)。
 7. 逆变换叠加后，过 80 Hz 四阶 Butterworth 高通，去掉阵列压不动的风扇低频隆隆声；再乘 +24 dB 增益，经软限幅输出。
 
 原始路径在浮点构建里延迟 512 个样本，与 STFT 路径对齐。指向性开关切换时，两条路径在 256 个样本内交叉淡化，输出没有间隙，延迟也不变。布局切换重置方向跟踪、波束上的 SPP 和 MVDR，保留分帧和后滤波，所以也没有间隙。
@@ -92,13 +92,15 @@ xt-clang（RI-2020.4）的坑：只要两路浮点加减的结果再喂给两路
 
 ### 固件
 
-`software/firmware/t113-amp` 的 HiFi4 固件链接本库，协议见 [麦克风与 USB 音频](../../../docs/linux-6.18.md#麦克风与-usb-音频)。默认 GCC 构建是 `MICARRAY_FLOAT=0`，只有原始路径，`KVK1` 的能力位为 0。完整阵列路径用 XCC 构建（`xt-clang`、`MICARRAY_FLOAT=1`、`MICARRAY_NDSP=1`，链接 NatureDSP；先运行 `hifi4/xcc.sh ndsp`）：
+`software/firmware/t113-amp` 的 HiFi4 固件链接本库，协议见 [麦克风与 USB 音频](../../../docs/linux-6.18.md#麦克风与-usb-音频)。默认 GCC 构建是 `MICARRAY_FLOAT=0`，只有原始路径，`KVK1` 的能力位为 0。完整阵列路径用 XCC 构建（`xt-clang`、`MICARRAY_FLOAT=1`、`MICARRAY_NDSP=1`，链接 NatureDSP；先运行 `hifi4/xcc.sh ndsp`）。XCC 构建默认 `GTCRN=1`，同时带 Wiener 和 GTCRN 后滤波，`GTCRN=0` 只有 Wiener。
+
+协议：`KVC1` + `{1, directional, denoise_auto, strength, layout, postfilter}` → `KVK1` + `{full_supported, effective_strength, flags}`。`postfilter` 是原来保留为 0 的第 9 字节，0 为 Wiener，1 为 GTCRN，改变它算作设置变化。`flags` 的 bit0 表示固件含 GTCRN，bit1 表示 GTCRN 正在使用。
 
 ```bash
 cd software/firmware/t113-amp
 make O=../../../build/t113-amp/gcc XTENSA_CROSS_COMPILE=... RISCV_CROSS_COMPILE=...
 make XCC=1 O=../../../build/t113-amp/xcc ../../../build/t113-amp/xcc/hifi4-echo.elf
-make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 各跑一遍
+make O=../../../build/t113-amp test   # 主机测试：MICARRAY_FLOAT=0、1，以及 1 加 GTCRN
 ```
 
 内存布局（`firmware.ld.S`，与板级 DT 的 `dsp_data` 一致）：
@@ -126,6 +128,7 @@ make O=../../../build/t113-amp test   # 主机测试，MICARRAY_FLOAT=0 和 1 �
 - 一个小程序在 `xt-run --mem_model` 中按启动代码的方式设置 TLB，确认 0x6 区读到 0x4 区写入的数据，写回前不缓存视图仍是旧值，`dhwb` 后可见，`dhi` 后重新读入。
 - 主机测试 `test/mic_test.c` 用 xt-clang 编译后在 `xt-run` 中运行，全部通过。
 - 用 `xt-gdb` 在模拟器里运行真实的 XCC 和 GCC 固件 ELF：从复位向量跳到 `_start`，并把 CPENABLE 先清零，按 Linux 的方式准备 vring，先发 `KVC1`（指向性关），再连续发 120 个 `KVA2`。两份固件的 `KVK1` 能力位分别为 1 和 0，最后一个 `KVO2` 回复 34 字节，30 字节样本与电脑上直接调用库的结果逐字节相同，异常记录为 0。这次运行没有打开缓存模型。
+- 2026-12-08 用同样方法运行 `GTCRN=1` 和 `GTCRN=0` 的 XCC 固件，流中途用 `KVC1` 切换后滤波，结果见 [GTCRN 说明](../gtcrn/README.md#接入阵列库micarray_gtcrn)。
 - 在 `echo_run` 入口把 CPENABLE 清零再继续，固件在 `decim_design` 的第一条浮点指令进入内核异常向量，异常记录为 `KVEX`、`0x1fc`、EXCCAUSE 33（Coprocessor1Disabled）、EPC1 = `decim_design+3`。
 
 以下没有在实板验证：HiFi4 的 DTLB 区域映射和写回缓存、窗口向量、协处理器和 PREFCTL 的初始化、异常记录、1 MB `dsp_data` 预留，以及实际的处理负载。

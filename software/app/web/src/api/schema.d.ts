@@ -1340,6 +1340,12 @@ export interface components {
                  * @enum {string}
                  */
                 layout: "key4" | "key3_ref";
+                /**
+                 * @description Noise suppression after the beamformer. gtcrn needs a HiFi4 firmware built with GTCRN (reported as postfilter_supported); otherwise the firmware keeps wiener
+                 * @default wiener
+                 * @enum {string}
+                 */
+                postfilter: "wiener" | "gtcrn";
             };
             web: {
                 /**

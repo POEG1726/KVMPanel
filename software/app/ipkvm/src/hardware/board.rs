@@ -134,7 +134,7 @@ impl Hardware for Board {
     fn microphone_status(&self) -> &'static str {
         self.audio.lock().unwrap().status()
     }
-    fn microphone_report(&self) -> Option<(bool, u8)> {
+    fn microphone_report(&self) -> Option<super::MicrophoneReport> {
         self.audio.lock().unwrap().report()
     }
     fn set_microphone(&self, cfg: &Value) {

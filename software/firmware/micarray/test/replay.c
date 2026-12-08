@@ -28,7 +28,7 @@ static int replay_case(const char *dir, const char *name)
 		printf("%s: bad settings in %s\n", name, path);
 		return 1;
 	}
-	struct micarray_settings set = { (uint8_t)d, (uint8_t)a, (uint8_t)st, (uint8_t)l };
+	struct micarray_settings set = { (uint8_t)d, (uint8_t)a, (uint8_t)st, (uint8_t)l, MICARRAY_POSTFILTER_WIENER };
 	snprintf(path, sizeof(path), "%s/%s.in", dir, name);
 	FILE *fi = fopen(path, "rb");
 	if (!fi) {

@@ -14,8 +14,9 @@
 #define MICARRAY_NDSP 0
 #endif
 
-/* MICARRAY_GTCRN takes the post-filter gain from the GTCRN network
- * (software/firmware/gtcrn: add gtcrn.c, gtcrn_dns3.c and its include path). */
+/* MICARRAY_GTCRN adds the GTCRN network as a second post-filter, chosen at
+ * run time by micarray_settings.postfilter (software/firmware/gtcrn: add
+ * gtcrn.c, gtcrn_dns3.c and its include path). */
 #ifndef MICARRAY_GTCRN
 #define MICARRAY_GTCRN 0
 #endif

@@ -176,14 +176,17 @@ void kick_arm(void)
 #ifdef HIFI4
 /*
  * KVA2 + 30 frames of ALSA S24_LE four-channel capture  -> KVO2 + 10 samples S24_3LE
- * KVC1 + {version 1, directional, denoise_auto, strength, layout, 0}
- *                                                       -> KVK1 + {full_supported, strength}
+ * KVC1 + {version 1, directional, denoise_auto, strength, layout, postfilter}
+ *                                                       -> KVK1 + {full_supported, strength, flags}
+ * postfilter: 0 Wiener, 1 GTCRN (byte 9 was reserved and always 0, so older
+ * kvmd keeps Wiener). flags: bit0 GTCRN built in, bit1 GTCRN active.
  */
 enum {
 	TAG_SIZE = 4, FRAMES = 30,
 	INPUT_WORDS = FRAMES * MICARRAY_CHANNELS,
 	OUTPUT_SAMPLES = FRAMES / MICARRAY_DECIMATION,
 	CONFIG_BYTES = 6, CONFIG_VERSION = 1,
+	FLAG_GTCRN_SUPPORTED = 1, FLAG_GTCRN_ACTIVE = 2,
 };
 
 #if MICARRAY_FLOAT && MICARRAY_GTCRN
@@ -202,6 +205,19 @@ static struct {
 } mic;
 
 /**
+ * @brief Remember the received settings. Field by field: GCC turns a struct
+ * copy into a memcpy call, which the -nostdlib build does not have.
+ */
+static void keep_settings(const struct micarray_settings *s)
+{
+	mic.settings.directional = s->directional;
+	mic.settings.denoise_auto = s->denoise_auto;
+	mic.settings.strength = s->strength;
+	mic.settings.layout = s->layout;
+	mic.settings.postfilter = s->postfilter;
+}
+
+/**
  * @brief Reset the library to its defaults. False if the state buffer is too small.
  */
 static bool microphone_init(void)
@@ -210,8 +226,10 @@ static bool microphone_init(void)
 	if (!mic.ready)
 		return false;
 	micarray_init(mic.state);
-	mic.settings = (struct micarray_settings){ .directional = 1, .denoise_auto = 1,
-						   .strength = 40, .layout = MICARRAY_LAYOUT_KEY4 };
+	const struct micarray_settings defaults = { .directional = 1, .denoise_auto = 1,
+						    .strength = 40, .layout = MICARRAY_LAYOUT_KEY4,
+						    .postfilter = MICARRAY_POSTFILTER_WIENER };
+	keep_settings(&defaults);
 	return true;
 }
 
@@ -243,18 +261,22 @@ static unsigned microphone_packet(volatile const uint8_t *in, unsigned len,
 		if (len != TAG_SIZE + CONFIG_BYTES || in[4] != CONFIG_VERSION)
 			return 0;
 
-		const struct micarray_settings s = { in[5], in[6], in[7], in[8] };
+		const struct micarray_settings s = { in[5], in[6], in[7], in[8], in[9] };
 		/* kvmd resends the settings to poll the strength: only changes reconfigure. */
 		if (s.directional != mic.settings.directional ||
 		    s.denoise_auto != mic.settings.denoise_auto ||
-		    s.strength != mic.settings.strength || s.layout != mic.settings.layout) {
-			mic.settings = s;
+		    s.strength != mic.settings.strength || s.layout != mic.settings.layout ||
+		    s.postfilter != mic.settings.postfilter) {
+			keep_settings(&s);
 			micarray_configure(mic.state, &s);
 		}
 		put_tag(out, "KVK1");
 		out[TAG_SIZE] = (uint8_t)micarray_full_supported();
 		out[TAG_SIZE + 1] = micarray_effective_strength(mic.state);
-		return TAG_SIZE + 2;
+		out[TAG_SIZE + 2] = (uint8_t)((micarray_postfilter_supported() ? FLAG_GTCRN_SUPPORTED : 0) |
+					      (micarray_postfilter_active(mic.state) == MICARRAY_POSTFILTER_GTCRN ?
+						       FLAG_GTCRN_ACTIVE : 0));
+		return TAG_SIZE + 3;
 	}
 
 	if (!tag_is(in, "KVA2") || len != TAG_SIZE + INPUT_WORDS * 4)

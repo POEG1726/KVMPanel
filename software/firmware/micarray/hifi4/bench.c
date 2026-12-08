@@ -14,6 +14,12 @@ static unsigned ccount(void)
 
 #define BLOCK 480
 #define BLOCKS 150
+/* A MICARRAY_GTCRN build measures the GTCRN post-filter. */
+#if defined(MICARRAY_GTCRN) && MICARRAY_GTCRN
+#define BENCH_POSTFILTER MICARRAY_POSTFILTER_GTCRN
+#else
+#define BENCH_POSTFILTER MICARRAY_POSTFILTER_WIENER
+#endif
 #ifndef BENCH_STATE_KB
 #define BENCH_STATE_KB 110 /* MICARRAY_GTCRN needs 290 KB, outside DRAM1 */
 #endif
@@ -21,10 +27,10 @@ static unsigned ccount(void)
 int main(int argc, char **argv)
 {
 	static const struct micarray_settings modes[] = {
-		{ 0, 0, 0, MICARRAY_LAYOUT_KEY4 },
-		{ 1, 0, 0, MICARRAY_LAYOUT_KEY4 },
-		{ 1, 0, 40, MICARRAY_LAYOUT_KEY4 },
-		{ 1, 1, 40, MICARRAY_LAYOUT_KEY3_REF },
+		{ 0, 0, 0, MICARRAY_LAYOUT_KEY4, BENCH_POSTFILTER },
+		{ 1, 0, 0, MICARRAY_LAYOUT_KEY4, BENCH_POSTFILTER },
+		{ 1, 0, 40, MICARRAY_LAYOUT_KEY4, BENCH_POSTFILTER },
+		{ 1, 1, 40, MICARRAY_LAYOUT_KEY3_REF, BENCH_POSTFILTER },
 	};
 	static const char *names[] = { "raw", "dir s0", "dir s40", "dir auto ref" };
 	static char state[BENCH_STATE_KB * 1024] __attribute__((section(".dram1.bss"), aligned(16)));

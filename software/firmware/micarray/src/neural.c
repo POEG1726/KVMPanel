@@ -4,7 +4,8 @@
  * Created on Dec 7, 2026
  * Author: @POEG1726
  *
- * GTCRN post-filter (MICARRAY_GTCRN). The library STFT is the one GTCRN was
+ * GTCRN post-filter (MICARRAY_GTCRN), used while micarray_settings.postfilter
+ * selects it; selecting it resets the network. The library STFT is the one GTCRN was
  * trained on (16 kHz, 512 points, hop 256, sqrt-Hann, unscaled forward
  * transform of a [-1, 1] signal), so the beam spectrum goes in as it is,
  * only raised by NN_IN_GAIN: the simulated 60 dB SPL talker reaches the

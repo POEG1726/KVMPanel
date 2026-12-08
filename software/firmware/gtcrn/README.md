@@ -47,16 +47,16 @@ software/firmware/gtcrn/xcc-gtcrn.sh port ddr 60 120    # 权重、状态放系�
 
 ## 接入阵列库（`MICARRAY_GTCRN`）
 
-编译开关 `MICARRAY_GTCRN=1`（默认 0）时，阵列库的后滤波增益改由 GTCRN 给出（`micarray/src/neural.c`）。阵列库的 STFT 与 GTCRN 训练时完全相同（16 kHz、512 点、跳 256、sqrt-Hann、正变换不缩放、输入 [-1, 1]），波束输出频谱直接送进网络，只乘输入增益 `NN_IN_GAIN`（+40 dB）。复数掩码 M 按强度 s 混合：`g = b + (1 - b) M`，`b` 为 −30·s dB，和 Wiener 后滤波一样把降噪上限定为 30·s dB。Wiener 后滤波照常运行，提供自动强度和啸叫陷波（陷波频点再乘它的增益）。s = 0 时不跑网络，恢复时从复位开始。
+编译开关 `MICARRAY_GTCRN=1`（默认 0）时，阵列库同时带 Wiener 和 GTCRN 两种后滤波，由 `micarray_settings.postfilter` 在运行时选择，默认 Wiener（`micarray/src/neural.c`）。切到 GTCRN 时网络的流式缓存从复位开始；切回 Wiener 时没有残留状态，因为 Wiener 后滤波一直在运行。固件通过 `KVC1` 第 9 字节切换，`KVK1` 的 `flags` 回报是否含 GTCRN、是否正在用，`kvmd` 配置项是 `microphone.postfilter`，Windows 上位机在麦克风分组里选。不开编译开关时选 GTCRN 无效，仍用 Wiener。阵列库的 STFT 与 GTCRN 训练时完全相同（16 kHz、512 点、跳 256、sqrt-Hann、正变换不缩放、输入 [-1, 1]），波束输出频谱直接送进网络，只乘输入增益 `NN_IN_GAIN`（+40 dB）。复数掩码 M 按强度 s 混合：`g = b + (1 - b) M`，`b` 为 −30·s dB，和 Wiener 后滤波一样把降噪上限定为 30·s dB。Wiener 后滤波照常运行，提供自动强度和啸叫陷波（陷波频点再乘它的增益）。s = 0 时不跑网络，恢复时从复位开始。
 
 ```bash
-make -C software/firmware/micarray neural                    # 主机：test_postfilter 和试听文件，开 GTCRN
+make -C software/firmware/micarray neural                    # 主机：test_postfilter 和试听文件，选 GTCRN
 make -C software/firmware/micarray neural NN_GAIN=400 O=...  # 换输入增益
-make -C software/firmware/t113-amp XCC=1 GTCRN=1 O=<目录> <目录>/hifi4-echo.elf
+make -C software/firmware/t113-amp XCC=1 O=<目录> <目录>/hifi4-echo.elf   # XCC 构建默认含 GTCRN，GTCRN=0 不含
 software/firmware/gtcrn/xcc-gtcrn.sh micarray-build && software/firmware/gtcrn/xcc-gtcrn.sh micarray nn-ddr 60 60 2 3
 ```
 
-`test_postfilter` 的仿真场景（Windows TTS 语音，60 dB SPL，在麦克风处约 −71 dBFS，加模拟的显卡噪声和啸叫）8 项都通过。和 Wiener 后滤波比（同一场景）：
+`test_postfilter` 的仿真场景（Windows TTS 语音，60 dB SPL，在麦克风处约 −71 dBFS，加模拟的显卡噪声和啸叫）选 GTCRN 时原有 8 项都通过，数值与运行时开关之前相同。新增的 `postfilter_switch` 在流中途从 Wiener 切到 GTCRN 再切回：切换前与纯 Wiener 逐样本相同；GTCRN 段与 Wiener 差 −8.0 dB（确实换了后滤波）；切回 0.5 s 后与纯 Wiener 差 −101 dB，只剩叠加和高通的尾巴；第二次选 GTCRN 与第一次选的输出逐样本相同，说明缓存已复位（去掉复位时只有 −30.5 dB）；切换后 0.1 s 内峰值比稳态低 22.2 和 8.9 dB。和 Wiener 后滤波比（同一场景）：
 
 | | Wiener | GTCRN（增益 +40 dB） |
 |---|---:|---:|
@@ -66,7 +66,9 @@ software/firmware/gtcrn/xcc-gtcrn.sh micarray-build && software/firmware/gtcrn/x
 
 降噪量相同时，GTCRN 保留的语音多约 8 dB。输入增益 +24、+40、+52、+64 dB 的 SDR 分别为 22.1、23.3、23.4、21.5 dB，取 +40 dB。场景是合成的，真实显卡噪声和人声下要重新比较、再定增益和强度对应关系。
 
-固件（XCC，`GTCRN=1`）：`.text` 52 KB（IRAM 64 KB），`.rodata` 94 KB，`.bss` 353 KB（阵列库状态 290 KB 放在 320 KB 的缓冲里，另 32 KB 栈），`dsp_data` 共用约 450 KB，1 MB 够用。不开 GTCRN 时 `.text` 35 KB、`.bss` 161 KB。
+固件（XCC，默认 `GTCRN=1`）：`.text` 52 KB（IRAM 64 KB），`.rodata` 94 KB，`.bss` 353 KB（阵列库状态 290 KB 放在 320 KB 的缓冲里，另 32 KB 栈），`dsp_data` 共用约 450 KB，1 MB 够用。`GTCRN=0` 时 `.text` 35 KB、`.bss` 161 KB。选 Wiener 时不运行网络，只多占内存；选 Wiener 时的周期没有单独测。
+
+模拟器启动和收发（2026-12-08）：`xt-gdb` 的 `target sim` 运行 `GTCRN=1` 的固件 ELF，从复位向量把 CPENABLE 清零后跳到 `_start`，按 Linux 的方式准备 vring（ISS 不清零未写过的内存，vring、邮箱寄存器先写 0），再发 344 个包：`KVC1`（Wiener）、60 个 `KVA2`、`KVC1`（GTCRN）、200 个 `KVA2`、同样的 `KVC1` 再发一次、40 个 `KVA2`、`KVC1`（Wiener）、40 个 `KVA2`。四个 `KVK1` 的 `flags` 依次为 1、3、3、1，与主机上直接调用固件包处理的结果逐字节相同。`KVO2` 都是 34 字节，与主机结果比的残差：Wiener 段 −91.8 dB，GTCRN 段（2000 个样本）−74.2 dB，重发后 −77.8 dB，切回 Wiener 后 −89.6 dB；GTCRN 段最大差 78 LSB，来自 HiFi4 的融合乘加和 NatureDSP，与 `replay` 的差异同一量级。异常记录为 0。同样流程跑 `GTCRN=0` 的固件：`flags` 一直为 0，选 GTCRN 被忽略，各段残差 −92.8 ～ −95.1 dB。这次没有打开缓存模型，驱动脚本没有入库（项目不建 tools 目录），按上面的步骤可以重写。
 
 阵列库整体周期（`micarray/hifi4/bench.c`，噪声加单音输入，60 块统计后 30 块，NatureDSP；状态和 GTCRN 权重在系统 RAM，阵列库只读表在 DRAM0；600 MHz 下每 10 ms 块的占用，峰值块是正好做一次 STFT 帧的块）：
 

@@ -14,7 +14,8 @@ XTENSA_CROSS_COMPILE ?= xtensa-hifi4-elf-
 # The firmware links the microphone library from the source tree.
 KVMPANEL_AMP_MICARRAY = $(BR2_EXTERNAL_KVMPANEL_PATH)/../../firmware/micarray
 # XCC cannot run inside Buildroot. Set this to an ELF built with
-# `make XCC=1` to ship the full array path instead of the GCC raw-only build.
+# `make XCC=1` to ship the full array path (with the GTCRN post-filter by
+# default; GTCRN=0 leaves it out) instead of the GCC raw-only build.
 KVMPANEL_AMP_HIFI4_ELF ?=
 KVMPANEL_AMP_HIFI4 = $(if $(KVMPANEL_AMP_HIFI4_ELF),$(KVMPANEL_AMP_HIFI4_ELF),$(@D)/output/hifi4-echo.elf)
 

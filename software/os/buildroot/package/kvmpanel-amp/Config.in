@@ -7,4 +7,5 @@ config BR2_PACKAGE_KVMPANEL_AMP
 	  default cross-compiler prefixes are not on PATH.
 	  The GCC HiFi4 build only has the raw microphone path. Set
 	  KVMPANEL_AMP_HIFI4_ELF to a firmware built with `make XCC=1`
-	  to install that instead.
+	  to install that instead. That build includes the GTCRN
+	  post-filter unless GTCRN=0 is given.

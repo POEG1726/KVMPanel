@@ -19,7 +19,8 @@ enum {
     IDC_THRESHOLDS, IDC_HIDDEN, IDC_REMOTE, IDC_NET_MODE, IDC_SAVE, IDC_USB_APPLY,
     IDC_NEW_LABEL, IDC_NEW_PASSWORD, IDC_PASSWORD_CHANGE,
     IDC_USB_FIRST = 450, IDC_MIC_DIR = 460, IDC_MIC_AUTO, IDC_MIC_STRENGTH, IDC_MIC_VALUE,
-    IDC_MIC_LAYOUT, IDC_MIC_RAW, SETTINGS_TEXT = 4096, TOKEN_SIZE = 128,
+    IDC_MIC_LAYOUT, IDC_MIC_RAW, IDC_MIC_POSTFILTER, IDC_MIC_NO_GTCRN, SETTINGS_TEXT = 4096,
+    TOKEN_SIZE = 128,
 };
 enum { MIC_DEFAULT_STRENGTH = 40, MIC_STRENGTH_STEP = 5 };
 typedef enum { JOB_NONE, JOB_LOGIN, JOB_PASSWORD, JOB_GET, JOB_SAVE, JOB_APPLY, JOB_VERIFY } Operation;
@@ -43,6 +44,8 @@ static const char *const modes[] = {"ncm", "rndis"};
 static const wchar_t *const mode_labels[] = {L"NCM", L"RNDIS"};
 static const char *const layouts[] = {"key4", "key3_ref"};
 static const wchar_t *const layout_labels[] = {L"4 颗 Key 麦", L"3 颗 Key 麦 + 参考麦"};
+static const char *const postfilters[] = {"wiener", "gtcrn"};
+static const wchar_t *const postfilter_labels[] = {L"Wiener（默认）", L"GTCRN 神经网络"};
 static const struct { const char *key; const wchar_t *name; } usb_options[] = {
     {"keyboard", L"键盘"}, {"mouse_rel", L"相对鼠标"}, {"mouse_abs", L"绝对鼠标"},
     {"mouse_merge", L"合并鼠标"}, {"storage", L"虚拟介质"}, {"net", L"USB 网络"},
@@ -54,7 +57,7 @@ static HANDLE worker_wake;
 static UINT dpi;
 static cJSON *current;
 static MicSettings mic_before;
-static BOOL mic_effective_known;
+static BOOL mic_effective_known, mic_gtcrn_missing;
 static int mic_effective;
 static BOOL busy, needs_password;
 static SRWLOCK lock = SRWLOCK_INIT;
@@ -215,11 +218,15 @@ static void create_controls(void)
     add_control(L"STATIC", L"", SS_RIGHT, IDC_MIC_VALUE, 498, 513, 42, 20);
     add_label(L"麦克风配置", 18, 547, 77);
     add_combo(IDC_MIC_LAYOUT, 96, 543, 190, layout_labels, _countof(layout_labels));
-    add_control(L"STATIC", L"新密码", 0, IDC_NEW_LABEL, 18, 588, 56, 20);
-    add_edit(IDC_NEW_PASSWORD, 76, 584, 134, ES_PASSWORD, 256);
-    add_button(L"修改出厂密码", IDC_PASSWORD_CHANGE, 219, 582, 105);
-    add_button(L"保存设置", IDC_SAVE, 329, 582, 106);
-    add_button(L"应用 USB", IDC_USB_APPLY, 445, 582, 106);
+    add_label(L"后滤波", 18, 579, 77);
+    add_combo(IDC_MIC_POSTFILTER, 96, 575, 190, postfilter_labels, _countof(postfilter_labels));
+    add_control(L"STATIC", L"板端固件不含 GTCRN", SS_RIGHT, IDC_MIC_NO_GTCRN, 400, 579, 150, 20);
+    ShowWindow(GetDlgItem(window, IDC_MIC_NO_GTCRN), SW_HIDE);
+    add_control(L"STATIC", L"新密码", 0, IDC_NEW_LABEL, 18, 620, 56, 20);
+    add_edit(IDC_NEW_PASSWORD, 76, 616, 134, ES_PASSWORD, 256);
+    add_button(L"修改出厂密码", IDC_PASSWORD_CHANGE, 219, 614, 105);
+    add_button(L"保存设置", IDC_SAVE, 329, 614, 106);
+    add_button(L"应用 USB", IDC_USB_APPLY, 445, 614, 106);
     enable_controls();
 }
 
@@ -293,6 +300,7 @@ void mic_settings_read(const cJSON *config, MicSettings *out)
     out->denoise_auto = TRUE;
     out->strength = MIC_DEFAULT_STRENGTH;
     out->key3_ref = FALSE;
+    out->gtcrn = FALSE;
     const cJSON *mic = cJSON_GetObjectItemCaseSensitive(config, "microphone");
     if (!cJSON_IsObject(mic))
         return;
@@ -307,6 +315,8 @@ void mic_settings_read(const cJSON *config, MicSettings *out)
         out->strength = clamp_percent((int)cJSON_GetNumberValue(strength));
     const char *layout = string_item(mic, "layout");
     out->key3_ref = layout && strcmp(layout, layouts[1]) == 0;
+    const char *postfilter = string_item(mic, "postfilter");
+    out->gtcrn = postfilter && strcmp(postfilter, postfilters[1]) == 0;
 }
 
 /** Send only the microphone fields the operator changed so other clients' edits survive. */
@@ -323,6 +333,8 @@ cJSON *mic_settings_patch(const MicSettings *before, const MicSettings *now)
         cJSON_AddNumberToObject(patch, "denoise_strength", now->strength);
     if (before->key3_ref != now->key3_ref)
         cJSON_AddStringToObject(patch, "layout", layouts[now->key3_ref ? 1 : 0]);
+    if (before->gtcrn != now->gtcrn)
+        cJSON_AddStringToObject(patch, "postfilter", postfilters[now->gtcrn ? 1 : 0]);
     if (!patch->child) {
         cJSON_Delete(patch);
         return NULL;
@@ -331,13 +343,16 @@ cJSON *mic_settings_patch(const MicSettings *before, const MicSettings *now)
 }
 
 /** The board denoises with its array only while directional audio runs, and the manual level only
- *  while the board is not choosing it itself. */
-void audio_controls_enabled(BOOL directional, BOOL denoise_auto, BOOL *strength_slider, BOOL *auto_box)
+ *  while the board is not choosing it itself. GTCRN needs firmware built with it. */
+void audio_controls_enabled(BOOL directional, BOOL denoise_auto, BOOL gtcrn_missing,
+                            BOOL *strength_slider, BOOL *auto_box, BOOL *postfilter_box)
 {
     if (auto_box)
         *auto_box = directional;
     if (strength_slider)
         *strength_slider = directional && !denoise_auto;
+    if (postfilter_box)
+        *postfilter_box = directional && !gtcrn_missing;
 }
 
 /** Show the level the board applies itself while auto denoise runs, otherwise the slider level. */
@@ -355,12 +370,13 @@ static void show_mic_strength(void)
 /** Grey the microphone controls the board cannot use for the selected audio path. */
 static void enable_audio_controls(void)
 {
-    BOOL slider, auto_box;
+    BOOL slider, auto_box, postfilter_box;
     audio_controls_enabled(IsDlgButtonChecked(window, IDC_MIC_DIR) == BST_CHECKED,
                            IsDlgButtonChecked(window, IDC_MIC_AUTO) == BST_CHECKED,
-                           &slider, &auto_box);
+                           mic_gtcrn_missing, &slider, &auto_box, &postfilter_box);
     EnableWindow(GetDlgItem(window, IDC_MIC_STRENGTH), slider);
     EnableWindow(GetDlgItem(window, IDC_MIC_AUTO), auto_box);
+    EnableWindow(GetDlgItem(window, IDC_MIC_POSTFILTER), postfilter_box);
     show_mic_strength();
 }
 
@@ -371,18 +387,22 @@ static void read_mic_controls(MicSettings *out)
     out->denoise_auto = IsDlgButtonChecked(window, IDC_MIC_AUTO) == BST_CHECKED;
     out->strength = (int)SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_GETPOS, 0, 0);
     out->key3_ref = SendDlgItemMessageW(window, IDC_MIC_LAYOUT, CB_GETCURSEL, 0, 0) == 1;
+    out->gtcrn = SendDlgItemMessageW(window, IDC_MIC_POSTFILTER, CB_GETCURSEL, 0, 0) == 1;
 }
 
 /** Show what the board reports about its microphone audio path next to the controls. */
 static void show_mic_status(const cJSON *data)
 {
-    const cJSON *mic_status = cJSON_GetObjectItemCaseSensitive(data, "microphone_status");
-    const cJSON *effective = cJSON_GetObjectItemCaseSensitive(mic_status, "effective_strength");
+    const cJSON *report = cJSON_GetObjectItemCaseSensitive(data, "microphone_report");
+    const cJSON *effective = cJSON_GetObjectItemCaseSensitive(report, "effective_strength");
     mic_effective_known = cJSON_IsNumber(effective);
     if (mic_effective_known)
         mic_effective = clamp_percent((int)cJSON_GetNumberValue(effective));
-    const BOOL raw_only = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(mic_status, "raw_only"));
+    const BOOL raw_only = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(report, "raw_only"));
     ShowWindow(GetDlgItem(window, IDC_MIC_RAW), raw_only ? SW_SHOW : SW_HIDE);
+    /* null until the board's audio bridge has a firmware reply: GTCRN stays selectable. */
+    mic_gtcrn_missing = cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(report, "postfilter_supported"));
+    ShowWindow(GetDlgItem(window, IDC_MIC_NO_GTCRN), mic_gtcrn_missing ? SW_SHOW : SW_HIDE);
 }
 
 /** Refresh the form from the selected board, keeping requested USB separate from applied USB. */
@@ -448,6 +468,7 @@ static void read_settings(const cJSON *data)
     CheckDlgButton(window, IDC_MIC_AUTO, mic_before.denoise_auto ? BST_CHECKED : BST_UNCHECKED);
     SendDlgItemMessageW(window, IDC_MIC_STRENGTH, TBM_SETPOS, TRUE, mic_before.strength);
     SendDlgItemMessageW(window, IDC_MIC_LAYOUT, CB_SETCURSEL, mic_before.key3_ref ? 1 : 0, 0);
+    SendDlgItemMessageW(window, IDC_MIC_POSTFILTER, CB_SETCURSEL, mic_before.gtcrn ? 1 : 0, 0);
     show_mic_status(data);
     enable_audio_controls();
     wchar_t applied_text[230] = L"当前启用：";
@@ -715,7 +736,7 @@ void companion_ui_show(void)
             return;
         dpi = GetDpiForWindow(owner);
         const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU;
-        RECT size = {0, 0, scaled(568), scaled(618)};
+        RECT size = {0, 0, scaled(568), scaled(650)};
         AdjustWindowRectExForDpi(&size, style, FALSE, 0, dpi);
         window = CreateWindowW(class_name, L"KVMPanel USB 设置", style, CW_USEDEFAULT, CW_USEDEFAULT,
                                size.right - size.left, size.bottom - size.top, owner, NULL, instance, NULL);
@@ -984,16 +1005,17 @@ int companion_audio_test(void)
     MicSettings now = {0}, before = {0};
     mic_settings_read(config, &now);
     cJSON_Delete(config);
-    if (!now.directional || !now.denoise_auto || now.strength != 40 || now.key3_ref)
+    if (!now.directional || !now.denoise_auto || now.strength != 40 || now.key3_ref || now.gtcrn)
         return 2;
 
     config = cJSON_Parse("{\"microphone\":{\"directional\":true,\"denoise_auto\":true,"
-                         "\"denoise_strength\":40,\"layout\":\"key4\"}}");
+                         "\"denoise_strength\":40,\"layout\":\"key4\",\"postfilter\":\"wiener\"}}");
     if (!config)
         return 3;
     mic_settings_read(config, &before);
     cJSON_Delete(config);
-    if (!before.directional || !before.denoise_auto || before.strength != 40 || before.key3_ref)
+    if (!before.directional || !before.denoise_auto || before.strength != 40 || before.key3_ref ||
+        before.gtcrn)
         return 4;
     if (mic_settings_patch(&before, &before))
         return 5;
@@ -1020,16 +1042,43 @@ int companion_audio_test(void)
     if (!layout_patch)
         return 7;
 
-    static const struct { BOOL directional, denoise_auto, slider, auto_box; } rules[] = {
-        {TRUE, TRUE, FALSE, TRUE}, {TRUE, FALSE, TRUE, TRUE},
-        {FALSE, TRUE, FALSE, FALSE}, {FALSE, FALSE, FALSE, FALSE},
-    };
+    static const struct { BOOL directional, denoise_auto, gtcrn_missing, slider, auto_box, postfilter; }
+        rules[] = {
+            {TRUE, TRUE, FALSE, FALSE, TRUE, TRUE}, {TRUE, FALSE, FALSE, TRUE, TRUE, TRUE},
+            {FALSE, TRUE, FALSE, FALSE, FALSE, FALSE}, {FALSE, FALSE, FALSE, FALSE, FALSE, FALSE},
+            {TRUE, TRUE, TRUE, FALSE, TRUE, FALSE}, {FALSE, FALSE, TRUE, FALSE, FALSE, FALSE},
+        };
     for (unsigned i = 0; i < _countof(rules); ++i) {
-        BOOL slider = FALSE, auto_box = FALSE;
-        audio_controls_enabled(rules[i].directional, rules[i].denoise_auto, &slider, &auto_box);
-        if (slider != rules[i].slider || auto_box != rules[i].auto_box)
+        BOOL slider = FALSE, auto_box = FALSE, postfilter = FALSE;
+        audio_controls_enabled(rules[i].directional, rules[i].denoise_auto, rules[i].gtcrn_missing,
+                               &slider, &auto_box, &postfilter);
+        if (slider != rules[i].slider || auto_box != rules[i].auto_box || postfilter != rules[i].postfilter)
             return 8 + (int)i;
     }
+
+    config = cJSON_Parse("{\"microphone\":{\"postfilter\":\"gtcrn\"}}");
+    if (!config)
+        return 20;
+    mic_settings_read(config, &now);
+    cJSON_Delete(config);
+    if (!now.gtcrn)
+        return 21;
+    now = before;
+    now.gtcrn = TRUE;
+    patch = mic_settings_patch(&before, &now);
+    text = patch ? cJSON_PrintUnformatted(patch) : NULL;
+    const BOOL postfilter_patch = text && strcmp(text, "{\"postfilter\":\"gtcrn\"}") == 0;
+    free(text);
+    cJSON_Delete(patch);
+    if (!postfilter_patch)
+        return 22;
+    patch = mic_settings_patch(&now, &before);
+    text = patch ? cJSON_PrintUnformatted(patch) : NULL;
+    const BOOL back_patch = text && strcmp(text, "{\"postfilter\":\"wiener\"}") == 0;
+    free(text);
+    cJSON_Delete(patch);
+    if (!back_patch)
+        return 23;
     return 0;
 }
 

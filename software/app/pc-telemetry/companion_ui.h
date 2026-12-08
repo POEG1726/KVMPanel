@@ -33,7 +33,7 @@ UsbResult companion_update_enroll(Usb *usb, const char *username, char password[
 int companion_update_test(void);
 
 /** Microphone array settings shared by the settings window and the board configuration. */
-typedef struct { BOOL directional, denoise_auto; int strength; BOOL key3_ref; } MicSettings;
+typedef struct { BOOL directional, denoise_auto; int strength; BOOL key3_ref, gtcrn; } MicSettings;
 
 /** Read the "microphone" section of a board config object, using board defaults when missing. */
 void mic_settings_read(const cJSON *config, MicSettings *out);
@@ -41,8 +41,10 @@ void mic_settings_read(const cJSON *config, MicSettings *out);
 /** Build the changed "microphone" fields only, or NULL when nothing changed. */
 cJSON *mic_settings_patch(const MicSettings *before, const MicSettings *now);
 
-/** Report which audio controls the board accepts for the selected checkboxes. */
-void audio_controls_enabled(BOOL directional, BOOL denoise_auto, BOOL *strength_slider, BOOL *auto_box);
+/** Report which audio controls the board accepts for the selected checkboxes. @gtcrn_missing is
+ *  the board's report that its firmware lacks GTCRN. */
+void audio_controls_enabled(BOOL directional, BOOL denoise_auto, BOOL gtcrn_missing,
+                            BOOL *strength_slider, BOOL *auto_box, BOOL *postfilter_box);
 
 int companion_audio_test(void);
 

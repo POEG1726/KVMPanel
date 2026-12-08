@@ -1,5 +1,6 @@
 //! Bridge four-channel DMIC capture through HiFi4 to USB Audio gadget playback.
 
+use super::MicrophoneReport;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -16,7 +17,7 @@ use std::{
 const STATE: &str = "/run/kvmpanel-microphone";
 // kvmd writes the settings line here; the worker sends them to HiFi4 as KVC1.
 const CONF: &str = "/run/kvmpanel-microphone.conf";
-// The worker writes the last KVK1 reply here: "full=<0|1> strength=<0..100>".
+// The worker writes the last KVK1 reply here: "full=<0|1> strength=<0..100> flags=<0..255>".
 const STATUS: &str = "/run/kvmpanel-microphone.status";
 const TAG: &[u8; 4] = b"KVA2";
 const REPLY_TAG: &[u8; 4] = b"KVO2";
@@ -29,6 +30,9 @@ const FRAMES: usize = 30;
 const INPUT: usize = FRAMES * CHANNELS * 4;
 // 48 kHz to 16 kHz, 3 bytes per sample.
 const OUTPUT: usize = FRAMES / 3 * 3;
+// KVK1 is {full_supported, strength}, and newer firmware adds a flags byte.
+const ACK_SHORT: usize = CONTROL_REPLY.len() + 2;
+const ACK_FULL: usize = CONTROL_REPLY.len() + 3;
 // About one second of packets: resend KVC1 so HiFi4 reports its live status.
 const CONTROL_EVERY: u32 = 1600;
 const CONTROL_TIMEOUT_MS: i32 = 1000;
@@ -39,6 +43,8 @@ struct Settings {
     denoise_auto: bool,
     strength: u8,
     layout: u8,
+    /// 0 Wiener, 1 GTCRN.
+    postfilter: u8,
 }
 
 impl Default for Settings {
@@ -48,6 +54,7 @@ impl Default for Settings {
             denoise_auto: true,
             strength: 40,
             layout: 0,
+            postfilter: 0,
         }
     }
 }
@@ -66,6 +73,8 @@ fn parse_settings(text: &str) -> Settings {
             }
             ("layout", "key4") => s.layout = 0,
             ("layout", "key3_ref") => s.layout = 1,
+            ("postfilter", "wiener") => s.postfilter = 0,
+            ("postfilter", "gtcrn") => s.postfilter = 1,
             _ => {}
         }
     }
@@ -75,38 +84,60 @@ fn parse_settings(text: &str) -> Settings {
 fn control_packet(s: &Settings) -> [u8; 10] {
     let mut packet = [0; 10];
     packet[..4].copy_from_slice(CONTROL);
-    packet[4..9].copy_from_slice(&[
+    packet[4..].copy_from_slice(&[
         1,
         s.directional as u8,
         s.denoise_auto as u8,
         s.strength,
         s.layout,
+        s.postfilter,
     ]);
     packet
 }
 
-fn status_line(full: bool, strength: u8) -> String {
-    format!("full={} strength={strength}", full as u8)
+/// A KVK1 reply of either length; firmware without the flags byte reports 0.
+fn parse_ack(reply: &[u8]) -> Option<MicrophoneReport> {
+    if !reply.starts_with(CONTROL_REPLY) || !(reply.len() == ACK_SHORT || reply.len() == ACK_FULL) {
+        return None;
+    }
+    Some(MicrophoneReport {
+        full: reply[4] != 0,
+        strength: reply[5].min(100),
+        flags: reply.get(6).copied().unwrap_or(0),
+    })
 }
 
-fn parse_status(text: &str) -> Option<(bool, u8)> {
+fn status_line(report: &MicrophoneReport) -> String {
+    format!(
+        "full={} strength={} flags={}",
+        report.full as u8, report.strength, report.flags
+    )
+}
+
+fn parse_status(text: &str) -> Option<MicrophoneReport> {
     let mut full = None;
     let mut strength = None;
+    let mut flags = 0;
     for (key, value) in text.split_whitespace().filter_map(|w| w.split_once('=')) {
         match key {
             "full" => full = Some(value == "1"),
             "strength" => strength = value.parse::<u8>().ok().filter(|n| *n <= 100),
+            "flags" => flags = value.parse::<u8>().unwrap_or(0),
             _ => {}
         }
     }
-    full.zip(strength)
+    Some(MicrophoneReport {
+        full: full?,
+        strength: strength?,
+        flags,
+    })
 }
 
 /// Called by kvmd whenever the `microphone` config changes.
 pub(super) fn write_settings(cfg: &serde_json::Value) {
     let flag = |key: &str| (cfg[key] != false) as u8;
     let line = format!(
-        "directional={} denoise_auto={} strength={} layout={}\n",
+        "directional={} denoise_auto={} strength={} layout={} postfilter={}\n",
         flag("directional"),
         flag("denoise_auto"),
         cfg["denoise_strength"].as_u64().unwrap_or(40).min(100),
@@ -114,6 +145,11 @@ pub(super) fn write_settings(cfg: &serde_json::Value) {
             "key3_ref"
         } else {
             "key4"
+        },
+        if cfg["postfilter"] == "gtcrn" {
+            "gtcrn"
+        } else {
+            "wiener"
         },
     );
     let temp = "/run/.kvmpanel-microphone-conf-next";
@@ -162,8 +198,8 @@ impl Audio {
         }
     }
 
-    /// Last HiFi4 report as (full_supported, effective_strength); None until the bridge has one.
-    pub(super) fn report(&mut self) -> Option<(bool, u8)> {
+    /// Last HiFi4 report; None until the bridge has one.
+    pub(super) fn report(&mut self) -> Option<MicrophoneReport> {
         match self.0.as_mut().map(Child::try_wait) {
             Some(Ok(None)) => parse_status(&fs::read_to_string(STATUS).ok()?),
             _ => None,
@@ -260,7 +296,8 @@ fn wait_pcm(fd: std::os::fd::RawFd, timeout_ms: i32, source: &'static str) -> io
 }
 
 /// Send one packet and return the reply length. `KVA2` expects `KVO2` plus
-/// 30 bytes; `KVC1` expects `KVK1` plus {full_supported, effective_strength}.
+/// 30 bytes; `KVC1` expects `KVK1` plus {full_supported, effective_strength}
+/// and, from newer firmware, a flags byte.
 #[cfg(test)]
 fn exchange(dsp: &mut File, input: &[u8], reply: &mut [u8]) -> io::Result<usize> {
     exchange_timed(dsp, input, reply, CONTROL_TIMEOUT_MS, &mut None)
@@ -268,13 +305,13 @@ fn exchange(dsp: &mut File, input: &[u8], reply: &mut [u8]) -> io::Result<usize>
 
 /// `exchange` with the KVC1 reply timeout given. A KVK1 that arrives where a
 /// KVO2 is expected is the late answer to an earlier timed-out KVC1: it is
-/// stored in `late` as (full_supported, strength) and the read continues.
+/// stored in `late` and the read continues.
 fn exchange_timed(
     dsp: &mut File,
     input: &[u8],
     reply: &mut [u8],
     control_timeout_ms: i32,
-    late: &mut Option<(bool, u8)>,
+    late: &mut Option<MicrophoneReport>,
 ) -> io::Result<usize> {
     if dsp.write(input)? != input.len() {
         return Err(io::Error::new(
@@ -285,19 +322,20 @@ fn exchange_timed(
     let control = input.starts_with(CONTROL);
     // A settings change may make HiFi4 reconfigure before it replies.
     let timeout = if control { control_timeout_ms } else { 100 };
-    let (tag, wanted) = if control {
-        (CONTROL_REPLY, CONTROL_REPLY.len() + 2)
-    } else {
-        (REPLY_TAG, REPLY_TAG.len() + OUTPUT)
-    };
     loop {
         wait_pcm(dsp.as_raw_fd(), timeout, "HiFi4 audio reply")?;
         let len = dsp.read(reply)?;
-        if !control && len == CONTROL_REPLY.len() + 2 && &reply[..4] == CONTROL_REPLY {
-            *late = Some((reply[4] != 0, reply[5].min(100)));
+        let ack = parse_ack(&reply[..len]);
+        if !control && ack.is_some() {
+            *late = ack;
             continue;
         }
-        if len != wanted || &reply[..4] != tag {
+        let ok = if control {
+            ack.is_some()
+        } else {
+            len == REPLY_TAG.len() + OUTPUT && &reply[..4] == REPLY_TAG
+        };
+        if !ok {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "HiFi4 audio protocol",
@@ -370,8 +408,8 @@ fn load_settings() -> Settings {
 }
 
 /// Write HiFi4's status for kvmd when it changed.
-fn publish_status(path: &str, report: (bool, u8), last: &mut String) {
-    let line = status_line(report.0, report.1);
+fn publish_status(path: &str, report: &MicrophoneReport, last: &mut String) {
+    let line = status_line(report);
     if line != *last {
         let temp = format!("{path}.next");
         let _ = fs::write(&temp, &line).and_then(|()| fs::rename(&temp, path));
@@ -388,14 +426,16 @@ fn send_settings(
     path: &str,
 ) -> io::Result<()> {
     let mut reply = [0; 496];
-    exchange_timed(
+    let len = exchange_timed(
         dsp,
         &control_packet(settings),
         &mut reply,
         timeout_ms,
         &mut None,
     )?;
-    publish_status(path, (reply[4] != 0, reply[5].min(100)), last);
+    if let Some(report) = parse_ack(&reply[..len]) {
+        publish_status(path, &report, last);
+    }
     Ok(())
 }
 
@@ -479,7 +519,7 @@ fn stream() -> io::Result<()> {
         let mut late = None;
         exchange_timed(&mut dsp, &packet, &mut reply, CONTROL_TIMEOUT_MS, &mut late)?;
         if let Some(report) = late {
-            publish_status(STATUS, report, &mut reported);
+            publish_status(STATUS, &report, &mut reported);
         }
         if write_whole_samples(&mut output, &reply[4..4 + OUTPUT], &mut pending)? && !ready {
             state("ready");
@@ -520,6 +560,14 @@ mod tests {
     use super::*;
     use std::os::{fd::OwnedFd, unix::net::UnixDatagram};
 
+    fn report(full: bool, strength: u8, flags: u8) -> MicrophoneReport {
+        MicrophoneReport {
+            full,
+            strength,
+            flags,
+        }
+    }
+
     #[test]
     fn parse_settings_reads_one_line_and_falls_back_to_defaults() {
         let d = parse_settings("");
@@ -534,6 +582,10 @@ mod tests {
         );
         let s = parse_settings("strength=250 layout=bogus junk directional=x");
         assert_eq!((s.directional, s.strength, s.layout), (true, 100, 0));
+        assert_eq!(d.postfilter, 0);
+        assert_eq!(parse_settings("postfilter=gtcrn").postfilter, 1);
+        assert_eq!(parse_settings("postfilter=wiener").postfilter, 0);
+        assert_eq!(parse_settings("postfilter=rnnoise").postfilter, 0);
     }
 
     #[test]
@@ -543,8 +595,12 @@ mod tests {
             denoise_auto: false,
             strength: 55,
             layout: 1,
+            postfilter: 0,
         };
         assert_eq!(control_packet(&s), *b"KVC1\x01\x01\x00\x37\x01\x00");
+        // Byte 9, reserved before, selects the post-filter.
+        let g = Settings { postfilter: 1, ..s };
+        assert_eq!(control_packet(&g), *b"KVC1\x01\x01\x00\x37\x01\x01");
     }
 
     #[test]
@@ -574,12 +630,22 @@ mod tests {
         let len = exchange_timed(&mut dsp, &audio, &mut reply, 20, &mut late).unwrap();
         assert_eq!(len, 34);
         assert_eq!(&reply[4..34], &[9; 30]);
-        assert_eq!(late, Some((true, 63)));
-        publish_status(path, late.unwrap(), &mut last);
+        assert_eq!(late, Some(report(true, 63, 0)));
+        publish_status(path, &late.unwrap(), &mut last);
         assert_eq!(
             parse_status(&fs::read_to_string(path).unwrap()),
-            Some((true, 63))
+            Some(report(true, 63, 0))
         );
+        // A late KVK1 with the flags byte is consumed the same way.
+        peer.send(b"KVK1\x01\x20\x03").unwrap();
+        peer.send(&ko).unwrap();
+        let mut late = None;
+        let len = exchange_timed(&mut dsp, &audio, &mut reply, 20, &mut late).unwrap();
+        assert_eq!(len, 34);
+        assert_eq!(late, Some(report(true, 32, 3)));
+        publish_status(path, &late.unwrap(), &mut last);
+        let status = parse_status(&fs::read_to_string(path).unwrap()).unwrap();
+        assert!(status.gtcrn_supported() && status.gtcrn_active());
         // Genuine protocol errors stay fatal.
         let bad = Err(io::Error::new(io::ErrorKind::InvalidData, "x"));
         assert!(keep_status_on_timeout(bad).is_err());
@@ -588,11 +654,25 @@ mod tests {
 
     #[test]
     fn status_line_round_trips() {
-        assert_eq!(parse_status("full=1 strength=63\n"), Some((true, 63)));
-        assert_eq!(parse_status("full=0 strength=0"), Some((false, 0)));
+        assert_eq!(
+            parse_status("full=1 strength=63\n"),
+            Some(report(true, 63, 0))
+        );
+        assert_eq!(parse_status("full=0 strength=0"), Some(report(false, 0, 0)));
         assert_eq!(parse_status("strength=3"), None);
         assert_eq!(parse_status("full=1 strength=101"), None);
-        assert_eq!(parse_status(&status_line(true, 12)), Some((true, 12)));
+        assert_eq!(
+            parse_status(&status_line(&report(true, 12, 0))),
+            Some(report(true, 12, 0))
+        );
+        assert_eq!(
+            parse_status(&status_line(&report(true, 12, 3))),
+            Some(report(true, 12, 3))
+        );
+        assert_eq!(
+            parse_status("full=1 strength=5 flags=1"),
+            Some(report(true, 5, 1))
+        );
     }
 
     fn pair() -> (File, UnixDatagram) {
@@ -617,6 +697,15 @@ mod tests {
         peer.send(&[b'K', b'V', b'K', b'1', 1, 63]).unwrap();
         assert_eq!(exchange(&mut dsp, &control, &mut reply).unwrap(), 6);
         assert_eq!(&reply[..6], b"KVK1\x01\x3f");
+        assert_eq!(parse_ack(&reply[..6]), Some(report(true, 63, 0)));
+        // Newer firmware adds the flags byte.
+        peer.send(b"KVK1\x01\x3f\x01").unwrap();
+        assert_eq!(exchange(&mut dsp, &control, &mut reply).unwrap(), 7);
+        assert_eq!(parse_ack(&reply[..7]), Some(report(true, 63, 1)));
+        for bad in [b"KVK1\x01".to_vec(), b"KVK1\x01\x3f\x01\x00".to_vec()] {
+            peer.send(&bad).unwrap();
+            assert!(exchange(&mut dsp, &control, &mut reply).is_err());
+        }
 
         // Wrong tag, wrong length, and a reply of the other kind are protocol errors.
         for bad in [
