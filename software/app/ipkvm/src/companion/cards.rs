@@ -221,13 +221,15 @@ mod tests {
         let llm = json!({"state":"generating","model":"Qwen","load_percent":null,
             "decode_tok_s":128.7,"decode_live":true,"prefill_tok_s":1476,"prefill_live":false,
             "ttft_s":0.4,"slots_active":2,"slots_total":4,"queued":0,
-            "context_tokens":1024,"context_max":262144,"decode_history":[1.5,0,3],"can_start":true});
+            "context_tokens":1024,"context_max":262144,"decode_history":[1.5,0,3],"can_start":true,
+            "load_s":null,"phase":null,"best_decode_tok_s":null,"slots":[{"id":0,"state":"decoding","tok_s":128.7,"tok_s_live":true,"ctx_used":1024,"n_ctx":262144}],"experts":{"vram":72,"peer":10,"cpu":18,"ssd":null,"held":6000,"total":24576,"cells":"0261","heat":"0691"}});
         cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
         assert_eq!(cards.snapshot(now)["llm"]["decode_tok_s"], 128.7);
         let offline = json!({"state":"offline","model":null,"load_percent":null,
             "decode_tok_s":null,"decode_live":false,"prefill_tok_s":null,"prefill_live":false,
             "ttft_s":null,"slots_active":null,"slots_total":null,"queued":null,
-            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true});
+            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true,
+            "load_s":null,"phase":null,"best_decode_tok_s":null,"slots":[],"experts":null});
         cards.publish(&json!({"data":{"llm":offline}}), now).unwrap();
         assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
         let mut bad = llm.clone();
@@ -245,7 +247,8 @@ mod tests {
         let mut llm = json!({"state":"generating","model":"Qwen","load_percent":null,
             "decode_tok_s":1,"decode_live":true,"prefill_tok_s":null,"prefill_live":false,
             "ttft_s":null,"slots_active":1,"slots_total":4,"queued":0,
-            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true});
+            "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true,
+            "load_s":null,"phase":null,"best_decode_tok_s":null,"slots":[],"experts":null});
         cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
         assert!(cards.queue_llm("start", now).is_err());
         llm["state"] = "offline".into();

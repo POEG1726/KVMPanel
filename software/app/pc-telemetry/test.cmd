@@ -30,7 +30,7 @@ exit /b %errorlevel%
 :run_llm
 cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0A00 ^
   /I"%~dp0..\dashboard\lvgl\third_party\cjson" "%~dp0local_llm_test.c" "%~dp0local_llm.c" ^
-  "%~dp0..\dashboard\lvgl\third_party\cjson\cJSON.c" /Fe:local_llm_test.exe /link winhttp.lib
+  "%~dp0..\dashboard\lvgl\third_party\cjson\cJSON.c" /Fe:local_llm_test.exe /link winhttp.lib advapi32.lib
 if errorlevel 1 exit /b 1
 local_llm_test.exe
 exit /b %errorlevel%

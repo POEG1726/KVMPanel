@@ -105,7 +105,117 @@ static double last_decode(const cJSON *requests)
     return NAN;
 }
 
-cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, BOOL can_start)
+/** Copy the newest LOCAL_LLM_HISTORY samples of one Basalt history series, 0 for gaps. */
+static BOOL add_history(cJSON *card, const char *key, const cJSON *samples)
+{
+    cJSON *history = cJSON_AddArrayToObject(card, key);
+    const int count = cJSON_GetArraySize(samples);
+    for (int i = count > LOCAL_LLM_HISTORY ? count - LOCAL_LLM_HISTORY : 0; history && i < count; ++i) {
+        const double sample = cJSON_GetNumberValue(cJSON_GetArrayItem(samples, i));
+        if (!cJSON_AddItemToArray(history, cJSON_CreateNumber(isfinite(sample) && sample > 0 ? round(sample * 10) / 10 : 0)))
+            return FALSE;
+    }
+    return history != NULL;
+}
+
+/** Printable ASCII only, at most 32 characters; NULL when nothing is left. */
+static BOOL add_text(cJSON *card, const char *key, const char *value)
+{
+    char out[33];
+    size_t len = 0;
+    for (; value && value[len] && len < sizeof(out) - 1; ++len)
+        out[len] = value[len] >= 0x20 && value[len] < 0x7f ? value[len] : ' ';
+    out[len] = '\0';
+    return len ? cJSON_AddStringToObject(card, key, out) != NULL : cJSON_AddNullToObject(card, key) != NULL;
+}
+
+/**
+ * Where the last request's expert lookups were served, and the sampled expert map as two digit strings:
+ * cells[i] = tier (0 VRAM, 1 peer card, 2 CPU RAM, 3 SSD) plus 4 when looked up off the GPU in the last
+ * second; heat[i] = brightness 0-9 from recent lookups, Basalt's 0.3 + 0.7 * (1 - exp(-v / 8)).
+ */
+static BOOL add_experts(cJSON *card, const cJSON *metrics, const cJSON *last)
+{
+    const cJSON *engine = item(metrics, "engine"), *map = item(metrics, "experts_map");
+    const double held = number(engine, "expert_slots"), total = number(engine, "expert_total");
+    if (!isfinite(total) || total <= 0)
+        return cJSON_AddNullToObject(card, "experts") != NULL;
+    const BOOL spill = cJSON_IsObject(item(engine, "spill"));
+    const BOOL resident = !spill && isfinite(held) && held >= total;
+    const double peer = number(last, "pcie_share");
+    const double hit = resident ? 1 : number(last, "hit_rate");
+    double ssd = spill ? number(last, "ssd_share") : 0;
+    if (spill && !isfinite(ssd) && isfinite(hit))
+        ssd = 0;
+    const double other = isfinite(peer) ? peer : 0;
+    cJSON *experts = cJSON_AddObjectToObject(card, "experts");
+    BOOL ok = experts && add_rate(experts, "vram", isfinite(hit) ? round(hit * (1 - other) * 1000) / 10 : NAN) &&
+              add_rate(experts, "peer", isfinite(peer) ? round(peer * 1000) / 10 : NAN) &&
+              add_rate(experts, "cpu", isfinite(hit) ? round(fmax(0, (1 - hit) * (1 - other) - (isfinite(ssd) ? ssd : 0)) * 1000) / 10 : NAN) &&
+              add_rate(experts, "ssd", spill && isfinite(ssd) ? round(ssd * 1000) / 10 : NAN) &&
+              add_count(experts, "held", held) && add_count(experts, "total", total);
+    const cJSON *tiers = item(map, "tier"), *recent = item(map, "recent"), *routed = item(map, "routed");
+    const int count = min(cJSON_GetArraySize(tiers), LOCAL_LLM_CELLS);
+    char cells[LOCAL_LLM_CELLS + 1], heat[LOCAL_LLM_CELLS + 1];
+    for (int i = 0; i < count; ++i) {
+        const double tier = cJSON_GetNumberValue(cJSON_GetArrayItem(tiers, i));
+        const int t = isfinite(tier) && tier >= 0 && tier <= 3 ? (int)tier : 2;
+        const double hits = cJSON_GetNumberValue(cJSON_GetArrayItem(routed, i));
+        const double v = cJSON_GetNumberValue(cJSON_GetArrayItem(recent, i));
+        const double bright = 1 - exp(-(isfinite(v) && v > 0 ? v : 0) / 8);
+        cells[i] = (char)('0' + t + (isfinite(hits) && hits > 0 && t >= 2 ? 4 : 0));
+        heat[i] = (char)('0' + (int)lround(bright * 9));
+    }
+    cells[count] = heat[count] = '\0';
+    return ok && cJSON_AddStringToObject(experts, "cells", cells) && cJSON_AddStringToObject(experts, "heat", heat);
+}
+
+/** A slot's newest request; one the server did not place in a slot ran in slot 0 (Basalt's own rule). */
+static const cJSON *slot_last(const cJSON *requests, double id)
+{
+    const cJSON *request;
+    cJSON_ArrayForEach(request, requests) {
+        const cJSON *slot = item(request, "slot");
+        if (cJSON_IsNumber(slot) ? slot->valuedouble == id : id == 0)
+            return request;
+    }
+    return NULL;
+}
+
+/**
+ * The first LOCAL_LLM_SLOTS slots: idle / reading / decoding, the decode rate (live while decoding,
+ * otherwise the slot's last request) and the context in use.
+ */
+static BOOL add_slots(cJSON *card, const cJSON *slots, const cJSON *metrics)
+{
+    cJSON *list = cJSON_AddArrayToObject(card, "slots");
+    const cJSON *requests = item(metrics, "requests");
+    const cJSON *slot;
+    int index = 0;
+    cJSON_ArrayForEach(slot, slots) {
+        if (!list || index == LOCAL_LLM_SLOTS)
+            break;
+        const double id = number(slot, "id");
+        const BOOL run = cJSON_IsTrue(item(slot, "is_processing"));
+        const char *state = cJSON_GetStringValue(item(slot, "state"));
+        const BOOL decoding = run && !(state && strcmp(state, "prefill") == 0);
+        const double live = decoding ? number(slot, "tok_s") : NAN;
+        cJSON *entry = cJSON_CreateObject();
+        if (!cJSON_AddItemToArray(list, entry))
+            return FALSE;
+        if (!add_count(entry, "id", isfinite(id) ? id : index) ||
+            !cJSON_AddStringToObject(entry, "state", !run ? "idle" : decoding ? "decoding" : "reading") ||
+            !add_rate(entry, "tok_s", isfinite(live) ? live
+                                                     : number(slot_last(requests, isfinite(id) ? id : index), "decode_tok_s")) ||
+            !cJSON_AddBoolToObject(entry, "tok_s_live", isfinite(live)) ||
+            !add_count(entry, "ctx_used", number(slot, "ctx_used")) || !add_count(entry, "n_ctx", number(slot, "n_ctx")))
+            return FALSE;
+        ++index;
+    }
+    return list != NULL;
+}
+
+cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, const cJSON *slot_list, BOOL can_start, double load_s)
 {
     cJSON *card = cJSON_CreateObject();
     if (!card)
@@ -166,16 +276,18 @@ cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, BOOL can_start
               add_count(card, "queued", loaded ? number(live, "queued") : NAN) &&
               add_count(card, "context_tokens", context) &&
               add_count(card, "context_max", loaded ? context_max : NAN) &&
-              cJSON_AddBoolToObject(card, "can_start", can_start);
-    cJSON *history = ok ? cJSON_AddArrayToObject(card, "decode_history") : NULL;
-    const cJSON *samples = loaded ? item(item(metrics, "history"), "tok_s") : NULL;
-    const int count = cJSON_GetArraySize(samples);
-    for (int i = count > LOCAL_LLM_HISTORY ? count - LOCAL_LLM_HISTORY : 0; ok && history && i < count; ++i) {
-        const double sample = cJSON_GetNumberValue(cJSON_GetArrayItem(samples, i));
-        ok = cJSON_AddItemToArray(history, cJSON_CreateNumber(
-                 isfinite(sample) && sample > 0 ? round(sample * 10) / 10 : 0));
-    }
-    if (!ok || !history) {
+              cJSON_AddBoolToObject(card, "can_start", can_start) &&
+              add_rate(card, "load_s", load_s);
+    /* the newest request, for the expert split */
+    const cJSON *last = loaded ? cJSON_GetArrayItem(requests, 0) : NULL;
+    const cJSON *best = item(item(metrics, "best"), "decode");
+    const BOOL one_running = generating && number(item(live, "slots"), "active") == 1;
+    ok = ok && add_history(card, "decode_history", loaded ? item(item(metrics, "history"), "tok_s") : NULL) &&
+         add_text(card, "phase", one_running ? cJSON_GetStringValue(item(live, "phase")) : NULL) &&
+         add_rate(card, "best_decode_tok_s", loaded ? number(best, "tok_s") : NAN) &&
+         add_slots(card, loaded ? slot_list : NULL, metrics) &&
+         (loaded ? add_experts(card, metrics, last) : cJSON_AddNullToObject(card, "experts") != NULL);
+    if (!ok) {
         cJSON_Delete(card);
         return NULL;
     }
@@ -279,10 +391,16 @@ static DWORD WINAPI load_worker(void *unused)
     return 0;
 }
 
+/** The start command saved by the settings window (HKCU\Software\KVMPanel\Telemetry, BasaltStart). */
 static BOOL start_command(wchar_t command[COMMAND_LIMIT])
 {
-    const DWORD len = GetEnvironmentVariableW(L"KVMPANEL_LLM_START", command, COMMAND_LIMIT);
-    return len > 0 && len < COMMAND_LIMIT;
+    DWORD size = COMMAND_LIMIT * sizeof(wchar_t);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\KVMPanel\\Telemetry", L"BasaltStart", RRF_RT_REG_SZ, NULL,
+                     command, &size) != ERROR_SUCCESS)
+        command[0] = L'\0';
+    while (*command == L' ')
+        memmove(command, command + 1, wcslen(command) * sizeof(wchar_t));
+    return command[0] != L'\0';
 }
 
 /** Launch the configured start command detached and without a console window. */
@@ -327,22 +445,38 @@ static DWORD WINAPI poll_worker(void *unused)
     Target target;
     HINTERNET session = open_session(HTTP_TIMEOUT_MS);
     const BOOL usable = session && parse_target(&target);
-    wchar_t health_path[300], metrics_path[300], command[COMMAND_LIMIT];
+    wchar_t health_path[300], metrics_path[300], slots_path[300], command[COMMAND_LIMIT];
     swprintf_s(health_path, _countof(health_path), L"%s/health", usable ? target.base : L"");
     swprintf_s(metrics_path, _countof(metrics_path), L"%s/metrics", usable ? target.base : L"");
-    ULONGLONG last_start = 0;
+    swprintf_s(slots_path, _countof(slots_path), L"%s/slots", usable ? target.base : L"");
+    ULONGLONG last_start = 0, loading_since = 0;
+    double load_s = NAN;
     HANDLE events[] = {stop_event, wake_event};
     do {
         cJSON *health = usable ? request(session, &target.url, target.host, L"GET", health_path, NULL) : NULL;
         cJSON *metrics = health && cJSON_IsTrue(item(health, "loaded"))
                              ? request(session, &target.url, target.host, L"GET", metrics_path, NULL)
                              : NULL;
-        cJSON *card = local_llm_build(health, metrics, start_command(command));
+        cJSON *slots = metrics ? request(session, &target.url, target.host, L"GET", slots_path, NULL) : NULL;
+        /* time a load from the first poll that sees it to the first that sees the model up; 1 s resolution */
+        const ULONGLONG now = GetTickCount64();
+        if (cJSON_IsTrue(item(health, "loading"))) {
+            if (!loading_since) {
+                loading_since = now;
+                load_s = NAN;
+            }
+        } else {
+            if (loading_since && cJSON_IsTrue(item(health, "loaded")))
+                load_s = (double)(now - loading_since) / 1000;
+            loading_since = 0;
+        }
+        cJSON *card = local_llm_build(health, metrics, slots, start_command(command), load_s);
         const char *state = cJSON_GetStringValue(item(card, "state"));
         run_request(state ? state : "", &last_start);
         publish(card);
         cJSON_Delete(health);
         cJSON_Delete(metrics);
+        cJSON_Delete(slots);
     } while (WaitForMultipleObjects(_countof(events), events, FALSE, POLL_MS) != WAIT_OBJECT_0);
     if (session)
         WinHttpCloseHandle(session);

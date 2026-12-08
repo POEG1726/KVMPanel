@@ -8,6 +8,7 @@
 #include "ai_quota.h"
 #include "usb_update.h"
 #include "companion_cards.h"
+#include <commdlg.h>
 #include "companion_ui.h"
 #include "bclk_ui.h"
 #include <limits.h>
@@ -20,6 +21,7 @@
 enum {
     IDC_INTERVAL = 101, IDC_APPLY, IDC_SETTINGS, IDC_EXIT, IDC_CLIPBOARD, IDC_CAPTURE, IDC_COMPANION,
     IDC_USB_UPDATE, IDC_BCLK, IDC_BCLK_UP, IDC_BCLK_DOWN, IDC_BCLK_100, IDC_BCLK_STOP,
+    IDC_BASALT, IDC_BASALT_BROWSE,
     IDC_GROUP = 120,
     WM_TRAY = WM_APP + 1, WM_SAMPLE, WM_SHOW_SETTINGS,
 };
@@ -332,6 +334,36 @@ static void fill_capture(HWND window, const wchar_t *chosen)
     SendMessageW(combo, CB_SETCURSEL, selected, 0);
 }
 
+/** Basalt start command shown in the settings window; the local LLM worker reads the same value. */
+static void basalt_command(wchar_t command[2048])
+{
+    DWORD size = 2048 * sizeof(wchar_t);
+    if (RegGetValueW(HKEY_CURRENT_USER, settings_path, L"BasaltStart", RRF_RT_REG_SZ, NULL, command, &size) !=
+        ERROR_SUCCESS)
+        command[0] = L'\0';
+}
+
+/** Pick a start script and turn it into a command line: PowerShell 7 for .ps1, cmd for .cmd/.bat. */
+static void browse_basalt(HWND window)
+{
+    wchar_t path[MAX_PATH] = L"", command[2048];
+    OPENFILENAMEW picker = {.lStructSize = sizeof(picker), .hwndOwner = window, .lpstrFile = path,
+                            .nMaxFile = _countof(path),
+                            .lpstrFilter = L"启动脚本 (*.ps1;*.cmd;*.bat;*.exe)\0*.ps1;*.cmd;*.bat;*.exe\0所有文件\0*.*\0",
+                            .Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR};
+    if (!GetOpenFileNameW(&picker))
+        return;
+    const wchar_t *dot = wcsrchr(path, L'.'), *name = wcsrchr(path, L'\\');
+    if (dot && _wcsicmp(dot, L".ps1") == 0)
+        swprintf_s(command, _countof(command), L"pwsh -NoProfile -ExecutionPolicy Bypass -File \"%ls\"%ls", path,
+                   name && _wcsicmp(name + 1, L"basalt-ctl.ps1") == 0 ? L" start" : L"");
+    else if (dot && (_wcsicmp(dot, L".cmd") == 0 || _wcsicmp(dot, L".bat") == 0))
+        swprintf_s(command, _countof(command), L"cmd /c \"%ls\"", path);
+    else
+        swprintf_s(command, _countof(command), L"\"%ls\"", path);
+    SetDlgItemTextW(window, IDC_BASALT, command);
+}
+
 static void create_controls(HWND window)
 {
     wchar_t interval[16];
@@ -358,13 +390,20 @@ static void create_controls(HWND window)
     control(window, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, L"COMBOBOX", L"", IDC_CAPTURE,
             168, 318, 264, 190);
     fill_capture(window, options.host.monitor);
-    status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 356, 420, 48);
+    wchar_t basalt[2048];
+    basalt_command(basalt);
+    control(window, 0, L"STATIC", L"Basalt 启动命令", 0, 18, 358, 150, 22);
+    HWND start = control(window, WS_TABSTOP | ES_AUTOHSCROLL, L"EDIT", basalt, IDC_BASALT, 168, 354, 190, 25);
+    SendMessageW(start, EM_SETLIMITTEXT, 2047, 0);
+    control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"浏览…", IDC_BASALT_BROWSE, 364, 353, 68, 27);
+    control(window, 0, L"STATIC", L"Basalt 离线时副屏可一键启动；留空则不显示启动按钮", 0, 18, 384, 415, 20);
+    status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 410, 420, 48);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"KVMPanel USB 设置", IDC_COMPANION,
-            18, 410, 170, 30);
+            18, 464, 170, 30);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"USB 升级", IDC_USB_UPDATE,
-            199, 410, 126, 30);
+            199, 464, 126, 30);
     control(window, WS_TABSTOP | BS_DEFPUSHBUTTON, L"BUTTON", L"应用", IDC_APPLY,
-            337, 410, 95, 30);
+            337, 464, 95, 30);
 }
 
 static void add_tray(HWND window)
@@ -404,7 +443,11 @@ static void apply_controls(HWND window)
         wcscpy_s(host.monitor, _countof(host.monitor), capture_displays.items[index - 1].id);
     else if (index == (LRESULT)capture_displays.count + 1)
         wcscpy_s(host.monitor, _countof(host.monitor), unavailable_capture);
-    if (!save_options((unsigned)interval, groups, &host))
+    wchar_t basalt[2048];
+    GetDlgItemTextW(window, IDC_BASALT, basalt, _countof(basalt));
+    const LSTATUS basalt_saved = RegSetKeyValueW(HKEY_CURRENT_USER, settings_path, L"BasaltStart", REG_SZ, basalt,
+                                                 (DWORD)((wcslen(basalt) + 1) * sizeof(wchar_t)));
+    if (!save_options((unsigned)interval, groups, &host) || basalt_saved != ERROR_SUCCESS)
         MessageBoxW(window, L"无法保存当前用户设置。", L"KVMPanel 遥测", MB_ICONERROR);
 }
 
@@ -479,6 +522,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
     case WM_COMMAND:
         switch (LOWORD(wp)) {
         case IDC_APPLY: apply_controls(window); return 0;
+        case IDC_BASALT_BROWSE: browse_basalt(window); return 0;
         case IDC_SETTINGS: show_settings(window); return 0;
         case IDC_COMPANION: companion_ui_show(); return 0;
         case IDC_USB_UPDATE: usb_update_ui_show(window); return 0;
@@ -627,7 +671,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     HWND window = NULL;
     if (wake && usb_ready && usb_cancel && RegisterClassW(&definition)) {
         const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        RECT size = {0, 0, px(450), px(455)};
+        RECT size = {0, 0, px(450), px(509)};
         AdjustWindowRectExForDpi(&size, style, FALSE, 0, dpi);
         window = CreateWindowW(window_class, L"KVMPanel 遥测设置", style,
                                CW_USEDEFAULT, CW_USEDEFAULT, size.right - size.left,
