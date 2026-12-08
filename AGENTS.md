@@ -22,18 +22,44 @@
 - 每项交接写明当前状态、已验证的范围、剩余事项和接手入口。重新核对内容后才改核对日期，仅复核或维护交接文档时沿用原排序。
 - 如改动影响已有验证，注明适用版本和待复测项。分别记录代码落地、构建、模拟和实板结果。
 
-## 在 Orca 里分工
+## Splitting work across agents in Orca
 
-适用于：你是主代理（不是被派发的 worker），在 Orca 里运行（有 `ORCA_CLI_COMMAND` 环境变量）。
+Applies when you are the main agent (not a dispatched worker) running inside Orca (`ORCA_CLI_COMMAND` is set). Dispatched workers follow their spec, not this section.
 
-- 额度：Claude 订阅 100 美元，额度最多；Codex 订阅 20 美元，最紧；本机 Qwen 基本免费。能交给 Qwen 的就交给 Qwen，Codex 只用在下面写明的地方，其余由 Claude 做。
-- 本机 Qwen：`--agent opencode` 默认用本机 Basalt 跑的 Qwen3.8-Flash-Next（NVFP4 量化，配置在 `~/.config/opencode/opencode.json`）。Artificial Analysis Intelligence Index v5.0.2 上它是 28，云端前沿模型约 62–65（2026-12-07 查）；厂商自报的 SWE-bench 分数偏高，不作依据，本机量化版实际可能更弱。优点是快（连通性测试从收到任务到回报约 8 秒）、不花额度。AA 测的“每题 25 分钟”是走阿里云 API 的数据，不代表本机速度。推理服务支持 4 路并行，同一时间最多 4 个 Qwen 工作者（Codex 负责人派出的也算在内）。
-- 分工：
-  - 交给 Qwen：接口和行为已经定好的代码（如 Dashboard 页面和组件、Windows 上位机的界面和逻辑、配置解析、脚本和小工具）；写和补测试、按已知原因修 bug、按明确要求重构；跑命令、构建或测试并如实报告；查找代码、整理日志或文档摘要；改名、批量替换、补注释、格式整理。拿不准时先派给它试，不行再升级。
-  - 交给 Codex（`gpt-6.2-sol`、high，本机 `~/.codex/config.toml` 的默认值就是这一组，配置改过时派活时显式指定）：工作量不大但比较复杂、不适合 Qwen 的编码，由 Codex 直接写；以及审查 Qwen 的代码（见下）。
-  - Claude 做（主代理自己做，或派 Orca 的 `claude` 工作者）：其余复杂编码；架构或方案设计、跨模块调试、原因不明的 bug；信号处理算法的设计和调优（如 micarray 的 MVDR、后滤波）、驱动和 USB 协议的疑难细节。
-  - 只由主代理做：电路和硬件判断，烧录、供电、复位等硬件操作；最终代码审查、提交、需要判断取舍的决定。
-- 主代理自己也要干活，不能派完活只等汇报。派出去之后马上做自己那一份：留给 Claude 的编码、已回报工作的合并和验收、集成测试、文档和交接。手上确实没有不依赖回报的事时才等待。不要重复工作者正在做的事。
-- 派活时：spec 要自包含，写明目标行为、相关接口或文件、能改的范围、不能碰的东西和验收命令（构建、测试或运行检查）。
-- 审查 Qwen 的代码用负责人模式：主代理把任务交给 Codex 当负责人，Codex 自己用 `worker-start` 派 Qwen、审查 diff 并重跑验收命令，需要修改时直接 `send` 给 Qwen，最多来回三轮，最后用 worker_done 报告「通过」或「未解决」。Orca 不允许平级工作者互发；Codex 自己派 Qwen 已验证可行（2026-12-07），Codex 直接 `send` 给自己派的 Qwen 待确认（看 USB 透传 Task 6、7、9 的负责人报告）。主代理不中转、不逐条核对审查意见，合并前只跑验收命令。负责人 spec 写明：做法（上面这几步、不自己写代码、谁都不提交、Orca 拒绝派活时报告错误原文而不绕过）、原样交给 Qwen 的完整任务 spec、审查依据（计划和设计的对应章节、相关内核或协议源码）。
-- 主代理直接派给 Qwen、不经 Codex 审查的小活，收到回报后由主代理核对（看 diff、重跑验收命令）再采用，不直接转述给用户。小问题用 `send` 让它接着改，改不好再升级。
+### Budget and agents
+
+- Claude: $100/month subscription, the most headroom. Codex: $20/month, the tightest. Local Qwen: effectively free. Give Qwen whatever it can do; use Codex only where listed below; Claude does the rest.
+- Qwen: `--agent opencode` runs Qwen3.8-Flash-Next on the local Basalt box (NVFP4, config in `~/.config/opencode/opencode.json`). It scores 28 on the Artificial Analysis Intelligence Index v5.0.2 versus about 62–65 for cloud frontier models (checked 2026-12-07); ignore vendor SWE-bench claims, and the local quantized build may be weaker still. It is fast (about 8 s from task to report in the connectivity test; AA's "25 min per task" is for Alibaba Cloud's API, not this box) and costs nothing. The server handles 4 parallel requests: at most 4 Qwen workers at once, counting those started by Codex leads.
+- Codex: `--agent codex`, ChatGPT `gpt-6.2-sol` at high effort (the default in `~/.codex/config.toml`; pass `--model`/`--effort` explicitly if that config changes).
+- Claude: the main agent itself, or an Orca `claude` worker when a large Claude-owned piece can run in parallel with the main agent's own work.
+
+### Who does what
+
+Decide per task, in this order:
+
+1. Hardware judgement or action (circuits, flashing, power, reset), final review, commits, trade-off decisions: main agent only.
+2. Interfaces and behaviour already pinned down, so the work is mostly writing code to a spec: Qwen. Examples: Dashboard pages and components, Windows host app UI and logic, config parsing, scripts and small tools; writing or extending tests; fixing bugs with a known cause; refactors with explicit instructions; running builds or tests and reporting output faithfully; searching code, summarising logs or docs; renames, bulk replacements, comments, formatting. When unsure, try Qwen first; it is fast and free.
+3. Complex but small (a few files, a bounded change, but needs judgement Qwen lacks): Codex writes it directly.
+4. Everything else complex: Claude. This covers large complex coding, architecture and design, cross-module debugging, bugs of unknown cause, signal-processing algorithm design and tuning (e.g. micarray MVDR, post-filter), and hard driver or USB protocol details.
+
+Escalation: if Qwen's result is still wrong after its review rounds, move the task up to Codex (small) or Claude (large) rather than retrying Qwen indefinitely.
+
+### The main agent works too
+
+- Never dispatch and then just wait for reports. Right after dispatching, start the main agent's own share: Claude-owned coding, merging and verifying finished work, integration and end-to-end tests, docs, progress and handoff updates.
+- Wait only when nothing left is independent of pending reports. Orca wakes you on `worker_done`; do not poll.
+- Do not duplicate work a worker is doing. Before starting something yourself, check it is not already dispatched.
+
+### Dispatching
+
+- One worker per worktree in `.worktrees/<name>`, branched from current `main`. Workers never commit; the main agent commits after verification, then cherry-picks or merges into `main`.
+- Specs are self-contained: goal and expected behaviour, relevant interfaces and files with exact signatures, what may and may not be changed, and the acceptance commands (build, test, lint) with the known-failing tests named. Ask for a `worker_done` report listing changed files, test results lines, and any deviation from the spec.
+- Prefer several small, independently verifiable tasks over one large one, so each can be reviewed and committed on its own.
+
+### Reviewing Qwen's code: Codex lead mode
+
+- Hand the task to Codex as lead. The lead does not write code: it starts Qwen itself with `worker-start --agent opencode` in the same worktree, reviews the diff against the spec, plan and relevant kernel or protocol sources, reruns the acceptance commands, and sends fix requests straight to Qwen. Fix requests are self-contained (file:line, input, wrong result, required change, tests to add, acceptance commands). At most three rounds; then the lead reports via `worker_done`, starting with "通过" (passed, with the last acceptance result lines) or "未解决" (unresolved, with the remaining issues).
+- The lead spec contains: these steps; that nobody commits; that if Orca refuses `worker-start` the lead reports the exact error instead of working around it; the full Qwen task spec to pass on verbatim; and the review basis (plan and design sections, relevant source paths).
+- The main agent does not relay or second-guess review comments. Before merging it only reruns the acceptance commands.
+- Orca blocks messages between peer workers. A Codex lead starting its own Qwen worker is verified (2026-12-07); the lead sending fix requests directly to that worker is pending confirmation from the USB passthrough Task 6, 7 and 9 lead reports. If it fails, fall back to the main agent relaying the lead's comments verbatim.
+- Small Qwen jobs the main agent dispatches directly (no Codex lead) are checked by the main agent: read the diff, rerun the acceptance commands, use `send` for small fixes. Never pass a worker's claims to the user unverified.
