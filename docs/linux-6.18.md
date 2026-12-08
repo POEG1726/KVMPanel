@@ -118,6 +118,18 @@ T113-i 手册 USB2.0 OTG 一节给出 EP1–EP5 各一个 IN、一个 OUT，FIFO
 
 ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB` 兼容 ID 和接口 GUID。验证还覆盖可写 LUN 拒绝切换、只读 LUN 恢复、维护进程被强制终止后的清理，以及以太网升级进程退出后等待应用试启动完成。实际 Windows 驱动枚举和 T113-i MUSB 的持续吞吐待实板验证。
 
+### USB/IP 透传
+
+操作者电脑用 USB/IP 服务端（Windows 用 usbipd-win，Linux 用 usbipd）导出设备，KVM 上的 `kvmpanel-usbproxy` 通过 TCP 导入，挂到本机 `vhci_hcd`（`CONFIG_USBIP_VHCI_HCD`），再用 libusb 认领选中的接口，把它们作为 USB0 gadget 的附加功能交给被控 PC。VHCI 根集线器的 `interface_authorized_default` 先写 0，只授权被选中的接口，本机的 usbhid 等驱动不会抢占远端设备。kvmd 按事务切换 USB0：先存快照，再释放端点（释放顺序为麦克风、ACM、网卡、合并鼠标、存储）、带 `PASSTHROUGH_DIR` 重建组合；失败、远端断开或 kvmd 重启后都按快照恢复原组合。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
+
+后端按接口选择。只有一个中断 IN、最多一个中断 OUT 的普通 HID 接口（FIDO2/U2F 即属此类）用 `f_hid`，6.18.64 的 `HIDG_MINORS` 是 4，默认组合最多已用 3 个。其他接口走 FunctionFS 后端（Task 11）。以下接口直接拒绝：等时端点、boot 键鼠、大容量存储、智能卡（暂不做 CCID）、音视频、集线器、包长超过 512 B 或带高带宽位、多个备用设置。
+
+QEMU 端到端用 `software/os/linux/qemu-passthrough-smoke.sh zImage rootfs.cpio.gz bindir [log]`，`bindir` 放 ARM 构建的 `kvmpanel-usbproxy` 和 `usbip_fake_fido` 示例（`cargo build --release --target armv7-unknown-linux-musleabihf --bin kvmpanel-usbproxy --examples`，链接参数同 Buildroot 的 `kvmd.mk`），gadget 脚本取当前源码。来宾内依次跑：假 FIDO 服务器 → `kvmpanel-usbproxy run` 导入到 `vhci_hcd`、选接口 0 → `PASSTHROUGH_DIR` 重建组合 → 在 dummy_hcd 主机侧找用途页 0xF1D0 的 hidraw，发 CTAPHID INIT 并核对 nonce → 杀掉服务器，代理报 `stopped` 后非零退出、VHCI 端口已空 → 用默认组合重启并到 `configured`。内核按 [组合验证](development.md#buildroot-与-qemu-的组合验证) 的四个片段配置即可（`kvmpanel-gadget.fragment` 带 VHCI，`qemu-gadget.fragment` 带 dummy_hcd 和 hidraw）。服务器断开时 VHCI 已自行卸下端口，代理再卸会打印 `detach port 0: Invalid argument`，属正常。
+
+验证记录（2026-12-08，`main` 25e4777 之上）：WSL 交叉构建代理和示例，`linux-pt-qemu` 内核（6.18.64）加 Buildroot plan2 rootfs，四个 PASS 全过。只验证了 `f_hid` 后端和全速设备，未上实板。
+
+实板待测：YubiKey 经 usbipd-win 导出、经 KVM 接回同一台 PC，在 Windows 浏览器里完成 WebAuthn 注册、登录和 U2F；T113-i MUSB 上的端点和 FIFO 预算。
+
 ## 麦克风与 USB 音频
 
 按 2026-12-07 网表，Key 板 4 颗 ICS-41351 共用 PB12（DMIC_CLK），PB11（DMIC_DATA0）上是 U3（SELECT 接 GND）和 U2（接 3.3 V），PB10（DMIC_DATA1）上是 U13（接 GND）和 U1（接 3.3 V）。四颗在 Key 板上从左到右依次为 U1、U13、U2、U3，间距约 21.5 mm。Core U6 也接在 DATA1，SELECT 接 3.3 V，与 U1 占同一时隙，按不贴处理；以后需要参考麦克风时再启用。板级 DTS 不再设 `allwinner,data-lane`，驱动按 4 声道使能 DMIC_EN 的 bit 0–3，`CH_MAP` 保持复位值 `0x76543210`，PCM 通道 0/1 来自 DATA0 的两个时隙，2/3 来自 DATA1。沿用原假设，SELECT 接 3.3 V 的麦克风在每条数据线的前一个时隙，对应通道 0 为 U2、1 为 U3、2 为 U1、3 为 U13，实板待确认。补丁 0010 保留，单数据线的板子仍可用 `allwinner,data-lane`。板级内核配置禁用 GPIO 和 PWM 蜂鸣器驱动。 [麦克风手册](https://invensense.tdk.com/wp-content/uploads/2020/07/DS-000157-ICS-41351-v1.4.pdf) · [DMIC 驱动补丁](../software/os/linux/patches/0010-sunxi-dmic-data-lane.patch)
