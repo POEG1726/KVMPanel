@@ -137,7 +137,9 @@ impl App {
         self.cfg.value.read().unwrap().clone()
     }
     pub fn storage_enabled(&self) -> bool {
-        self.cfg.applied.read().unwrap()["storage"] == true
+        self.passthrough
+            .storage_enabled()
+            .unwrap_or_else(|| self.cfg.applied.read().unwrap()["storage"] == true)
     }
     pub fn patch_config(
         &self,
@@ -190,6 +192,10 @@ impl App {
     }
     pub fn restore_usb(&self) -> Result<(), ApiError> {
         let _apply = self.cfg.apply.lock().unwrap();
+        if self.recover_passthrough()? {
+            return Ok(());
+        }
+        self.passthrough.require_idle()?;
         let applied = self.cfg.applied.read().unwrap().clone();
         self.storage
             .with_gadget_args(applied["storage"] == true, |media| {
@@ -205,7 +211,9 @@ impl App {
         self.apply_usb_config(true)
     }
     fn apply_usb_config(&self, keep_companion: bool) -> Result<(), ApiError> {
+        self.passthrough.require_idle()?;
         let _apply = self.cfg.apply.lock().unwrap();
+        self.passthrough.require_idle()?;
         let desired = self.config()["usb"].clone();
         if keep_companion && desired["companion"] != true {
             return Err(ApiError::new(409, "usb_companion_required"));

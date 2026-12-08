@@ -168,12 +168,17 @@ pub struct Inner {
     panel_keys: broadcast::Sender<Value>,
     auth: Mutex<auth::Auth>,
     cfg: config::ConfigState,
+    passthrough: passthrough::Passthrough,
     companion: companion::Companion,
 }
 impl App {
     pub fn new(data_dir: &Path, sim: bool) -> io::Result<Self> {
         fs::create_dir_all(data_dir)?;
-        let hw = hardware::open(sim)?;
+        let hw = if sim {
+            hardware::simulated_at(data_dir)
+        } else {
+            hardware::open(false)?
+        };
         let app = Self(Arc::new(Inner {
             storage: Arc::new(storage::Storage::new(data_dir, sim)?),
             system: system::System::new(data_dir)?,
@@ -192,9 +197,15 @@ impl App {
             panel_keys: broadcast::channel(8).0,
             auth: Mutex::new(auth::Auth::open(data_dir)?),
             cfg: config::ConfigState::open(data_dir)?,
+            passthrough: passthrough::Passthrough::new(data_dir, sim),
             companion: Default::default(),
         }));
         app.hw.set_microphone(&app.config()["microphone"]);
+        if sim {
+            let _apply = app.cfg.apply.lock().unwrap();
+            app.recover_passthrough()
+                .map_err(|e| io::Error::other(e.code))?;
+        }
         Ok(app)
     }
     pub fn media_status(&self) -> Value {
@@ -279,6 +290,7 @@ pub fn router(app: App, web: &Path) -> Router {
         .merge(console::routes())
         .merge(auth::routes())
         .merge(config::routes())
+        .merge(passthrough::routes())
         .route(
             "/api/{*unknown}",
             axum::routing::any(|| async { ApiError::new(404, "not_found") }),

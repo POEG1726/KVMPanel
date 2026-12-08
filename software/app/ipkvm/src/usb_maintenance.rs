@@ -64,11 +64,13 @@ fn run(args: &[&str], ticket: Option<&str>) -> io::Result<()> {
 
 impl App {
     pub(crate) fn check_update_usb(&self) -> Result<(), ApiError> {
+        self.passthrough.require_idle()?;
         let _role = normal_access(self.sim)?;
         self.storage.check_update_media()
     }
 
     pub(crate) fn start_update_usb(&self, ticket: Option<&str>) -> Result<(), ApiError> {
+        self.passthrough.require_idle()?;
         let _apply = self.cfg.apply.lock().unwrap();
         self.check_update_usb()?;
         if self.sim {
@@ -164,6 +166,7 @@ pub(crate) async fn monitor(app: App) {
         let board = app.clone();
         let _ = tokio::task::spawn_blocking(move || -> Result<(), ApiError> {
             let _apply = board.cfg.apply.lock().unwrap();
+            board.passthrough.require_idle()?;
             let _role = normal_access(false)?;
             board.storage.refresh_luns()?;
             board

@@ -155,6 +155,14 @@ impl Hardware for Board {
         self.hid.lock().unwrap().jiggle()
     }
     fn apply_usb(&self, usb: &Value, media: &[(OsString, OsString)]) -> io::Result<()> {
+        self.apply_usb_extra(usb, media, &[])
+    }
+    fn apply_usb_extra(
+        &self,
+        usb: &Value,
+        media: &[(OsString, OsString)],
+        extra: &[(OsString, OsString)],
+    ) -> io::Result<()> {
         let _enumeration = self.enumeration.lock().unwrap();
         let mut audio = self.audio.lock().unwrap();
         audio.stop();
@@ -163,11 +171,12 @@ impl Hardware for Board {
         *self.hid.lock().unwrap() = Hid::default();
         let script = "/usr/sbin/kvmpanel-gadget";
         run(Command::new(script).arg("stop"))?;
-        if crate::usb_budget(usb)["in"] != 0 {
+        if crate::usb_budget(usb)["in"] != 0 || !extra.is_empty() {
             run(Command::new(script)
                 .arg("start")
+                .env_remove("PASSTHROUGH_DIR")
                 .envs(usb_args(usb))
-                .envs(media.iter().map(|(k, v)| (k, v))))?;
+                .envs(media.iter().chain(extra).map(|(k, v)| (k, v))))?;
             let fresh = Hid::enumerate()?;
             *self.hid.lock().unwrap() = fresh;
             if usb["microphone"] == true {

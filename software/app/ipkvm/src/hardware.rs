@@ -45,6 +45,14 @@ pub trait Hardware: Send + Sync {
     fn stop_video(&self) {}
     fn usb_bound(&self) -> io::Result<bool>;
     fn apply_usb(&self, usb: &Value, media: &[(OsString, OsString)]) -> io::Result<()>;
+    fn apply_usb_extra(
+        &self,
+        usb: &Value,
+        media: &[(OsString, OsString)],
+        _extra: &[(OsString, OsString)],
+    ) -> io::Result<()> {
+        self.apply_usb(usb, media)
+    }
     fn frame(&self, quality: u8) -> io::Result<Bytes>;
     fn type_key(&self, modifiers: u8, usage: u8) -> io::Result<()>;
     fn jiggle(&self) -> io::Result<()>;
@@ -108,6 +116,7 @@ pub trait Hardware: Send + Sync {
 struct Sim {
     #[cfg(test)]
     gadget: Option<std::path::PathBuf>,
+    gadget_log: Option<std::path::PathBuf>,
     frame_index: AtomicUsize,
     power: Mutex<bool>,
     locks: Mutex<Value>,
@@ -126,7 +135,15 @@ impl Hardware for Sim {
     fn jiggle(&self) -> io::Result<()> {
         Ok(())
     }
-    fn apply_usb(&self, _: &Value, _: &[(OsString, OsString)]) -> io::Result<()> {
+    fn apply_usb(&self, usb: &Value, media: &[(OsString, OsString)]) -> io::Result<()> {
+        self.apply_usb_extra(usb, media, &[])
+    }
+    fn apply_usb_extra(
+        &self,
+        usb: &Value,
+        _: &[(OsString, OsString)],
+        extra: &[(OsString, OsString)],
+    ) -> io::Result<()> {
         #[cfg(test)]
         if let Some(path) = &self.gadget {
             if !std::process::Command::new("sh")
@@ -136,6 +153,16 @@ impl Hardware for Sim {
             {
                 return Err(io::Error::other("fake gadget failed"));
             }
+        }
+        if let Some(path) = &self.gadget_log {
+            use std::io::Write;
+
+            let mut log = std::fs::OpenOptions::new().append(true).open(path)?;
+            let extra: std::collections::BTreeMap<_, _> = extra
+                .iter()
+                .map(|(key, value)| (key.to_string_lossy(), value.to_string_lossy()))
+                .collect();
+            writeln!(log, "{}", json!({"usb":usb,"extra":extra}))?;
         }
         Ok(())
     }
@@ -202,11 +229,19 @@ impl Sim {
         Self {
             #[cfg(test)]
             gadget: None,
+            gadget_log: None,
             frame_index: AtomicUsize::new(0),
             power: Mutex::new(true),
             locks: Mutex::new(json!({"num":false,"caps":false,"scroll":false})),
         }
     }
+}
+pub(crate) fn simulated_at(data: &std::path::Path) -> Arc<dyn Hardware> {
+    let log = data.join("gadget.jsonl");
+    Arc::new(Sim {
+        gadget_log: log.is_file().then_some(log),
+        ..Sim::new()
+    })
 }
 #[cfg(test)]
 pub(crate) fn simulated_gadget(path: std::path::PathBuf) -> Arc<dyn Hardware> {
