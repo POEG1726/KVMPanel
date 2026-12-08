@@ -29,7 +29,7 @@ WIN_MARGIN = 0.3
 WIN_CHAMFER = 1.0
 
 # ---------------------------------------------------------------- shell
-WALL = 2.4
+WALL = 1.6
 FLOOR = 1.6
 IN = dict(x0=-100.25, x1=47.8, y0=-6.3, y1=64.2, z0=-14.0)   # RJ45 bottom -13.5
 OUT = dict(x0=IN['x0'] - WALL, x1=IN['x1'] + WALL, y0=IN['y0'] - WALL,
@@ -37,11 +37,10 @@ OUT = dict(x0=IN['x0'] - WALL, x1=IN['x1'] + WALL, y0=IN['y0'] - WALL,
 Z_TOP = 6.1                    # frame front, 0.8 above the bezel grooves
 BEZEL_T = 1.6
 CLR = 0.2
-GROOVE_D = 1.4                 # into top, bottom and left walls
-G_Z0, G_Z1 = Z_SCR1, Z_SCR1 + BEZEL_T + CLR                  # 2.9 .. 4.7
+GROOVE_D = 0.8                 # into top, bottom and left walls: 0.8 of the 1.6 wall left
+G_Z0, G_Z1 = Z_SCR1, Z_SCR1 + BEZEL_T + CLR                  # 3.5 .. 5.3
 X_SPLIT = 28.0                 # screen region | aux region (walls drop to Z_SCR1)
 BEZEL_X1 = 30.0                # bezel tail, held under the aux cover
-FPC_POCKET = 1.6               # left wall relief for the first FPC fold
 PORT_CLR = 0.3
 
 # ---------------------------------------------------------------- main board
@@ -210,8 +209,6 @@ def rear_shell():
     s -= bx(IN['x0'] - GROOVE_D, X_SPLIT + 1, IN['y1'] - 0.01, IN['y1'] + GROOVE_D, G_Z0, G_Z1)
     s -= bx(IN['x0'] - GROOVE_D, X_SPLIT + 1, IN['y0'] - GROOVE_D, IN['y0'] + 0.01, G_Z0, G_Z1)
     s -= bx(IN['x0'] - GROOVE_D, IN['x0'] + 0.01, IN['y0'] - GROOVE_D, IN['y1'] + GROOVE_D, G_Z0, G_Z1)
-    # first FPC fold bulges past the screen's left edge
-    s -= bx(IN['x0'] - FPC_POCKET, IN['x0'] + 0.01, IN['y0'], IN['y1'], PCB_T, Z_SCR1)
     # ports: one straight opening through the wall each, the face + PORT_CLR + margin on every
     # side; ribs between them stay. The RJ45 opening stops flush with the floor's inner face.
     for (x0, x1, z0, z1), m in PORTS_TOP.values():
