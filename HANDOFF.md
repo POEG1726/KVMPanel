@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## MCP OCR 资源对比
+
+核对日期 2026-12-07。
+
+- 脚本和结果在 `software/ocr-bench/`（66ae0f6；HiFi4 测速 `fc32933`），用法和数据见 [对比说明](software/ocr-bench/README.md)。模型用 `fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，环境用 `fetch.sh venv`（uv，WSL 没有 python3-venv）。
+- 已验证（WSL，ONNX Runtime 单线程）：关内存池、检测长边 960 时峰值 tiny 229 MB、tiny → small 级联 279 MB、tiny 检测 + small 识别 287 MB、small 318 MB、medium 513 MB（含约 63 MB 的 Python 和运行时）；medium 比 tiny 慢 20 倍以上。准确率（`score.py`，字符 3 元组 F1）：tiny 95.3、级联 95.8、tiny 检测 + small 识别 97.3、small 97.7、medium 97.2。内存主要花在检测激活上，开内存池或用原始分辨率会翻倍。
+- HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
+- 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
+- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计。
+
 ## GTCRN 降噪移植与阵列库接入
 
 核对日期 2026-12-07。
@@ -10,16 +20,6 @@
 - 已验证（不含实板）：主机 611 帧与 PyTorch 流式模型输出 SNR 133.9 dB；模拟器 611 帧 134.3 dB，每帧 1.10M 周期（68.9 MHz，理想）、1.255M（78.4 MHz，DDR-60）；阵列库开关打开时 `make neural` 的 `test_postfilter` 8 项通过，降噪量相同时语音 SDR 比 Wiener 高约 8 dB（合成场景）；阵列库加 GTCRN 约 120 MHz（DDR-60，Wiener 约 39 MHz）；`make -C software/firmware/t113-amp XCC=1 GTCRN=1` 可链接，`.text` 52 KB、`dsp_data` 用约 450 KB。默认构建不变，阵列库主机测试 17 项和 t113-amp 主机测试通过。
 - 没做：固件 `GTCRN=1` 在模拟器里的启动和收发、运行时开关（要改 `KVC1`、`kvmd`、上位机）、真实噪声下的增益和强度标定。
 - 接手入口：实板录到显卡噪声后按 [软件进度 TODO](docs/software-progress.md#todo) 的「GTCRN 实板评估」对比 Wiener 和 GTCRN。
-
-## MCP OCR 资源对比
-
-核对日期 2026-12-07。
-
-- 脚本和结果在 `software/ocr-bench/`（66ae0f6；HiFi4 测速 `fc32933`），用法和数据见 [对比说明](software/ocr-bench/README.md)。模型用 `fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，环境用 `fetch.sh venv`（uv，WSL 没有 python3-venv）。
-- 已验证（WSL，ONNX Runtime 单线程）：关内存池、检测长边 960 时峰值 tiny 229 MB、tiny → small 279 MB、small 318 MB、medium 513 MB（含约 63 MB 的 Python 和运行时）；medium 比 tiny 慢 20 倍以上。内存主要花在检测激活上，开内存池或用原始分辨率会翻倍。
-- HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
-- 结论：先在板上验证路线 1 的 tiny → small。HiFi4 一整屏约 10 s 量级，只适合后台识别，保留区要扩到十几 MB。
-- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计。
 
 ## HiFi4 本地 SRAM 探针
 
