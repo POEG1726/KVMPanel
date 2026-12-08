@@ -6,6 +6,7 @@ pub mod hardware;
 pub mod keys;
 mod mcp;
 pub mod panel;
+pub mod passthrough;
 mod schema;
 pub mod storage;
 pub mod system;
