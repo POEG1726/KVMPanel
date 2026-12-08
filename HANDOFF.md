@@ -10,7 +10,7 @@
 - 已验证（WSL，ONNX Runtime 单线程）：关内存池、检测长边 960 时峰值 tiny 229 MB、tiny → small 级联 279 MB、tiny 检测 + small 识别 287 MB、small 318 MB、medium 513 MB（含约 63 MB 的 Python 和运行时）；medium 比 tiny 慢 20 倍以上。准确率（`score.py`，字符 3 元组 F1）：tiny 95.3、级联 95.8、tiny 检测 + small 识别 97.3、small 97.7、medium 97.2。内存主要花在检测激活上，开内存池或用原始分辨率会翻倍。
 - HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
 - 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
-- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计。
+- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计；不需要实板的是改进级联触发条件。两项都在 [软件进度 TODO](docs/software-progress.md#todo)。
 
 ## GTCRN 降噪移植与阵列库接入
 

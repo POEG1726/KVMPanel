@@ -126,4 +126,5 @@ $P software/ocr-bench/hifi4/estimate.py --layers ~/work/KVMPanel/build/ocr-hifi4
 ## 待做
 
 - T113 实测：选 armhf 能用的推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用同一套画面测 tiny 检测 + small 识别的峰值内存、延迟和准确率，以及对 MJPEG 推流的影响。
+- 级联触发条件：按整行最低单字概率、数字与字母混排等规则升级到 small，看能否接近 tiny 检测 + small 识别的准确率而耗时更低。在 WSL 上就能做。
 - 如果要放 HiFi4：单层速度已测（见上），下一步要真的把 tiny 量化成 int8，核对算子支持，再整网在模拟器上跑一遍。

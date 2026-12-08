@@ -94,7 +94,9 @@
 
 ## TODO
 
-- **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny 检测 + small 识别的峰值内存、延迟、准确率和对 MJPEG 的影响，再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
+- **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny 检测 + small 识别的峰值内存、延迟、准确率和对 MJPEG 的影响（WSL 单线程每张 1.47 s，两核 A7 预计慢一个数量级以上；太慢时改为只识别变化区域或指定区域），再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
+
+- **OCR 级联触发条件改进（WSL，不需要实板）**。现在的 tiny → small 级联按整行平均置信度升级，tiny 的错多是高置信度的错，准确率只从 95.3 升到 95.8。改试按整行最低单字概率、数字与字母混排等规则升级，用 `bench.py` 加 `score.py` 比较升级比例、耗时和准确率；如果能接近 tiny 检测 + small 识别的 97.3 而耗时明显更低，就替换现在的选择。 [对比说明](../software/ocr-bench/README.md#准确率scorepy380-行真值)
 
 - **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。代码评审搁置三项，随首次上板处理：DSP 上开指向性时与主机结果的对照，以及中途发 `KVC1` 重配后的输出（模拟器未做）；Windows「自动 NN」在指向性关闭或 `raw_only` 时显示 0，保存后最多滞后 1 s；`microphone_status` 在 REST/面板是字符串状态，在 HID 配置回复里是对象，同名不同形，改名要动 `kvmd`、上位机和文档。
 
