@@ -68,6 +68,19 @@ async fn websocket_status_input_messages_and_usb_apply() {
         next_json(&mut ws, |m| m["t"] == "usb_reenumerated").await,
         json!({"t":"usb_reenumerated"})
     );
+    // A passthrough probe changes the session state even when no proxy is
+    // installed; the console is told to re-read it.
+    s.call(
+        "POST",
+        "/api/usb/passthrough/probe",
+        &admin,
+        Some(json!({"server":"test:3240","busid":"1-1"})),
+    )
+    .await;
+    assert_eq!(
+        next_json(&mut ws, |m| m["t"] == "usb_passthrough").await,
+        json!({"t":"usb_passthrough"})
+    );
 }
 
 #[tokio::test]

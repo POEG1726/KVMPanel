@@ -699,7 +699,7 @@ async fn console(
             }
             event=events.recv()=>{
                 let resync=match event {
-                    Ok(event) if event=="usb_reenumerated"=>{
+                    Ok(event) if event=="usb_reenumerated" || event=="usb_passthrough"=>{
                         if !send_json(&mut sock,json!({"t":event})).await{return;}
                         continue;
                     }
