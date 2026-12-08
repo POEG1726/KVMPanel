@@ -7,6 +7,8 @@ Runs one configuration per process so peak-RSS (VmHWM) numbers stay clean.
 Usage:
   bench.py --det tiny|small|medium --rec tiny|small|medium
            [--fallback small|medium] [--threshold 0.9]
+           [--escalate mean|min|pattern|min+pattern] [--min-threshold 0.6]
+           [--long-line 40] [--prefer-fallback]
            [--det-max-side 0] [--threads 1] [--no-arena] [--rec-batch 1]
            [--repeat 3] [--models DIR] [--json-out results.jsonl] images ...
 
@@ -325,7 +327,12 @@ def strip_to_tensor(strip, img_h, max_w):
 
 
 def ctc_greedy_decode(probs, chars):
-    """Greedy CTC decode; confidence = mean max prob of the kept timesteps."""
+    """Greedy CTC decode; returns (text, mean_conf, char_probs).
+
+    confidence is the mean max probability of the kept timesteps; char_probs is
+    the list of those per-character max probabilities so escalation rules can
+    use the line's minimum. An empty line is ("", 0.0, []).
+    """
     idx = probs.argmax(axis=1)
     best = probs.max(axis=1)
     texts, confs = [], []
@@ -336,13 +343,16 @@ def ctc_greedy_decode(probs, chars):
             confs.append(float(best[t]))
         prev = c
     if not texts:
-        return "", 0.0
-    return "".join(texts), float(np.mean(confs))
+        return "", 0.0, []
+    return "".join(texts), float(np.mean(confs)), confs
 
 
 def run_rec(model, tensors, batch):
-    """Batch-decode rec tensors (sorted by width to cut padding)."""
-    results = [("", 0.0)] * len(tensors)
+    """Batch-decode rec tensors (sorted by width to cut padding).
+
+    Returns one (text, mean_conf, char_probs) tuple per input tensor.
+    """
+    results = [("", 0.0, [])] * len(tensors)
     if not tensors:
         return results
     order = sorted(range(len(tensors)), key=lambda i: tensors[i].shape[2])
@@ -356,6 +366,65 @@ def run_rec(model, tensors, batch):
         for j, i in enumerate(chunk):
             results[i] = decoded[j]
     return results
+
+
+# ------------------------------------------------------- escalation rules ----
+
+# Characters that mark a "code-ish" run inside a hard line (see hard_line).
+_HARD_CODE_CHARS = set("0123456789.:-/xX")
+
+
+def _is_ascii_letter(ch):
+    return ("a" <= ch <= "z") or ("A" <= ch <= "Z")
+
+
+def _is_digit(ch):
+    return "0" <= ch <= "9"
+
+
+def hard_line(text, args):
+    """Return True when tiny's text looks like an error-prone "hard" line.
+
+    A line is hard when it mixes a digit with an ASCII letter, when it holds a
+    run of 3 or more characters from 0-9 . : - / x X together with at least one
+    ASCII letter, or when it is longer than args.long_line characters. These
+    capture the mixed alphanumeric / code-like strings (IP addresses, versions,
+    ids) and long lines where tiny makes high-confidence mistakes.
+    """
+    if len(text) > args.long_line:
+        return True
+    has_letter = any(_is_ascii_letter(c) for c in text)
+    has_digit = any(_is_digit(c) for c in text)
+    if has_digit and has_letter:
+        return True
+    if has_letter:
+        run = 0
+        for ch in text:
+            run = run + 1 if ch in _HARD_CODE_CHARS else 0
+            if run >= 3:
+                return True
+    return False
+
+
+def should_escalate(line, args):
+    """Decide whether a tiny line is re-recognised by the fallback model.
+
+    line is (text, mean_conf, char_probs); the active rule is args.escalate:
+    mean -> mean conf < --threshold; min -> the line's lowest per-character
+    probability < --min-threshold; pattern -> hard_line(); min+pattern ->
+    either of the last two. An empty line has no per-character probabilities and
+    is treated as its minimum being 0.0, so min and min+pattern escalate it.
+    """
+    text, conf, probs = line
+    mode = args.escalate
+    if mode == "mean":
+        return conf < args.threshold
+    if mode in ("min", "min+pattern"):
+        if (min(probs) if probs else 0.0) < args.min_threshold:
+            return True
+    if mode in ("pattern", "min+pattern") and hard_line(text, args):
+        return True
+    return False
 
 
 # ------------------------------------------------------------- pipeline ----
@@ -402,14 +471,14 @@ def process_image(path, args, det_sess, det_input, det_cfg, rec_model,
 
     if fb_model is not None:
         t0 = time.perf_counter()
-        weak = [i for i, (_, conf) in enumerate(lines) if conf < args.threshold]
+        weak = [i for i in range(len(lines)) if should_escalate(lines[i], args)]
         fb_tensors = [strip_to_tensor(crops[i], fb_model.img_h, 3200)
                       for i in weak]
         fb_results = run_rec(fb_model, fb_tensors, args.rec_batch)
         for j, i in enumerate(weak):
-            text, conf = fb_results[j]
-            if conf > lines[i][1]:
-                lines[i] = (text, conf)
+            fb = fb_results[j]
+            if args.prefer_fallback or fb[1] > lines[i][1]:
+                lines[i] = fb
         timings["fallback"] = time.perf_counter() - t0
         result["escalated"] = len(weak)
     else:
@@ -439,6 +508,20 @@ def main():
                     help="rec model to re-run low-confidence lines through")
     ap.add_argument("--threshold", type=float, default=0.9,
                     help="confidence below which lines are escalated (default 0.9)")
+    ap.add_argument("--escalate", default="mean",
+                    choices=["mean", "min", "pattern", "min+pattern"],
+                    help="escalation rule: mean (mean conf < --threshold, the "
+                         "default), min (lowest per-char prob < --min-threshold), "
+                         "pattern (hard_line text match), min+pattern (either)")
+    ap.add_argument("--min-threshold", type=float, default=0.6,
+                    help="min / min+pattern: escalate when the line's lowest "
+                         "per-char probability is below this (default 0.6)")
+    ap.add_argument("--long-line", type=int, default=40,
+                    help="pattern rule: a line longer than this is hard "
+                         "(default 40)")
+    ap.add_argument("--prefer-fallback", action="store_true",
+                    help="always take the fallback result for escalated lines "
+                         "instead of the higher-confidence one")
     ap.add_argument("--det-max-side", type=int, default=0,
                     help="cap the long side of the detection input (0 = native)")
     ap.add_argument("--threads", type=int, default=1,
@@ -460,9 +543,11 @@ def main():
     arena = not args.no_arena
     warmup = 1 if args.repeat > 1 else 0
 
-    print("config: det=%s rec=%s fallback=%s threshold=%g det_max_side=%d "
+    print("config: det=%s rec=%s fallback=%s escalate=%s threshold=%g "
+          "min_threshold=%g prefer_fallback=%s det_max_side=%d "
           "threads=%d arena=%s rec_batch=%d repeat=%d" % (
-              args.det, args.rec, args.fallback or "-", args.threshold,
+              args.det, args.rec, args.fallback or "-", args.escalate,
+              args.threshold, args.min_threshold, args.prefer_fallback,
               args.det_max_side, args.threads, arena, args.rec_batch,
               args.repeat))
 
@@ -525,14 +610,14 @@ def main():
                   medians["det_inference"], medians["det_postprocess"],
                   medians["rec"], medians["fallback"],
                   medians["end_to_end"]))
-        for text, conf in res["texts"][:10]:
+        for text, conf, _probs in res["texts"][:10]:
             print("      %.3f  %r" % (conf, text))
         out = dict(res)
         out.pop("texts")
         out["median_ms"] = {k: round(v, 2) for k, v in medians.items()}
         out["first_lines"] = [{"text": t, "confidence": round(c, 4)}
-                              for t, c in res["texts"][:10]]
-        out["all_texts"] = res["texts"]
+                              for t, c, _p in res["texts"][:10]]
+        out["all_texts"] = [(t, c) for t, c, _p in res["texts"]]
         images_out.append(out)
 
     print("  memory: rss after imports %.1f MiB, after load det/rec/fallback "
@@ -548,7 +633,11 @@ def main():
     record = {
         "config": {
             "det": args.det, "rec": args.rec, "fallback": args.fallback,
-            "threshold": args.threshold, "det_max_side": args.det_max_side,
+            "threshold": args.threshold, "escalate": args.escalate,
+            "min_threshold": args.min_threshold,
+            "prefer_fallback": args.prefer_fallback,
+            "long_line": args.long_line,
+            "det_max_side": args.det_max_side,
             "threads": args.threads, "arena": arena,
             "rec_batch": args.rec_batch, "repeat": args.repeat,
             "warmup_excluded": bool(warmup),

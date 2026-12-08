@@ -52,23 +52,51 @@ def f1(truth, run, n, category=None):
     return 100 * 2 * p * r / (p + r), 100 * r, 100 * p
 
 
+def rule_label(c):
+    """Short escalation-rule tag for a run's config; '' when there is no fallback."""
+    if not c.get("fallback"):
+        return ""
+    mode = c.get("escalate", "mean")
+    if mode == "min":
+        s = "min(%g)" % c.get("min_threshold", 0.6)
+    elif mode == "pattern":
+        s = "pattern"
+    elif mode == "min+pattern":
+        s = "min+pattern(%g)" % c.get("min_threshold", 0.6)
+    else:
+        s = "mean(%g)" % c.get("threshold", 0.9)
+    if c.get("prefer_fallback"):
+        s += " +fb"
+    return s
+
+
+def run_label(c):
+    name = "%s/%s" % (c["det"], c["rec"])
+    if c.get("fallback"):
+        name += " -> %s %s" % (c["fallback"], rule_label(c))
+    return name
+
+
 def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__.strip().splitlines()[-1])
     truth = load_truth(sys.argv[1])
+    rows = []
     for path in sys.argv[2:]:
         with open(path, encoding="utf-8") as f:
             for line in f:
                 run = json.loads(line)
                 c = run["config"]
-                name = "%s/%s" % (c["det"], c["rec"])
-                if c["fallback"]:
-                    name += " -> %s@%g" % (c["fallback"], c["threshold"])
                 g1 = f1(truth, run, 1)
                 g3 = f1(truth, run, 3)
                 cats = " ".join("%s %.1f" % (k, f1(truth, run, 3, k)[0]) for k in CATEGORIES)
-                print("%-24s side=%-4s arena=%d  1-gram F1 %.1f  3-gram F1 %.1f (R %.1f P %.1f) | %s" % (
-                    name, c["det_max_side"] or "orig", c["arena"], g1[0], g3[0], g3[1], g3[2], cats))
+                rows.append((run_label(c), c, g1, g3, cats))
+
+    width = max([len(r[0]) for r in rows] + [24])
+    for name, c, g1, g3, cats in rows:
+        print("%-*s side=%-4s arena=%d  1-gram F1 %.1f  3-gram F1 %.1f (R %.1f P %.1f) | %s" % (
+            width, name, c["det_max_side"] or "orig", c["arena"], g1[0],
+            g3[0], g3[1], g3[2], cats))
 
 
 if __name__ == "__main__":

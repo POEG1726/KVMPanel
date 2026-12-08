@@ -14,9 +14,27 @@ import json
 import sys
 
 MB = 1048576.0
-HEADERS = ["det", "rec", "fallback", "thr", "side", "th", "arena",
+HEADERS = ["det", "rec", "fallback", "rule", "thr", "side", "th", "arena",
            "peakMB", "loadMB", "modelMB", "e2e_ms", "det_ms", "rec_ms",
            "fb_ms", "lines", "esc%"]
+
+
+def rule_label(cfg):
+    """Short label for the cascade escalation rule; '-' when there is no fallback."""
+    if not cfg.get("fallback"):
+        return "-"
+    mode = cfg.get("escalate", "mean")
+    if mode == "min":
+        label = "min(%.2f)" % cfg.get("min_threshold", 0.6)
+    elif mode == "pattern":
+        label = "pattern"
+    elif mode == "min+pattern":
+        label = "min+pattern(%.2f)" % cfg.get("min_threshold", 0.6)
+    else:
+        label = "mean(%.2f)" % cfg.get("threshold", 0.9)
+    if cfg.get("prefer_fallback"):
+        label += " +fb"
+    return label
 
 
 def row_from_record(rec):
@@ -33,6 +51,7 @@ def row_from_record(rec):
     models = sum(rec["model_sizes_bytes"].values())
     return [
         cfg["det"], cfg["rec"], cfg.get("fallback") or "-",
+        rule_label(cfg),
         "%.2f" % cfg["threshold"] if cfg.get("fallback") else "-",
         str(cfg["det_max_side"]), str(cfg["threads"]),
         "yes" if cfg["arena"] else "no",
@@ -52,11 +71,13 @@ def config_key(rec):
     cfg = rec["config"]
     thr = cfg["threshold"] if cfg.get("fallback") else 0.0
     return (cfg["det"], cfg["rec"], cfg.get("fallback") or "", thr,
+            cfg.get("escalate", "mean"), cfg.get("min_threshold", 0.6),
+            bool(cfg.get("prefer_fallback")),
             cfg["det_max_side"], cfg["threads"], cfg["arena"])
 
 
 def print_table(rows, markdown):
-    rows.sort(key=lambda r: float(r[7]))  # peakMB
+    rows.sort(key=lambda r: float(r[HEADERS.index("peakMB")]))
     widths = [max(len(HEADERS[i]), max(len(r[i]) for r in rows))
               for i in range(len(HEADERS))]
     if markdown:
