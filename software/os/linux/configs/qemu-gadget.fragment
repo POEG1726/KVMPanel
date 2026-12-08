@@ -6,3 +6,4 @@ CONFIG_HIDRAW=y
 CONFIG_BLK_DEV_SR=y
 # usb-storage rejects PIO-only hosts such as dummy_hcd on HIGHMEM kernels.
 # CONFIG_HIGHMEM is not set
+CONFIG_USBIP_HOST=y

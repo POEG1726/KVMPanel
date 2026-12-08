@@ -334,3 +334,18 @@ qemu-system-arm -machine virt,highmem=off -cpu cortex-a7 -smp 2 -m 512M \
 ```
 
 来宾以 root 登录后执行 `modprobe lt8619c && modprobe sun20i-csi && modprobe panel-td4322`，用 `lsmod` 核对，再依次 `rmmod panel_td4322`、`rmmod sun20i_csi`、`rmmod lt8619c`。本次也在该来宾运行了 `cjpeg`、`djpeg`、`v4l2-ctl --version`、`gpiodetect --version` 和 `i2cdetect -V`。QEMU 的 virt 机器没有 T113-i 的显示或采集硬件。
+
+### 用 QEMU 模拟一块插着的板子（USB/IP）
+
+`qemu-hostsim.sh` 在 ARM QEMU 里用板端模式启动 `kvmd`，由它照常调用 `kvmpanel-gadget` 在 dummy_udc 上建出 USB0 组合。来宾自己的 dummy_hcd 枚举出这个设备后交给 `usbip-host`，再由 `usbip_export`（`software/app/ipkvm/examples/usbip_export.rs`，最小的 usbipd，不依赖 libudev）在 TCP 3240 上导出。电脑上的 USB/IP 客户端（Windows 用 usbip-win2）挂上它，就和插着一块 KVMPanel 一样，可用于上位机联调。内核需要 `qemu-gadget.fragment`，其中打开了 `CONFIG_USBIP_HOST`。
+
+```bash
+# kvmd、usbip_export 用 Buildroot 工具链按 kvmd.mk 的参数交叉编译，放进同一个目录。
+sh "$files/qemu-hostsim.sh" "$qout/arch/arm/boot/zImage" "$bout/images/rootfs.cpio.gz" \
+    "$work/build/hostsim-bin" "$work/build/hostsim-run"
+echo 'cat /tmp/kvmd.log' > "$work/build/hostsim-run/console"   # 来宾 shell，输出在 serial.log
+```
+
+来宾的 `/data` 在内存里，首次配置关掉 USB 麦克风（dummy_hcd 和 USB/IP 不传等时音频），可用 `HOSTSIM_CONFIG` 换成别的 JSON。端口转发：3240 是 USB/IP，18080、18443 是 kvmd 的 HTTP、HTTPS。`match_busid` 里登记了总线号，kvmd 重新枚举后 `usbip-host` 会自动重新接管设备，客户端需要重新 attach。
+
+2026-12-08 已验证来宾一侧：kvmd 板端模式建出键盘、两路鼠标和存储组合，`usbip-host` 接管后状态为可导入，从 WSL 和 Windows 都能连上 3240，DEVLIST 返回 `1-1`（1d6b:0104，高速）。Windows 上用 usbip-win2 挂载和上位机联调还没做（驱动有蓝屏风险，暂缓）。
