@@ -59,7 +59,7 @@ async fn immutable_probe_checks_the_serving_candidate_with_or_without_web() {
         .spawn()
         .unwrap();
     let outcome = async {
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let url = format!("http://{address}");
         timeout(Duration::from_secs(10), async {
             while client

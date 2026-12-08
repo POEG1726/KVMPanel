@@ -379,7 +379,7 @@ mod tests {
         for _ in 0..3 {
             lines.next_line().await.unwrap().unwrap();
         }
-        let client = reqwest::Client::new();
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
         let login = client
             .post(format!("http://{addr}/api/auth/login"))
             .json(&json!({"username":"admin","password":"admin"}))

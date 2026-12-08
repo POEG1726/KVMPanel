@@ -77,6 +77,11 @@ impl Sim {
     }
 
     async fn launch(dir: tempfile::TempDir) -> Self {
+        // The probed port is free again until kvmd binds it, so a concurrent
+        // launch could pick the same one and the health check below would
+        // reach the other test's kvmd. Launch one kvmd at a time.
+        static LAUNCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _launch = LAUNCH.lock().await;
         let addr = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -94,7 +99,7 @@ impl Sim {
         let mut sim = Self {
             dir,
             child,
-            client: Client::new(),
+            client: Client::builder().no_proxy().build().unwrap(),
             url: format!("http://{addr}"),
             cookie: String::new(),
         };
@@ -111,6 +116,7 @@ impl Sim {
         })
         .await
         .unwrap();
+        assert!(sim.child.try_wait().unwrap().is_none(), "kvmd exited");
         let login = sim
             .call(
                 "POST",

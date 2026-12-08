@@ -30,7 +30,7 @@ impl Server {
         Self {
             app,
             url: format!("http://{addr}"),
-            client: Client::new(),
+            client: Client::builder().no_proxy().build().unwrap(),
             dir,
             server,
         }
