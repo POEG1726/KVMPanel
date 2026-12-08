@@ -41,4 +41,4 @@
 - 拿不准时先派给它试，结果不行再升级给 `codex` 或自己做。它快，试错成本低。
 - 派活时：spec 要自包含，写明目标行为、相关接口或文件、能改的范围、不能碰的东西和验收命令（构建、测试或运行检查）。本机推理服务支持 4 路并行，同一时间最多派 4 个，多出的等前面的回报后再派。
 - 收到回报后：主代理要核对它的结论和改动（看 diff、重跑验收命令）再采用，不直接转述给用户。小问题用 `send` 让它接着改，改不好再升级。
-- 需要审查 Qwen 的代码时，派给 Orca 的 `codex`，模型 ChatGPT `gpt-6.2-sol`、推理强度 high（本机 `~/.codex/config.toml` 的默认值就是这一组，配置改过时在派活时显式指定）。派审查时把 Qwen 的 dispatch ID 给 Codex，由 Codex 用 `orca orchestration send` 把意见直接发给 Qwen，Qwen 改完再发回 Codex 复审，主代理不转述、不逐条核对审查意见。Codex 认可后，或来回三轮仍未解决时，由 Codex 向主代理报告。主代理合并前只跑验收命令。
+- 需要审查 Qwen 的代码时，派给 Orca 的 `codex`，模型 ChatGPT `gpt-6.2-sol`、推理强度 high（本机 `~/.codex/config.toml` 的默认值就是这一组，配置改过时在派活时显式指定）。Orca 只允许协调者给工作者派活，工作者之间不能互发（`task_not_found`），所以由主代理原样中转：Codex 用 worker_done 交出写给 Qwen 的完整意见，主代理原样 `send` 给 Qwen；Qwen 用 worker_done 报告后，主代理原样转给 Codex 复审。主代理不改写、不逐条核对审查意见。Codex 认可后，或来回三轮仍未解决时，由 Codex 写明结论。主代理合并前只跑验收命令。

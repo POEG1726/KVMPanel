@@ -99,7 +99,7 @@
 
 - [ ] **Step 1: 写失败测试**
   - `yubikey_interfaces_classify`：用 YubiKey 5 NFC 的配置描述符（测试里写成字节数组：接口 0 OTP 键盘 boot、接口 1 FIDO HID `3/0/0` 中断 IN 0x84 和 OUT 0x04 各 64 B bInterval 1、接口 2 CCID class 0x0B 两个批量端点）。断言接口 0 `boot_keyboard_or_mouse`、接口 1 `Hid` 且 in 1 out 1、接口 2 `smart_card`。
-  - `full_speed_interval_maps_to_high_speed_encoding`：FS 1 ms → 4；FS 10 ms → 7；FS 255 ms → 15；HS 4 → 4。
+  - `full_speed_interval_maps_to_high_speed_encoding`：FS 1 ms → 4；FS 10 ms → 7；FS 255 ms → 11；HS 4 → 4。
   - `iso_endpoint_is_rejected`、`packet_over_512_is_rejected`、`high_bandwidth_bits_rejected`（HS 中断 `max_packet = 0x0840`）
   - `vendor_bulk_interface_uses_ffs`：class 0xFF 批量 IN/OUT 各 512 → `Ffs`，in 1 out 1。
   - `hid_attrs_for_fido`：report_length 64、no_out_endpoint false、interval 4、report_desc 原样。
