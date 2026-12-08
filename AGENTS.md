@@ -88,6 +88,10 @@ The supervisor watches the worker: the Codex lead watches its own Qwen in lead m
   - If it is hung: kill it with its children and any leftover test processes, and count a stall. Then `send` the worker the command, where it hung, the likely cause and what to do next. For example: reproduce the single test under `timeout -k 5s 120 … -- --exact --nocapture`, fix the wait, then rerun the full suite.
   - A command that is slow but progressing (CPU in use, output or threads changing) is left alone.
 - Kill only the command that hangs and its leftover processes, never the worker agent itself (no `worker-stop` or `worker-abandon`).
+- `orca orchestration send` queues the message. The worker sees it only when its current tool call or reply ends, so a worker stuck in a hanging command never receives it. To reach a stuck worker:
+  - Stuck in a command: kill the hanging command first, then `send`. Ending the command ends the tool call, so the worker reads the queued message next.
+  - Not in a command, but generating without progress: interrupt it with `orca terminal send --terminal <handle> --interrupt --text "<short instruction>" --enter`. The handle is the `terminal=` field in `worker-list`. Not tried yet on this machine; check with `worker-read` that the worker took the instruction.
+  - Idle (it ended its turn): a plain `send` reaches it.
 - On the third stall, kill the hanging command if there is one, `send` the worker to stop editing and report what it has via `worker_done`, then finish the task yourself:
   - In lead mode the Codex lead writes the remaining code, overriding "the lead does not write code".
   - For a direct job the main agent finishes it itself or escalates it as in "Who does what".
