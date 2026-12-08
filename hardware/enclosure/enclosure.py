@@ -240,6 +240,11 @@ def rear_shell():
     s += bx(x0 - c - t, x1 + c + t, y0 - c - t, y0 - c, zb, zt)
     s += bx(x0 - c - t, x0 - c, y0 - c - t, y0 + CRADLE['side'], zb, zt)
     s += bx(x1 + c, x1 + c + t, y0 - c - t, y0 + CRADLE['side'], zb, zt)
+    # bed: the floor rises to the RJ45 underside and carries it, out to the opening's outer edge
+    z_rj = RJ45_BODY[4]
+    s += bx(x0 - c, x1 + c, y0 - c, IN['y1'] + 0.01, zb, z_rj)
+    e = PORT_CLR + PORTS_TOP['RJ45'][1]
+    s += bx(x0 - e, x1 + e, IN['y1'] - 0.1, OUT['y1'], zb, z_rj)
     # carry the spacer (and screen) where it overhangs the main board
     s += bx(-84.0, 26.0, -4.6, -2.6, IN['z0'] - 0.1, PCB_T - 0.05)
     ax0, ax1, az = CABLE_ARCH       # cables pass under it to the bottom opening
