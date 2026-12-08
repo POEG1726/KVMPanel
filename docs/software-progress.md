@@ -4,6 +4,12 @@
 
 ## 已完成
 
+- **Home 横屏方案 B**。横屏时 Home 的指标分 CPU、GPU、内存加系统三栏（约 1.1 : 1 : 1），CPU 和 GPU 栏底部各一张 60 秒曲线（占用/温度、占用/功耗，固定量程，最新在左）；离线时开机按钮和板子状态卡并排；竖屏不变。新增无屏截图（`KVMPANEL_HEADLESS_SIZE`、`KVMPANEL_SNAPSHOT`）和冒充 kvmd 的 `lvgl/tools/panel_fixture.py`。已验证：原生和 ARM 构建无警告，1920×1080 横屏、横屏离线和 1080×1920 竖屏截图。实板未看。 [Dashboard](../software/app/dashboard/README.md)
+
+- **GTCRN 后滤波运行时切换**。`KVC1` 第 9 字节选后滤波，`KVK1` 多一个标志字节（内置/生效）；kvmd 存 `microphone.postfilter`（默认 `wiener`），兼容旧固件的 2 字节回复；HID 配置回复的对象改名 `microphone_report`，不再和 REST 的 `microphone_status` 字符串同名；Windows 上位机加「后滤波」下拉框。XCC 固件默认编入 GTCRN。已验证：阵列库主机测试和 neural、t113-amp 三种主机变体、xt-gdb 模拟器中途切换（与主机逐字节一致，GTCRN 段 −74.2 dB）、kvmd 全量（仅既有 `mcp::image`）、Mock 98、网页 196、Windows 构建和夹具。上位机新下拉框未截图，实板未测。 [GTCRN 说明](../software/firmware/gtcrn/README.md)
+
+- **OCR 级联升级规则（WSL）**。`bench.py --escalate` 加逐字最低概率和难行模式两类规则及 `--prefer-fallback`。`min(0.5)` 只升级 9.8% 的行，3 元组 F1 从 95.8 到 96.5，耗时和原规则相同；没有规则能比 tiny 检测 + small 识别明显更快地达到 97.3，选择不变。板上太慢时可退到 `min(0.5)` 级联。 [级联升级规则](../software/ocr-bench/README.md#级联升级规则2026-12-08)
+
 - **Dashboard 本地 LLM 卡片（AI 页）**。Windows 上位机每秒读本机 Basalt（`KVMPANEL_LLM_URL`，默认 `http://127.0.0.1:8080`）的 `/health`，模型在线时再读 `/metrics`、`/slots`，随卡片快照发 `llm`：服务离线、在线没模型、加载中、休眠，或模型在线时的解码/预填速度、60 秒解码曲线、阶段文字、4 个 slot 的状态/速度/上下文、专家驻留和专家图，以及上位机计时的加载耗时 `load_s`。kvmd 按 6 秒超时保存。副屏 AI 页照 Basalt 网页重做（Geist 字体，只做横屏）：解码大字和曲线、SLOTS 横向卡片列表、专家图，底部按 Codex/Claude 分卡片的额度；停机状态是大标题、大按钮和加载圆环，加载完成弹出耗时卡片（Basalt 区域先留空，3 秒后弹窗淡出、内容淡入）。离线时可点「Start Basalt」（命令在上位机设置窗口的「Basalt 启动命令」里填，存注册表 `BasaltStart`），未加载时点「Load model」（`POST /v1/load`），走 `llm_control` → kvmd 排队 → 上位机确认。多模型：上位机在线时读 `/v1/models`，设置窗口「默认模型」从中选（存 `BasaltModel`），Load 和离线 Start 都用它；Start 后 Basalt 若先自动加载了别的模型，上位机等它加载完再换成默认模型；卡片的 `next_model` 让副屏在离线/未加载画面上显示将拉起的模型。Basalt 不提供卸载进度，没做。已验证：MSVC 严格构建、`local_llm_test` 夹具（含 slot 和专家）、本机 Basalt 实测 generating/idle 卡片和端口不通的 offline，注册表启动命令用临时测试命令验证了离线启动；默认模型在 WSL 假 Basalt 上验证了 Load 的请求体（列出/未列出/未设置）和 Start 后先加载首个模型再补换默认模型，设置窗口列表来自本机真实 Basalt；kvmd 库测试 126 项和全部集成测试（另 1 项 `mcp::image` 是 WSL 缺 libturbojpeg 的既有失败），Mock 98 项，副屏原生和 ARM 构建无警告，临时 LVGL 截图夹具看了生成、离线（有/无命令）、未加载、加载中和加载完成弹窗的动画帧。没在真实 Basalt 上点过启动和加载，真实多模型切换未测（本机只配了一个模型）；实板 USB 未测；面板上的字号和动画流畅度没看过；没在真实的 unloaded/loading 状态下核对 Basalt 返回（只用夹具）。 [上位机卡片](../software/app/pc-telemetry/README.md#usb-dashboard-卡片) · [协议](../software/app/api/host-agent.md) · [副屏](../software/app/dashboard/README.md)
 
 - **HiFi4 本地 SRAM 探针**。独立固件 `software/firmware/hifi4-sramtest` 只在 IRAM 前 16 KB 运行，数据、栈和结果放 `dsp_data` 非缓存页，只经两条带标签的访存指令碰 DRAM0/DRAM1：测边界地址和 1 KiB 扫描的存在性、异常、唯一图案别名、显式镜像对和走 1/走 0。每次访问前记步骤、访问后加心跳；板上 `sram-test.sh` 卡死时经 remoteproc 停核，给出手动 runstall/RST_DSP 方法和 `--skip-above` 重跑。已验证：GCC 构建与段布局、ISS 正常/故障/KVEX/跳过四种运行、`decode_test.py` 的镜像/越界/读 0 模型、shellcheck。实板未跑。 [探针说明](../software/firmware/hifi4-sramtest/README.md)
@@ -100,13 +106,12 @@
 
 - **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny 检测 + small 识别的峰值内存、延迟、准确率和对 MJPEG 的影响（WSL 单线程每张 1.47 s，两核 A7 预计慢一个数量级以上；太慢时改为只识别变化区域或指定区域），再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
-- **OCR 级联触发条件改进（WSL，不需要实板）**。现在的 tiny → small 级联按整行平均置信度升级，tiny 的错多是高置信度的错，准确率只从 95.3 升到 95.8。改试按整行最低单字概率、数字与字母混排等规则升级，用 `bench.py` 加 `score.py` 比较升级比例、耗时和准确率；如果能接近 tiny 检测 + small 识别的 97.3 而耗时明显更低，就替换现在的选择。 [对比说明](../software/ocr-bench/README.md#准确率scorepy380-行真值)
 
-- **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。代码评审搁置三项，随首次上板处理：DSP 上开指向性时与主机结果的对照，以及中途发 `KVC1` 重配后的输出（模拟器未做）；Windows「自动 NN」在指向性关闭或 `raw_only` 时显示 0，保存后最多滞后 1 s；`microphone_status` 在 REST/面板是字符串状态，在 HID 配置回复里是对象，同名不同形，改名要动 `kvmd`、上位机和文档。
+- **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。代码评审搁置三项，随首次上板处理：DSP 上开指向性时与主机结果的对照，以及中途发 `KVC1` 重配后的输出（模拟器未做）；Windows「自动 NN」在指向性关闭或 `raw_only` 时显示 0，保存后最多滞后 1 s。
 
 - **HiFi4 本地内存与实板负载**。数据手册 V1.4 写 64 KB I-RAM 和 64 KB D-RAM，核心配置写各 128 KB；当前固件代码放 64 KB IRAM，状态和 32 KB 栈放 DDR 的 1 MB `dsp_data`（经数据缓存）。上板先跑 `software/firmware/hifi4-sramtest` 的 `sudo ./sram-test.sh` 测 DRAM0/DRAM1 实际大小和越界行为，再核对：HiFi4 能启动并收发、1 MB 预留生效、实际负载、1600 包/秒不丢包；异常时读 `0x4fc00f00` 的记录。GCC 构建的 4 KB 栈未实测；Buildroot 不跟踪 `micarray` 源码变化，改库后要重建 `kvmpanel-amp`。 [协议与上板](linux-6.18.md#麦克风与-usb-音频)
 
-- **GTCRN 实板评估**。C 移植和阵列库接入已完成（见已完成），只在合成场景上比过。实板录到显卡噪声和真人语音后：用 `GTCRN=1` 固件与默认 Wiener 后滤波对比（Whisper 识别率和试听），定输入增益 `NN_IN_GAIN`（现 +40 dB）和强度对应关系，测实际负载；需要的话再微调模型。要在运行时切换，还得改 `KVC1` 配置、`kvmd` 和 Windows 上位机。 [GTCRN 说明](../software/firmware/gtcrn/README.md#接入阵列库micarray_gtcrn)
+- **GTCRN 实板评估**。C 移植和阵列库接入已完成（见已完成），只在合成场景上比过。实板录到显卡噪声和真人语音后：用上位机的「后滤波」切换 GTCRN 与默认 Wiener 对比（Whisper 识别率和试听），定输入增益 `NN_IN_GAIN`（现 +40 dB）和强度对应关系，测实际负载；需要的话再微调模型。 [GTCRN 说明](../software/firmware/gtcrn/README.md#接入阵列库micarray_gtcrn)
 
 - **SiTime BCLK 调频（已停用）**。需要时再用 `KVMPANEL_BCLK_CONTROL=1` 构建。重新启用前先在 MS-7E92 实机核对 Direct OC 提示、HID 空值和拒写，以及分频模式单步、渐变、HWiNFO 并发和自动模式。板端设频还需与主机会话绑定的调频任务、取消确认和断连回退，再接网页权限与 MCP 两步确认。 [BCLK 说明](../software/app/pc-telemetry/README.md#ms-7e92-rev-2-bclk) [HID 主机端协议](../software/app/api/host-agent.md)
 
@@ -116,4 +121,4 @@
 - **T113 DDR PHY 输出阻抗**。SD/FEL SPL 当前使用 DDR3 参考编码 `0x7b7bfb`。待同型号 PHY 字段表及输出阻抗表，或实板电气测量，确认各字节对应引脚及 48 Ω、40 Ω 或最强档后调整。 [ZQ 查证](../software/os/vendor/tina/README.md#主控-zq-编码查证)
 - **基础系统实板 bring-up**。按授权范围先核对供电和 UART0，再用 FEL 进 RAM 验证 DDR 训练、容量和 Linux 启动。随后验证 USB、网口、Debian SD High Speed 冷启动，以及实板断电后的文件系统。完成 3.3 V 读写测试后，再验证 UHS。 [首次上板](development.md#首次上板) · [写卡与启动](../software/os/debian/README.md)
 - **板端功能联调**。基础系统跑通后验证 LT8619C/CSI、VE 真实 JPEG 帧及 MJPEG 吞吐、USB 键鼠与存储、Windows 遥测、C906/HiFi4 RPMsg、实体键 ADC 读数与手势、温度和看门狗。确认实际面板与触摸型号后验证 DSI、供电、背光和触摸。 [板级适配清单](linux-6.18.md#结果)
-- **副屏实板验证与排版**。确认面板、触摸设备和实际分辨率后，测四个方向的触摸坐标、内存峰值、息屏恢复、帧率和 CPU 占用。横屏方案 B 与原型曲线排版仍待移植。 [当前应用设计](superpowers/specs/2026-11-20-kvmpanel-app-design.md) · [Dashboard](../software/app/dashboard/README.md)
+- **副屏实板验证与排版**。确认面板、触摸设备和实际分辨率后，测四个方向的触摸坐标、内存峰值、息屏恢复、帧率和 CPU 占用，横屏两张曲线图的 CPU 占用单独测。Home 横屏三栏已移植（见已完成），还没做：状态栏（ETH / PC / USB）、行内小曲线和面积填充、离线页横屏的两行排版。 [当前应用设计](superpowers/specs/2026-11-20-kvmpanel-app-design.md) · [Dashboard](../software/app/dashboard/README.md)
