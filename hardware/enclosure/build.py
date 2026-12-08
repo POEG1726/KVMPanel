@@ -244,6 +244,8 @@ def main():
         aux_pcb = [b for b in boards if b[0] == 'AuxPCB']
         for i, sc in enumerate(screws):
             E.collisions(f'screw{i + 1} vs shell, AuxPCB', sc, [('rear_shell', shell)] + aux_pcb)
+        # heatsink: clear of every part on the board (U3 keeps the pad gap), seated on the step
+        E.collisions('heatsink vs boards', E.heatsink(), [b for b in boards if not b[0].startswith('HEATSINK')])
 
     if not a.no_viewer:
         items = V.printed_meshes(shell, spc, bez, cov, caps)

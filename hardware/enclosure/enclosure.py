@@ -51,9 +51,26 @@ POST_R, PIN_R, PIN_TOP = 2.2, 1.3, Z_SCR0 - 0.1     # pins also locate the space
 # POST_R 2.2 keeps the (-9.04, 29.51) shoulder 0.5 off the R0402 pair added there
 # Hollow pillars under the main board, at free spots (>= 0.5 mm from every bottom
 # part): two by the DDR3, one by R15, the rest at the corners and middle.
-PADS = [(-83.5, 3.0), (-73.5, 18.5), (-70.5, 50.5), (-86.0, 43.5),
-        (-50.5, 2.5), (-44.0, 26.0), (-2.5, 33.5), (-2.5, 55.0)]
-# 2026-12-07 board: (-83.5, 4.5) moved off a new 0402, (-2.5, 2.5) off header H3
+PADS = [(-83.5, 3.0), (-73.5, 18.5), (-70.5, 50.5), (-80.0, 51.5, 1.5),
+        (-50.5, 2.5), (-44.0, 26.0), (-2.5, 33.5), (-2.5, 55.0)]     # (x, y[, radius])
+# 2026-12-07 board: (-83.5, 4.5) moved off a new 0402, (-2.5, 2.5) off header H3.
+# 2026-12-08: (-86.0, 43.5) sat under the U3 heatsink; the nearest free spot takes a Ø3
+# pillar at (-80.0, 51.5). The heatsink stack itself now backs the board under U3.
+
+# U3 (T113, 13 x 13 BGA on the back) heatsink: 22 x 22 x 10 mm cross-cut aluminium, outline
+# from the bottom silkscreen (EDA x 21.15..43.15, y 63.44..85.44). A thermal pad sits between
+# U3 and the base; the back panel steps in under the heatsink and presses the fin tips, small
+# bosses round the edge locate it, and a grille through the step lets air reach the fins.
+HS = dict(box=(-85.44, -63.44, 21.15, 43.15), h=10.0, base=2.5,
+          pins=6, pin=2.4)                 # model: 6 x 6 pins of 2.4 mm on a 2.5 mm base
+U3_BOTTOM = -1.26                          # package face, from the board STEP
+HS_PAD = (0.5, 0.4)                        # thermal pad free / installed thickness: 0.1 preload
+HS_Z1 = U3_BOTTOM - HS_PAD[1]              # heatsink base face on the pad
+HS_Z0 = HS_Z1 - HS['h']                    # fin tips = top of the stepped-in panel
+HS_CLR = 0.2                               # side clearance to the bosses
+HS_BOSS = dict(l=3.0, t=1.0, h=2.5)        # two per side, along / across the edge, height above the step
+HS_STEP_M = HS_CLR + HS_BOSS['t'] + 0.6    # step margin round the heatsink
+HS_GRILLE = dict(frame=1.5, w=2.4, rib=1.6)   # slots along Y (the air runs up), frame presses the edge pins
 # THT parts that come through the top copper (EDA x0, x1, y0, y1). The spacer
 # clears them; pins and the RJ45 plastic posts still get cut to below GAP.
 TOP_PROTRUSIONS_EDA = [
@@ -212,9 +229,12 @@ def rear_shell():
     for x, y in MAIN_HOLES:
         s += cyl(x, y, IN['z0'] - 0.1, 0.0, POST_R) + cyl(x, y, 0.0, PIN_TOP, PIN_R)
         hollow.append(cyl(x, y, IN['z0'], -1.5, POST_R - TUBE_WALL))
-    for x, y in PADS:
-        s += cyl(x, y, IN['z0'] - 0.1, 0.0, PAD_R)
-        hollow.append(cyl(x, y, IN['z0'], 0.1, PAD_IN_R))
+    for x, y, *r in PADS:
+        r = r[0] if r else PAD_R
+        s += cyl(x, y, IN['z0'] - 0.1, 0.0, r)
+        hollow.append(cyl(x, y, IN['z0'], 0.1, PAD_IN_R * r / PAD_R))
+    s += heatsink_seat()
+    hollow += heatsink_grille()
     w, h = MIPI_PAD
     x0, x1, y0, y1 = MIPI[0] - w / 2, MIPI[0] + w / 2, MIPI[1] - h / 2, MIPI[1] + h / 2
     s += bx(x0, x1, y0, y1, IN['z0'] - 0.1, MIPI_PAD_TOP)
@@ -254,8 +274,10 @@ def _keepouts():
     k = []
     for x, y in MAIN_HOLES:
         k.append((x - POST_R, x + POST_R, y - POST_R, y + POST_R))
-    for x, y in PADS:
-        k.append((x - PAD_R, x + PAD_R, y - PAD_R, y + PAD_R))
+    for x, y, *r in PADS:
+        r = r[0] if r else PAD_R
+        k.append((x - r, x + r, y - r, y + r))
+    k.append(heatsink_step_box())
     w, h = MIPI_PAD
     k.append((MIPI[0] - w / 2, MIPI[0] + w / 2, MIPI[1] - h / 2, MIPI[1] + h / 2))
     x0, x1, y0, _, _ = RJ45_BODY
@@ -302,6 +324,53 @@ def vents():
                 out.append(rrect(x, yc, w, l, w / 2 - 0.01, OUT['z0'] - 0.1, IN['z0'] + 0.1))
         x += px
     return out
+
+
+def heatsink_step_box():
+    x0, x1, y0, y1 = HS['box']
+    m = HS_STEP_M
+    return x0 - m, x1 + m, y0 - m, y1 + m
+
+
+def heatsink_seat():
+    """Back panel stepped in to the fin tips, with two locating bosses on each side."""
+    x0, x1, y0, y1 = heatsink_step_box()
+    s = bx(x0, x1, y0, y1, IN['z0'] - 0.1, HS_Z0)
+    hx0, hx1, hy0, hy1 = HS['box']
+    c, t, l, h = HS_CLR, HS_BOSS['t'], HS_BOSS['l'], HS_BOSS['h']
+    for f in (0.25, 0.75):
+        xm, ym = hx0 + f * (hx1 - hx0), hy0 + f * (hy1 - hy0)
+        s += bx(xm - l / 2, xm + l / 2, hy0 - c - t, hy0 - c, HS_Z0 - 0.01, HS_Z0 + h)
+        s += bx(xm - l / 2, xm + l / 2, hy1 + c, hy1 + c + t, HS_Z0 - 0.01, HS_Z0 + h)
+        s += bx(hx0 - c - t, hx0 - c, ym - l / 2, ym + l / 2, HS_Z0 - 0.01, HS_Z0 + h)
+        s += bx(hx1 + c, hx1 + c + t, ym - l / 2, ym + l / 2, HS_Z0 - 0.01, HS_Z0 + h)
+    return s
+
+
+def heatsink_grille():
+    """Slots through the back panel and the step, inside a frame that bears on the edge pins."""
+    hx0, hx1, hy0, hy1 = HS['box']
+    f, w, rib = HS_GRILLE['frame'], HS_GRILLE['w'], HS_GRILLE['rib']
+    gx0, gx1, gy0, gy1 = hx0 + f, hx1 - f, hy0 + f, hy1 - f
+    n = int((gx1 - gx0 + rib) // (w + rib))
+    x = (gx0 + gx1) / 2 - (n * w + (n - 1) * rib) / 2 + w / 2
+    out = []
+    for i in range(n):
+        out.append(rrect(x + i * (w + rib), (gy0 + gy1) / 2, w, gy1 - gy0, w / 2 - 0.01, OUT['z0'] - 0.1, HS_Z0 + 0.1))
+    return out
+
+
+def heatsink():
+    """The bought heatsink as fitted (checks and viewer): base on the pad, pins down to the step."""
+    hx0, hx1, hy0, hy1 = HS['box']
+    hs = bx(hx0, hx1, hy0, hy1, HS_Z1 - HS['base'], HS_Z1)
+    n, p = HS['pins'], HS['pin']
+    pitch = (hx1 - hx0 - p) / (n - 1)
+    for i in range(n):
+        for j in range(n):
+            x, y = hx0 + p / 2 + i * pitch, hy0 + p / 2 + j * pitch
+            hs += bx(x - p / 2, x + p / 2, y - p / 2, y + p / 2, HS_Z0, HS_Z1 - HS['base'] + 0.01)
+    return hs
 
 
 def aux_ribs():
@@ -377,13 +446,14 @@ def screw(x, y):
 
 
 def housings():
-    """Female crimp housings on the right-angle headers and their cables
-    (bought parts, for the checks and the viewer)."""
+    """Female crimp housings on the right-angle headers and their cables, and the U3
+    heatsink (bought parts, for the checks and the viewer)."""
     out = []
     for name, (yc, zc, w, h, l) in HOUSINGS.items():
         out.append((f'HOUSING {name}', bx(0.0, l, yc - w / 2, yc + w / 2, zc - h / 2, zc + h / 2)))
     for name, (r, pts) in CABLES.items():
         out.append((f'CABLE {name}', tube(pts, r)))
+    out.append(('HEATSINK U3 22x22x10', heatsink()))
     return out
 
 
