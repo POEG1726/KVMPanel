@@ -19,6 +19,12 @@ KVMPanel.App 的界面样式和部分辅助代码改编自 Fantec（本地源码
 - `Controls/FormRow.cs`、`Controls/CardGrid.cs`
 - `Views/Dialogs.cs`、`Views/PageView.cs`、`Views/AboutView.cs`
 
+后台的改编文件（相对 `src/`）：
+
+- `KVMPanel.Host/Native.cs`（Fantec.Tray/Native.cs）
+- `KVMPanel.Host/Tray.cs`（Fantec.Tray/Program.cs 的托盘部分）
+- `KVMPanel.Host.Core/Pipe/PipeServer.cs`（Fantec.Service/ServiceHost.cs 的管道部分）
+
 许可证原文：
 
 ```

@@ -11,6 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
+    <ApplicationIcon>../../assets/kvmpanel.ico</ApplicationIcon>
     <KVMPanelBclkControl Condition="'$(KVMPanelBclkControl)' == ''">false</KVMPanelBclkControl>
     <DefineConstants Condition="'$(KVMPanelBclkControl)' == 'true'">$(DefineConstants);KVMPANEL_BCLK_CONTROL</DefineConstants>
   </PropertyGroup>
