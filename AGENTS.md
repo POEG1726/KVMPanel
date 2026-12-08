@@ -87,7 +87,8 @@ The supervisor watches the worker: the Codex lead watches its own Qwen in lead m
   - Signs of a hang: a test binary near 0 % CPU whose threads do not change; a process waiting for input that will never come; a command without a timeout; leftover processes holding a port, file or device it needs.
   - If it is hung: kill it with its children and any leftover test processes, and count a stall. Then `send` the worker the command, where it hung, the likely cause and what to do next. For example: reproduce the single test under `timeout -k 5s 120 … -- --exact --nocapture`, fix the wait, then rerun the full suite.
   - A command that is slow but progressing (CPU in use, output or threads changing) is left alone.
-- On the third stall, stop the worker with `orca orchestration worker-stop --environment local --dispatch <id>` and finish the task yourself:
+- Kill only the command that hangs and its leftover processes, never the worker agent itself (no `worker-stop` or `worker-abandon`).
+- On the third stall, kill the hanging command if there is one, `send` the worker to stop editing and report what it has via `worker_done`, then finish the task yourself:
   - In lead mode the Codex lead writes the remaining code, overriding "the lead does not write code".
   - For a direct job the main agent finishes it itself or escalates it as in "Who does what".
   - The report says that the supervisor took over, and what changed before and after.
