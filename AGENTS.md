@@ -10,6 +10,7 @@
 - 提交的作者和提交者一律用仓库配置的身份（POEG1726）。不要用 `--author`、`-c user.*` 或 `GIT_AUTHOR_*` 等环境变量改成 Codex、Claude 等 AI 身份，提交信息也不加 AI 共同作者行。本地 Git 钩子会拒绝这类提交，不要用 `--no-verify` 绕过。WSL 里提交报身份未知时，先告诉用户，不要自己设置身份。
 - 按改动做必要验证，技术结论记在对应的开发说明里。
 - 按能独立验证和交付的小功能分批提交到本地 Git。同一任务含多个独立功能时，分别在各功能通过必要验证后提交，例如 USB 配置、Windows 上位机和 Dashboard 可各自成批。每批一起提交该功能的代码、必要测试和相关文档。单行调整、文案和中间修正随所属功能提交，除非用户明确指定单独提交。
+- 需要 Windows shell 时用 PowerShell 7（`pwsh`），不用 Windows PowerShell 5.1（`powershell.exe`）。`.cmd`/`.bat` 脚本也从 `pwsh` 调用。
 - 每次在本仓库成功创建 Git 提交后，立即在当前会话通知用户，注明分支、短提交 ID 和改动概要。同一会话里有多次提交时，每次都要通知。
 - 烧录、供电、复位等硬件操作按当前任务的授权范围执行。
 
@@ -29,7 +30,7 @@ Applies when you are the main agent (not a dispatched worker) running inside Orc
 ### Budget and agents
 
 - Claude: $100/month subscription, the most headroom. Codex: $20/month, the tightest. Local Qwen: effectively free. Give Qwen whatever it can do; use Codex only where listed below; Claude does the rest.
-- Qwen: `--agent opencode` runs Qwen3.8-Flash-Next on the local Basalt box (NVFP4, config in `~/.config/opencode/opencode.json`). It scores 28 on the Artificial Analysis Intelligence Index v5.0.2 versus about 62–65 for cloud frontier models (checked 2026-12-07); ignore vendor SWE-bench claims, and the local quantized build may be weaker still. It is fast (about 8 s from task to report in the connectivity test; AA's "25 min per task" is for Alibaba Cloud's API, not this box) and costs nothing. The server handles 4 parallel requests: at most 4 Qwen workers at once, counting those started by Codex leads.
+- Qwen: `--agent opencode` runs Qwen3.8-Flash-Next on the local Basalt box (NVFP4, config in `~/.config/opencode/opencode.json`). It scores 28 on the Artificial Analysis Intelligence Index v5.0.2 versus about 62–65 for cloud frontier models (checked 2026-12-07); ignore vendor SWE-bench claims, and the local quantized build may be weaker still. It is fast (about 8 s from task to report in the connectivity test; AA's "25 min per task" is for Alibaba Cloud's API, not this box) and costs nothing. The server handles 4 parallel requests: at most 4 Qwen workers at once on this machine, counting those started by Codex leads and by other main agents (see Dispatching).
 - Codex: `--agent codex`, ChatGPT `gpt-6.2-sol` at high effort (the default in `~/.codex/config.toml`; pass `--model`/`--effort` explicitly if that config changes).
 - Claude: the main agent itself, or an Orca `claude` worker when a large Claude-owned piece can run in parallel with the main agent's own work.
 
@@ -54,7 +55,9 @@ Escalation: if Qwen's result is still wrong after its review rounds, move the ta
 
 - One task per worktree in `.worktrees/<name>`, branched from current `main`. A Codex lead and the Qwen worker it starts share their task's worktree; independent tasks never share one. If `main` changes an interface the task depends on before it finishes, tell the worker or recreate the worktree rather than merging stale code.
 - Workers never commit. The main agent verifies, commits on the task branch, then cherry-picks or merges into `main`.
-- The main agent owns the 4 Qwen slots: count one slot for every Qwen worker it starts and one for every Codex lead that will start Qwen, and do not dispatch past 4. Release the reserved slot when the directly dispatched Qwen worker or its corresponding Codex lead finishes or terminates.
+- The 4 Qwen slots belong to the Basalt server, not to one main agent: other main agents working in this repo at the same time, and Orca Runs from other projects, draw on the same 4. Each main agent counts one slot for every Qwen worker it starts and one for every Codex lead that will start Qwen, and releases it when that Qwen worker or Codex lead finishes or terminates.
+  - Split the slots when another main agent is active in this repo (it shows up in `ListAgents`, or its worktrees or uncommitted work are present): agree a split by message, 2 each unless agreed otherwise. Until it answers, use at most 2. Tell it when you hand over or take back slots.
+  - Before every start, check the machine-wide count: list Runs with `orca orchestration run-list --environment local`, then for each Run `orca orchestration worker-list --environment local --run <id> --terminal-state active`, counting rows with `agent=opencode` and `liveness=live`. Add your own Codex leads that have not started their Qwen yet. Do not start a Qwen worker, or a Codex lead that will start one, if that total would exceed 4 or your share; wait for a slot instead.
 - Specs are self-contained: goal and expected behaviour, relevant interfaces and files with exact signatures, what may and may not be changed, and the acceptance commands (build, test, lint) with the known-failing tests named. Ask for a `worker_done` report listing changed files, test results lines, and any deviation from the spec.
 - Split by independent acceptance criteria, not by file count. Batch closely related changes that share files, context or tests (e.g. a set of related Dashboard UI edits is one Qwen task). Do not dispatch trivial changes when the coordination overhead outweighs the savings in cloud-model usage or time; Qwen work saves Claude quota even when it is not faster.
 - Workers must not weaken tests, suppress errors or change acceptance criteria to make a task pass.
