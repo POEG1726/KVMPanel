@@ -213,14 +213,10 @@ def rear_shell():
     # first FPC fold bulges past the screen's left edge
     s -= bx(IN['x0'] - FPC_POCKET, IN['x0'] + 0.01, IN['y0'], IN['y1'], PCB_T, Z_SCR1)
     # ports: one straight opening through the wall each, the face + PORT_CLR + margin on every
-    # side; ribs between them stay. Below the inner floor (RJ45) the cut stays within the wall.
-    zmin = OUT['z0'] + 0.8
+    # side; ribs between them stay. The RJ45 opening stops flush with the floor's inner face.
     for (x0, x1, z0, z1), m in PORTS_TOP.values():
         e = PORT_CLR + m
-        zb = max(z0 - e, zmin)
-        s -= bx(x0 - e, x1 + e, IN['y1'] - 0.1, OUT['y1'] + 0.1, max(zb, IN['z0']), z1 + e)
-        if zb < IN['z0']:
-            s -= bx(x0 - e, x1 + e, IN['y1'], OUT['y1'] + 0.1, zb, IN['z0'] + 0.01)
+        s -= bx(x0 - e, x1 + e, IN['y1'] - 0.1, OUT['y1'] + 0.1, max(z0 - e, IN['z0']), z1 + e)
     (y0, y1, z0, z1), m = PORT_USBA
     e = PORT_CLR + m
     s -= bx(OUT['x0'] - 0.1, IN['x0'] + 0.1, y0 - e, y1 + e, max(z0 - e, IN['z0']), z1 + e)
