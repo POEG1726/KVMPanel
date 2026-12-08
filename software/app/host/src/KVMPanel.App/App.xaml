@@ -1,0 +1,122 @@
+<!-- Adapted from Fantec (MIT License, Copyright (c) 2026 Fantec contributors). -->
+<Application
+    x:Class="KVMPanel.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Light">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="FBackground" Color="#F2F5F9" />
+                    <SolidColorBrush x:Key="FSide" Color="#E4EAF1" />
+                    <SolidColorBrush x:Key="FCard" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="FField" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="FLine" Color="#DFE1E4" />
+                    <SolidColorBrush x:Key="FInk" Color="#13202E" />
+                    <SolidColorBrush x:Key="FSub" Color="#6E7074" />
+                    <SolidColorBrush x:Key="FHot" Color="#C2410C" />
+                    <SolidColorBrush x:Key="FAccent" Color="#0EA5E9" />
+                    <SolidColorBrush x:Key="FWash" Color="#240EA5E9" />
+                    <SolidColorBrush x:Key="FGroup" Color="#E6F2FA" />
+                    <SolidColorBrush x:Key="FGroupLine" Color="#B7DCF2" />
+                    <SolidColorBrush x:Key="FBarStart" Color="#A8B0BD" />
+                    <SolidColorBrush x:Key="FBarEnd" Color="#DBBEF4" />
+                    <SolidColorBrush x:Key="FBarInk" Color="#141414" />
+                    <SolidColorBrush x:Key="FBarButtonInk" Color="#4B3E56" />
+                    <SolidColorBrush x:Key="FOff" Color="#4A4D52" />
+                    <SolidColorBrush x:Key="FGood" Color="#15803D" />
+                    <SolidColorBrush x:Key="FDanger" Color="#DC2626" />
+                    <!-- No focus rings anywhere: the app is used with the mouse, and focus moves only by clicking. -->
+                    <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="Transparent" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="FocusButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}" />
+            <Style TargetType="Button" BasedOn="{StaticResource FocusButton}" />
+            <!-- Dialog buttons use explicit styles, so Dialogs.Create sets these. -->
+            <Style x:Key="FocusAccentButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}" />
+            <Style x:Key="QuietButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}" />
+
+            <!-- A long list scrolls inside the drop-down instead of running past the window. -->
+            <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+                <Setter Property="MaxDropDownHeight" Value="240" />
+            </Style>
+
+            <!-- Menus open inside the window, where the stock acrylic backdrop is not drawn and leaves them see-through:
+                 a plain white surface with a thin line instead, flat. -->
+            <Style TargetType="MenuFlyoutPresenter" BasedOn="{StaticResource DefaultMenuFlyoutPresenterStyle}">
+                <Setter Property="SystemBackdrop" Value="{x:Null}" />
+                <Setter Property="Background" Value="{ThemeResource FCard}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource FLine}" />
+                <Setter Property="IsDefaultShadowEnabled" Value="False" />
+            </Style>
+
+            <Style x:Key="CardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource FCard}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource FLine}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+            </Style>
+            <Style x:Key="SectionText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource FInk}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="Height" Value="64" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="CornerRadius" Value="6" />
+            </Style>
+            <Style x:Key="BodyText" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{ThemeResource FInk}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="SubText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+                <Setter Property="Foreground" Value="{ThemeResource FSub}" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+            <Style x:Key="StrongText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+            <Style x:Key="TitleText" TargetType="TextBlock" BasedOn="{StaticResource StrongText}">
+                <Setter Property="FontSize" Value="15" />
+            </Style>
+            <Style x:Key="BigText" TargetType="TextBlock" BasedOn="{StaticResource StrongText}">
+                <Setter Property="FontSize" Value="24" />
+            </Style>
+            <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="12,4" />
+                <Setter Property="MinHeight" Value="30" />
+            </Style>
+            <Style x:Key="SmallAccentButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="12,4" />
+                <Setter Property="MinHeight" Value="30" />
+            </Style>
+            <!-- The BCLK emergency stop: solid red whatever the pointer does. -->
+            <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Padding" Value="16,6" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Background" Value="#DC2626" />
+                <Setter Property="BorderBrush" Value="#B91C1C" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
