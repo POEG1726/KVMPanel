@@ -4,9 +4,11 @@
 
 ## 已完成
 
+- **HiFi4 本地 SRAM 探针**。独立固件 `software/firmware/hifi4-sramtest` 只在 IRAM 前 16 KB 运行，数据、栈和结果放 `dsp_data` 非缓存页，只经两条带标签的访存指令碰 DRAM0/DRAM1：测边界地址和 1 KiB 扫描的存在性、异常、唯一图案别名、显式镜像对和走 1/走 0。每次访问前记步骤、访问后加心跳；板上 `sram-test.sh` 卡死时经 remoteproc 停核，给出手动 runstall/RST_DSP 方法和 `--skip-above` 重跑。已验证：GCC 构建与段布局、ISS 正常/故障/KVEX/跳过四种运行、`decode_test.py` 的镜像/越界/读 0 模型、shellcheck。实板未跑。 [探针说明](../software/firmware/hifi4-sramtest/README.md)
+
 - **OCR 资源对比（WSL）**。PP-OCRv6 tiny、small、medium 在 WSL 用 ONNX Runtime 单线程实测（合成 BIOS、对话框、终端和密集文字画面，各 1080p 和 720p）。关内存池、检测长边 960 时峰值：tiny 单档 229 MB，tiny 低置信度交给 small 279 MB（约 6% 的行升级，延迟多约 15%），small 单档 318 MB，medium 单档 513 MB 且慢 20 倍以上；其中约 63 MB 是 Python 和运行时。推荐先在板上验证 tiny → small。HiFi4 粗估 tiny 一整屏约 5–7 s，需 int8 和十几 MB 保留区。 [对比说明](../software/ocr-bench/README.md)
 
-- **四麦克风阵列处理与 HiFi4 接入**。阵列库（方向跟踪、MVDR、后滤波、参考麦、自适应强度）在 HiFi4 上运行：XCC 构建完整路径，GCC 构建只有原始路径并回报 `raw_only`。`kvmd` 用 `KVA2`/`KVC1` 协议和 16 kHz UAC2，Windows 上位机可设指向性、自适应降噪、强度和麦克风配置（网页按规格不做这些设置），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1 或 U6 一致。HiFi4 优化后 `xt-run` 约 35–37 MHz（峰值块约 50 MHz，原约 57–60 MHz）。已验证：电脑端 17 项、PC 向量在模拟器上回放（原始路径逐位一致，其余 −90 至 −94 dB）、固件主机测试 5 项和 GCC/XCC 构建、模拟器中 CPENABLE 清零后的启动、`kvmd` 143 项（另 1 项是 WSL 缺 libturbojpeg 的既有失败）、Mock 84、网页 188、Windows 构建和麦克风设置夹具。实板未测。 [库说明](../software/firmware/micarray/README.md) · [协议与上板](linux-6.18.md#麦克风与-usb-音频)
+- **四麦克风阵列处理与 HiFi4 接入**。阵列库（方向跟踪、MVDR、后滤波、参考麦、自适应强度）在 HiFi4 上运行：XCC 构建完整路径，GCC 构建只有原始路径并回报 `raw_only`。`kvmd` 用 `KVA2`/`KVC1` 协议和 16 kHz UAC2，Windows 上位机可设指向性、自适应降噪、强度和麦克风配置（网页按规格不做这些设置），`microphone_status` 回报实际强度。坏通道检测已删除，布局必须和实际贴的 U1 或 U6 一致。HiFi4 优化后 `xt-run` 约 35–37 MHz（峰值块约 50 MHz，原约 57–60 MHz）。已验证：电脑端 17 项、PC 向量在模拟器上回放（原始路径逐位一致，其余 −77.1 至 −91.5 dB）、固件主机测试 5 项和 GCC/XCC 构建、模拟器中 CPENABLE 清零后的启动、`kvmd` 143 项（另 1 项是 WSL 缺 libturbojpeg 的既有失败）、Mock 84、网页 188、Windows 构建和麦克风设置夹具。实板未测。 [库说明](../software/firmware/micarray/README.md) · [协议与上板](linux-6.18.md#麦克风与-usb-音频)
 
 - **GTCRN 算力与 DDR 代价实测**。在 `xt-run` 上按真实层形状调用 NNLib 浮点内核（权重随机，未与 PyTorch 对照）：约 112 MHz（理想内存），状态和权重放 DDR 经缓存约 119–124 MHz；阵列库放 DDR 多 3.6–5.6%。权重 95 KB、状态 72 KB，1 MB 保留区够用。 [GTCRN 实测](../software/firmware/gtcrn/README.md)
 
@@ -94,9 +96,9 @@
 
 - **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny → small 的峰值内存、延迟和对 MJPEG 的影响，再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
-- **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。
+- **麦克风阵列实板验证**。确认通道顺序（暂定 U2、U3、U1、U13）、Windows 枚举和录音；贴 U6 后核对参考麦的 PCB 坐标和低频导向是否让人声受损；用 Whisper 比较原始、指向性和各强度的识别率；在实际显卡噪声下复核方向跟踪不被拉向显卡。代码评审搁置三项，随首次上板处理：DSP 上开指向性时与主机结果的对照，以及中途发 `KVC1` 重配后的输出（模拟器未做）；Windows「自动 NN」在指向性关闭或 `raw_only` 时显示 0，保存后最多滞后 1 s；`microphone_status` 在 REST/面板是字符串状态，在 HID 配置回复里是对象，同名不同形，改名要动 `kvmd`、上位机和文档。
 
-- **HiFi4 本地内存与实板负载**。数据手册 V1.4 写 64 KB I-RAM 和 64 KB D-RAM，核心配置写各 128 KB；当前固件代码放 64 KB IRAM，状态和 32 KB 栈放 DDR 的 1 MB `dsp_data`（经数据缓存）。上板核对：HiFi4 能启动并收发、1 MB 预留生效、实际负载、1600 包/秒不丢包；异常时读 `0x4fc00f00` 的记录。GCC 构建的 4 KB 栈未实测；Buildroot 不跟踪 `micarray` 源码变化，改库后要重建 `kvmpanel-amp`。 [协议与上板](linux-6.18.md#麦克风与-usb-音频)
+- **HiFi4 本地内存与实板负载**。数据手册 V1.4 写 64 KB I-RAM 和 64 KB D-RAM，核心配置写各 128 KB；当前固件代码放 64 KB IRAM，状态和 32 KB 栈放 DDR 的 1 MB `dsp_data`（经数据缓存）。上板先跑 `software/firmware/hifi4-sramtest` 的 `sudo ./sram-test.sh` 测 DRAM0/DRAM1 实际大小和越界行为，再核对：HiFi4 能启动并收发、1 MB 预留生效、实际负载、1600 包/秒不丢包；异常时读 `0x4fc00f00` 的记录。GCC 构建的 4 KB 栈未实测；Buildroot 不跟踪 `micarray` 源码变化，改库后要重建 `kvmpanel-amp`。 [协议与上板](linux-6.18.md#麦克风与-usb-音频)
 
 - **GTCRN 降噪移植**。算力和内存已实测够用（见已完成）。实板录到显卡噪声后再做 C 移植（作为 mask 估计和后滤波，接口与 SPP 相同）和微调，并与 PyTorch 输出对照。仓库在 WSL `~/work/KVMPanel/upstream/gtcrn`（502ebfa）。 [GTCRN 实测](../software/firmware/gtcrn/README.md)
 
