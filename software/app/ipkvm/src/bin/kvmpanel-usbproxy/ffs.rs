@@ -33,8 +33,7 @@ use std::time::{Duration, Instant};
 pub const FFS_ROOT: &str = "/run/kvmpanel-ffs";
 
 const EVENT_SIZE: usize = 12; // struct usb_functionfs_event
-const BULK_BUF: usize = 16 * 1024; // multiple of every legal bulk packet size
-                                   // _IOR('g', 130, struct usb_endpoint_descriptor), 9-byte packed struct.
+/// `_IOR('g', 130, struct usb_endpoint_descriptor)`, a 9-byte packed struct.
 const FUNCTIONFS_ENDPOINT_DESC: libc::c_ulong = 0x8009_6782;
 const REQ_RECIP_MASK: u8 = 0x1F;
 const RECIP_INTERFACE: u8 = 1;
@@ -273,12 +272,23 @@ pub fn needs_zlp(n: usize, cap: usize, max_packet: u16) -> bool {
     n < cap && max_packet != 0 && n.is_multiple_of(max_packet as usize)
 }
 
+/// Read size for one relay step. Neither side's transfer length is known,
+/// only its packets, so a read must never wait for more than one packet
+/// of the side it reads from: a host that sends exactly one full packet
+/// without a zero-length packet would otherwise leave the read pending.
+/// Gadget OUT reads take one gadget packet; remote IN reads take one
+/// gadget packet too (several full-speed packets at most, ended early by
+/// a short one), so a full read maps to a full gadget packet.
 fn buffer_size(ep: &EpFile, gadget_max_packet: u16) -> usize {
-    match ep.kind {
-        // One packet per interrupt transfer: a full packet must not leave
-        // the read waiting for more.
-        Transfer::Interrupt => ep.max_packet.max(gadget_max_packet).max(1) as usize,
-        _ => BULK_BUF,
+    let gadget = if gadget_max_packet == 0 {
+        ep.max_packet
+    } else {
+        gadget_max_packet
+    };
+    if ep.is_in() {
+        ep.max_packet.max(gadget).max(1) as usize
+    } else {
+        gadget.max(1) as usize
     }
 }
 
@@ -667,17 +677,36 @@ mod tests {
 
     #[test]
     fn zero_length_packet_marks_transfer_end_on_packet_boundary() {
-        // short read that is a whole number of packets: transfer ended
-        assert!(needs_zlp(512, BULK_BUF, 512));
-        assert!(needs_zlp(128, BULK_BUF, 64));
+        // a short gadget packet that is whole remote packets: transfer ended
+        assert!(needs_zlp(128, 512, 64));
+        assert!(needs_zlp(64, 512, 64));
         // a short last packet already ends the transfer
-        assert!(!needs_zlp(100, BULK_BUF, 64));
-        // a full buffer means more data follows
-        assert!(!needs_zlp(BULK_BUF, BULK_BUF, 512));
+        assert!(!needs_zlp(100, 512, 64));
+        // a full buffer means more data may follow
+        assert!(!needs_zlp(512, 512, 64));
+        assert!(!needs_zlp(512, 512, 512));
         // a 64-byte full-speed transfer relayed to a 512-byte high-speed
         // endpoint is already short there
-        assert!(!needs_zlp(64, BULK_BUF, 512));
+        assert!(!needs_zlp(64, 512, 512));
         // a zero-length transfer is itself the marker
-        assert!(needs_zlp(0, BULK_BUF, 512));
+        assert!(needs_zlp(0, 512, 512));
+    }
+
+    #[test]
+    fn relay_reads_never_wait_past_one_packet() {
+        let bulk = |remote: u8, max_packet: u16| EpFile {
+            name: "ep1".into(),
+            remote,
+            kind: Transfer::Bulk,
+            max_packet,
+        };
+        // gadget OUT: one gadget packet, whatever the remote packet size
+        assert_eq!(buffer_size(&bulk(0x02, 64), 512), 512);
+        assert_eq!(buffer_size(&bulk(0x02, 512), 64), 64);
+        // remote IN: one gadget packet, or one remote packet if larger
+        assert_eq!(buffer_size(&bulk(0x82, 64), 512), 512);
+        assert_eq!(buffer_size(&bulk(0x82, 512), 64), 512);
+        // gadget packet size unknown: fall back to the remote one
+        assert_eq!(buffer_size(&bulk(0x02, 64), 0), 64);
     }
 }

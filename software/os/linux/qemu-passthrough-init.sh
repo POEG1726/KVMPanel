@@ -56,12 +56,19 @@ proxy=$!
 exec 3> /tmp/proxy.in 4< /tmp/proxy.out
 expect_event attached
 expect_event device
-case $last in *'"backend":"hid"'*) ;; *) echo "FIDO interface not offered as hid" >&2; exit 1 ;; esac
-echo '{"select":[{"interface":0,"backend":"hid"}]}' >&3
+# serde_json sorts keys: each interface object starts with its backend.
+case $last in
+*'"backend":"hid"'*'"number":0,'*'"backend":"ffs"'*'"number":1,'*) ;;
+*) echo "expected interface 0 on hid and interface 1 on ffs" >&2; exit 1 ;;
+esac
+echo '{"select":[{"interface":0,"backend":"hid"},{"interface":1,"backend":"ffs"}]}' >&3
 expect_event prepared
-PASSTHROUGH_DIR=$pt kvmpanel-gadget start
+case $last in *'"hid":1,"in":2,"out":2'*) ;; *) echo "unexpected endpoint cost" >&2; exit 1 ;; esac
+# Two more IN endpoints exceed USB0's five, so free one as kvmd's release
+# plan would (microphone and ACM are already off): merge the two mice.
+MERGE_MICE=1 PASSTHROUGH_DIR=$pt kvmpanel-gadget start
 expect_event running
-echo "PASS proxy imported, prepared and relaying the FIDO interface"
+echo "PASS proxy imported, prepared and relaying the FIDO and loopback interfaces"
 
 # The passthrough HID interface shows up on the dummy_hcd host as a hidraw
 # node whose report descriptor starts with Usage Page 0xF1D0.
@@ -95,6 +102,16 @@ printf "$nonce" > /tmp/nonce
 dd if=/tmp/init.rsp of=/tmp/echo bs=1 skip=7 count=8 2>/dev/null
 cmp /tmp/nonce /tmp/echo
 echo "PASS CTAPHID INIT answered through VHCI, proxy and f_hid"
+
+# The vendor bulk loopback (interface 1) is hosted on FunctionFS. Only the
+# gadget (default VID:PID) counts; the imported device on vhci_hcd has the
+# same interface but belongs to the proxy. 512 B is one full high-speed
+# packet without a terminator, 1000 B ends with a short packet, 64 B is a
+# whole full-speed packet on the remote side.
+for size in 512 1000 64; do
+	usb_bulk_echo --device 1d6b:0104 --size "$size"
+done
+echo "PASS bulk loopback through VHCI, proxy and FunctionFS"
 
 # Losing the remote device stops the proxy, which detaches its VHCI port.
 kill "$fake"

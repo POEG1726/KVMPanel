@@ -122,11 +122,15 @@ ARM QEMU 的 dummy_hcd 通过 USB 控制请求核对了高速描述符、`WINUSB
 
 操作者电脑用 USB/IP 服务端（Windows 用 usbipd-win，Linux 用 usbipd）导出设备，KVM 上的 `kvmpanel-usbproxy` 通过 TCP 导入，挂到本机 `vhci_hcd`（`CONFIG_USBIP_VHCI_HCD`），再用 libusb 认领选中的接口，把它们作为 USB0 gadget 的附加功能交给被控 PC。VHCI 根集线器的 `interface_authorized_default` 先写 0，只授权被选中的接口，本机的 usbhid 等驱动不会抢占远端设备。kvmd 按事务切换 USB0：先存快照，再释放端点（释放顺序为麦克风、ACM、网卡、合并鼠标、存储）、带 `PASSTHROUGH_DIR` 重建组合；失败、远端断开或 kvmd 重启后都按快照恢复原组合。 [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
-后端按接口选择。只有一个中断 IN、最多一个中断 OUT 的普通 HID 接口（FIDO2/U2F 即属此类）用 `f_hid`，6.18.64 的 `HIDG_MINORS` 是 4，默认组合最多已用 3 个。其他接口走 FunctionFS 后端（Task 11）。以下接口直接拒绝：等时端点、boot 键鼠、大容量存储、智能卡（暂不做 CCID）、音视频、集线器、包长超过 512 B 或带高带宽位、多个备用设置。
+后端按接口选择。只有一个中断 IN、最多一个中断 OUT 的普通 HID 接口（FIDO2/U2F 即属此类）用 `f_hid`，6.18.64 的 `HIDG_MINORS` 是 4，默认组合最多已用 3 个；`f_hid` 用满时 kvmd 把 HID 接口改走 FunctionFS。其他接口用 FunctionFS，挂载时加 `no_disconnect=1`，代理关闭 ep0 不会解绑整个 gadget；描述符带 `FUNCTIONFS_ALL_CTRL_RECIP`，发给设备本身的厂商请求也交给代理。以下接口直接拒绝：等时端点、boot 键鼠、大容量存储、智能卡（暂不做 CCID）、音视频、集线器、包长超过 512 B 或带高带宽位、非零控制端点、多个备用设置（f_fs 不论备用设置都启用全部端点，也不把 SET_INTERFACE 告诉用户空间，代理没法转发切换），以及 f_fs 不接受的类描述符（只收 HID、CCID、DFU 接口的 0x21 描述符，丢掉其他描述符会让主机驱动缺信息）。
 
-QEMU 端到端用 `software/os/linux/qemu-passthrough-smoke.sh zImage rootfs.cpio.gz bindir [log]`，`bindir` 放 ARM 构建的 `kvmpanel-usbproxy` 和 `usbip_fake_fido` 示例（`cargo build --release --target armv7-unknown-linux-musleabihf --bin kvmpanel-usbproxy --examples`，链接参数同 Buildroot 的 `kvmd.mk`），gadget 脚本取当前源码。来宾内依次跑：假 FIDO 服务器 → `kvmpanel-usbproxy run` 导入到 `vhci_hcd`、选接口 0 → `PASSTHROUGH_DIR` 重建组合 → 在 dummy_hcd 主机侧找用途页 0xF1D0 的 hidraw，发 CTAPHID INIT 并核对 nonce → 杀掉服务器，代理报 `stopped` 后非零退出、VHCI 端口已空 → 用默认组合重启并到 `configured`。内核按 [组合验证](development.md#buildroot-与-qemu-的组合验证) 的四个片段配置即可（`kvmpanel-gadget.fragment` 带 VHCI，`qemu-gadget.fragment` 带 dummy_hcd 和 hidraw）。服务器断开时 VHCI 已自行卸下端口，代理再卸会打印 `detach port 0: Invalid argument`，属正常。
+FunctionFS 的几处行为决定了代理的写法：不设 `FUNCTIONFS_VIRTUAL_ADDR` 时端点文件按描述符顺序叫 `ep1..epN`，发给端点的 SETUP 里 wIndex 是这个序号，发给接口的 SETUP 里 wIndex 是函数内接口号，代理换回远端的端点地址和接口号再转发；f_fs 不设 `req->zero`，传输恰好是整包时由代理补零长度包；OUT 带数据阶段的控制请求在读出数据时就已应答，远端失败后无法再 STALL。代理两头都只看得到包，看不到对方的传输长度，所以每次读最多一个 gadget 包（远端 IN 侧在全速设备上可攒到一个高速包，遇短包提前结束）：读多了，主机发恰好整包又不带零长包时读会一直挂着。代价是批量吞吐不高，按包走一次 USB/IP 往返。
 
-验证记录（2026-12-08，`main` 25e4777 之上）：WSL 交叉构建代理和示例，`linux-pt-qemu` 内核（6.18.64）加 Buildroot plan2 rootfs，四个 PASS 全过。只验证了 `f_hid` 后端和全速设备，未上实板。
+远端读取不设超时。vhci_hcd 上取消传输是异步的：UNLINK 到达服务端前设备已经给出的数据仍会完成这次被取消的传输，libusb 报超时、rusb 丢掉已收的字节。HID 搬运原来每 100 ms 超时重读，QEMU 里 CTAPHID 应答因此稳定丢失，真实网络往返更长，丢得更多。现在中断 IN 和批量 IN 都一直等，会话结束时进程直接退出。
+
+QEMU 端到端用 `software/os/linux/qemu-passthrough-smoke.sh zImage rootfs.cpio.gz bindir [log]`，`bindir` 放 ARM 构建的 `kvmpanel-usbproxy` 和 `usbip_fake_fido`、`usb_bulk_echo` 两个示例（`cargo build --release --target armv7-unknown-linux-musleabihf --bin kvmpanel-usbproxy --examples`，链接参数同 Buildroot 的 `kvmd.mk`），gadget 脚本取当前源码。来宾内依次跑：假服务器（接口 0 是 CTAPHID，接口 1 是厂商类批量回环）→ `kvmpanel-usbproxy run` 导入到 `vhci_hcd`，接口 0 选 `hid`、接口 1 选 `ffs` → 照 kvmd 的释放计划合并鼠标腾出一个 IN 端点，带 `PASSTHROUGH_DIR` 重建组合 → 在 dummy_hcd 主机侧找用途页 0xF1D0 的 hidraw，发 CTAPHID INIT 并核对 nonce → 对 gadget（按默认 VID:PID 找，VHCI 那侧的远端设备也有同样的接口）的回环接口发 512、1000、64 字节并读回比对 → 杀掉服务器，代理报 `stopped` 后非零退出、VHCI 端口已空 → 用默认组合重启并到 `configured`。内核按 [组合验证](development.md#buildroot-与-qemu-的组合验证) 的四个片段配置即可（`kvmpanel-gadget.fragment` 带 VHCI，`qemu-gadget.fragment` 带 dummy_hcd 和 hidraw）。服务器断开时 VHCI 已自行卸下端口，代理再卸会打印 `detach port 0: Invalid argument`，属正常。
+
+验证记录（2026-12-08）：WSL 交叉构建代理和示例，`linux-pt-qemu` 内核（6.18.64）加 Buildroot plan2 rootfs。0b59052 只有 `f_hid` 时四个 PASS；加入 FunctionFS 后五个 PASS，连跑三次稳定。只用了全速远端设备和高速 gadget，未上实板。
 
 实板待测：YubiKey 经 usbipd-win 导出、经 KVM 接回同一台 PC，在 Windows 浏览器里完成 WebAuthn 注册、登录和 U2F；T113-i MUSB 上的端点和 FIFO 预算。
 

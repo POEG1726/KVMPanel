@@ -163,7 +163,7 @@ fn serve_conn(mut w: TcpStream) -> io::Result<()> {
         let mut hdr = [0u8; 8];
         r.read_exact(&mut hdr)?;
         match u16::from_be_bytes([hdr[2], hdr[3]]) {
-            OP_REQ_DEVLIST => w.write_all(&devlist_reply(&[dev.clone()])?)?,
+            OP_REQ_DEVLIST => w.write_all(&devlist_reply(std::slice::from_ref(&dev))?)?,
             OP_REQ_IMPORT => {
                 let mut field = [0u8; 32];
                 r.read_exact(&mut field)?;

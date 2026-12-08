@@ -103,13 +103,19 @@ struct Choice {
     backend: String,
 }
 
-/// One relayed HID interface: its endpoints and the `hid.ptN` instance it is
-/// published as. `report_len` and `report_ids` are filled in once the report
-/// descriptor has been read.
+/// One relayed interface and the `hid.ptN` or `ffs.ptN` instance it is
+/// published as. The endpoint and report fields describe `f_hid` picks only;
+/// `report_len` and `report_ids` are filled in once the report descriptor has
+/// been read.
 struct Pick {
     /// Position of this interface in the parsed configuration.
     index: usize,
     pt: usize,
+    /// Hosted on FunctionFS instead of `f_hid`.
+    ffs: bool,
+    /// Gadget endpoints this pick takes, per direction.
+    ins: usize,
+    outs: usize,
     interface: u8,
     in_ep: u8,
     in_size: u16,
@@ -261,10 +267,6 @@ fn run(server: &str, busid: &str, dir: &Path) -> i32 {
     // gadget functions and what they cost. Waiting for the operator's decision
     // still watches the imported device.
     let select = session.select(&sysfs);
-    if select.select.iter().any(|c| c.backend == "ffs") {
-        // The FunctionFS backend arrives with Task 11.
-        session.fail("ffs_unavailable");
-    }
     let mut picks = match choose(&select, &interfaces) {
         Ok(picks) => picks,
         Err((reason, why)) => {
@@ -275,23 +277,49 @@ fn run(server: &str, busid: &str, dir: &Path) -> i32 {
     session.clear(dir);
     let handle = Arc::new(claim(&sysfs, &local, config, &picks, &session));
     for pick in &mut picks {
-        publish_hid(&session, dir, pick, &interfaces, speed, &handle);
+        if pick.ffs {
+            // The gadget script mounts the instance and waits for `ready` in here.
+            if let Err(e) = fs::create_dir_all(dir.join(format!("ffs.pt{}", pick.pt))) {
+                eprintln!("create ffs.pt{}: {e}", pick.pt);
+                session.stop("prepare", 1);
+            }
+        } else {
+            publish_hid(&session, dir, pick, &interfaces, speed, &handle);
+        }
     }
-    let used_in = picks.len();
-    let used_out = picks.iter().filter(|p| p.out_ep.is_some()).count();
+    let used_in: usize = picks.iter().map(|p| p.ins).sum();
+    let used_out: usize = picks.iter().map(|p| p.outs).sum();
     session.endpoints(dir, used_in, used_out);
     session.emit(json!({
         "event": "prepared",
         "in": used_in,
         "out": used_out,
-        "hid": picks.len(),
+        "hid": picks.iter().filter(|p| !p.ffs).count(),
     }));
+    let halt = Arc::new(pump::Halt::new());
+    // FunctionFS instances must have descriptors before the UDC binds, and the
+    // `hid.ptN` nodes below only appear once it has: start them first.
+    for pick in picks.iter().filter(|p| p.ffs) {
+        start_ffs(dir, pick.pt, speed, &interfaces[pick.index], &handle, &halt);
+    }
 
     // Step 4: wait for the gadget to bind, then relay until something ends it.
     // Every `hid.ptN` node is part of this one stage.
     let gadget_stage = Stage::new("gadget", GADGET_BUDGET);
+    // f_fs took the descriptors once `ready` exists; a failed prepare ends the
+    // wait early with its own reason.
+    for pick in picks.iter().filter(|p| p.ffs) {
+        let ready = dir.join(format!("ffs.pt{}", pick.pt)).join("ready");
+        session.wait(&gadget_stage, || {
+            (ready.exists() || halt.stopped()).then_some(())
+        });
+    }
+    if let Some(reason) = halt.reason() {
+        session.stop(reason, 1);
+    }
     let links = picks
         .iter()
+        .filter(|pick| !pick.ffs)
         .map(|pick| pump::Link {
             interface: pick.interface,
             in_ep: pick.in_ep,
@@ -302,7 +330,6 @@ fn run(server: &str, busid: &str, dir: &Path) -> i32 {
             hidg: session.wait_hidg(&gadget_stage, pick.pt),
         })
         .collect();
-    let halt = Arc::new(pump::Halt::new());
     // Each relay thread waits for its `/dev/hidgN` to accept a write before it
     // forwards a report: `f_hid` only queues that request in `set_alt()`, and
     // composite publishes `configured` before calling `set_alt()`, so the
@@ -326,6 +353,58 @@ fn run(server: &str, busid: &str, dir: &Path) -> i32 {
             1
         },
     )
+}
+
+/// Hosts one interface on `ffs.ptN`: waits for the gadget script to mount it,
+/// writes the descriptors, then answers ep0 and relays the data endpoints
+/// until the remote device or the gadget side fails.
+fn start_ffs(
+    dir: &Path,
+    pt: usize,
+    speed: Speed,
+    iface: &Interface,
+    handle: &Arc<rusb::DeviceHandle<rusb::Context>>,
+    halt: &Arc<pump::Halt>,
+) {
+    let mount = Path::new(ffs::FFS_ROOT).join(format!("pt{pt}"));
+    let marker = dir.join(format!("ffs.pt{pt}"));
+    let iface = iface.clone();
+    let handle = Arc::clone(handle);
+    let ffs_halt = Arc::clone(halt);
+    let reason = move |stop: &ffs::Stop| match stop {
+        ffs::Stop::Remote(why) => {
+            eprintln!("ffs.pt{pt} remote: {why}");
+            "libusb"
+        }
+        ffs::Stop::Gadget(why) => {
+            eprintln!("ffs.pt{pt} gadget: {why}");
+            "ffs"
+        }
+    };
+    let spawned = thread::Builder::new().spawn(move || {
+        let ep0 = match ffs::prepare(&mount, &marker, speed, &iface) {
+            Ok(ep0) => ep0,
+            Err(e) => {
+                eprintln!("ffs.pt{pt} prepare: {e}");
+                ffs_halt.stop("ffs");
+                return;
+            }
+        };
+        let (stopped, relays) = channel();
+        let watch_halt = Arc::clone(&ffs_halt);
+        // The first relay thread that ends stops the session.
+        let _ = thread::Builder::new().spawn(move || {
+            if let Ok(stop) = relays.recv() {
+                watch_halt.stop(reason(&stop));
+            }
+        });
+        let stop = ffs::serve(ep0, &mount, &iface.alts[0], iface.number, handle, stopped);
+        ffs_halt.stop(reason(&stop));
+    });
+    if let Err(e) = spawned {
+        eprintln!("start ffs.pt{pt}: {e}");
+        halt.stop("start");
+    }
 }
 
 /// Reads one interface's report descriptor and writes its `hid.ptN` files.
@@ -359,20 +438,18 @@ fn publish_hid(
 }
 
 /// Maps kvmd's selection onto the interfaces `classify` accepted, in the order
-/// kvmd listed them; `pt` numbers the `f_hid` instances.
+/// kvmd listed them; `pt` numbers the `hid.ptN` and `ffs.ptN` instances.
 fn choose(select: &Select, interfaces: &[Interface]) -> Result<Vec<Pick>, (&'static str, String)> {
     if select.select.is_empty() {
         return Err(("select", "the select list is empty".into()));
     }
     // Nothing is authorized or written before the whole selection is known to
-    // fit: one interface at most once, and at most MAX_HID instances.
-    if select.select.len() > MAX_HID {
+    // fit: one interface at most once, and at most MAX_HID `f_hid` instances.
+    let hids = select.select.iter().filter(|c| c.backend == "hid").count();
+    if hids > MAX_HID {
         return Err((
             "select",
-            format!(
-                "{} interfaces are selected, at most {MAX_HID} are relayed",
-                select.select.len()
-            ),
+            format!("{hids} interfaces are selected for f_hid, at most {MAX_HID} fit"),
         ));
     }
     let mut picks = Vec::new();
@@ -385,7 +462,7 @@ fn choose(select: &Select, interfaces: &[Interface]) -> Result<Vec<Pick>, (&'sta
             ));
         }
         chosen.push(choice.interface);
-        if choice.backend != "hid" {
+        if choice.backend != "hid" && choice.backend != "ffs" {
             return Err(("select", format!("backend {} is unknown", choice.backend)));
         }
         let index = match interfaces.iter().position(|i| i.number == choice.interface) {
@@ -398,7 +475,36 @@ fn choose(select: &Select, interfaces: &[Interface]) -> Result<Vec<Pick>, (&'sta
             }
         };
         let iface = &interfaces[index];
-        match usbdesc::classify(iface).backend {
+        let verdict = usbdesc::classify(iface);
+        if choice.backend == "ffs" {
+            // FunctionFS hosts anything the classifier accepted, including a
+            // HID interface kvmd moved off `f_hid` because all four were taken.
+            if verdict.backend.is_none() {
+                return Err((
+                    "select",
+                    format!(
+                        "interface {} cannot be relayed ({:?})",
+                        iface.number, verdict.reason
+                    ),
+                ));
+            }
+            picks.push(Pick {
+                index,
+                pt: picks.len(),
+                ffs: true,
+                ins: verdict.endpoints_in as usize,
+                outs: verdict.endpoints_out as usize,
+                interface: iface.number,
+                in_ep: 0,
+                in_size: 0,
+                out_ep: None,
+                desc_len: 0,
+                report_len: 0,
+                report_ids: false,
+            });
+            continue;
+        }
+        match verdict.backend {
             Some(Backend::Hid) => {}
             other => {
                 return Err((
@@ -449,6 +555,9 @@ fn choose(select: &Select, interfaces: &[Interface]) -> Result<Vec<Pick>, (&'sta
         picks.push(Pick {
             index,
             pt: picks.len(),
+            ffs: false,
+            ins: 1,
+            outs: usize::from(out_ep.is_some()),
             interface: iface.number,
             in_ep: in_ep.address,
             in_size: in_ep.max_packet,
@@ -1061,12 +1170,6 @@ impl Session {
         exit(code);
     }
 
-    /// Reports `{"event":"error"}`, releases the VHCI port and fails.
-    fn fail(&self, reason: &'static str) -> ! {
-        self.last(json!({ "event": "error", "reason": reason }));
-        exit(1);
-    }
-
     /// Ends the protocol with one line and releases our VHCI port.
     fn last(&self, obj: Value) {
         let _ = writeln!(io::stdout(), "{obj}");
@@ -1341,6 +1444,77 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(0, 1), (1, 2), (2, 3), (3, 4)]
         );
+    }
+
+    #[test]
+    fn ffs_selection_counts_every_endpoint_and_not_f_hid() {
+        // Interface 1: FIDO HID. Interface 2: vendor bulk IN 0x81, OUT 0x02.
+        // Interface 3: mass storage, which no backend takes.
+        let mut ifaces = hid_interfaces(&[1]);
+        let vendor = |number: u8, class: u8| Interface {
+            number,
+            alts: vec![usbdesc::AltSetting {
+                alt: 0,
+                class,
+                subclass: 0,
+                protocol: 0,
+                endpoints: vec![
+                    usbdesc::Endpoint {
+                        address: 0x81,
+                        attributes: 2,
+                        max_packet: 512,
+                        interval: 0,
+                    },
+                    usbdesc::Endpoint {
+                        address: 0x02,
+                        attributes: 2,
+                        max_packet: 512,
+                        interval: 0,
+                    },
+                ],
+                extra: Vec::new(),
+            }],
+        };
+        ifaces.push(vendor(2, 0xFF));
+        ifaces.push(vendor(3, 0x08));
+        let picks = choose(
+            &select(
+                r#"{"select":[{"interface":2,"backend":"ffs"},{"interface":1,"backend":"hid"}]}"#,
+            ),
+            &ifaces,
+        )
+        .unwrap();
+        assert_eq!(
+            picks
+                .iter()
+                .map(|p| (p.pt, p.interface, p.ffs, p.ins, p.outs))
+                .collect::<Vec<_>>(),
+            vec![(0, 2, true, 1, 1), (1, 1, false, 1, 1)]
+        );
+        // kvmd moves a HID interface to FunctionFS when f_hid is full.
+        let picks = choose(
+            &select(r#"{"select":[{"interface":1,"backend":"ffs"}]}"#),
+            &ifaces,
+        )
+        .unwrap();
+        assert!(picks[0].ffs);
+        // A vendor interface is not an f_hid candidate, and a rejected
+        // interface is not hosted on FunctionFS either.
+        for json in [
+            r#"{"select":[{"interface":2,"backend":"hid"}]}"#,
+            r#"{"select":[{"interface":3,"backend":"ffs"}]}"#,
+        ] {
+            let (reason, _) = choose(&select(json), &ifaces).err().unwrap();
+            assert_eq!(reason, "select", "{json}");
+        }
+        // Only f_hid instances are limited to four.
+        let five = hid_interfaces(&[1, 2, 3, 4, 5]);
+        let mixed = select(
+            r#"{"select":[{"interface":1,"backend":"hid"},{"interface":2,"backend":"hid"},
+            {"interface":3,"backend":"hid"},{"interface":4,"backend":"hid"},
+            {"interface":5,"backend":"ffs"}]}"#,
+        );
+        assert_eq!(choose(&mixed, &five).unwrap().len(), 5);
     }
 
     #[test]
