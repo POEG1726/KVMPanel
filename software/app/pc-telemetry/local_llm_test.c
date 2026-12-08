@@ -4,7 +4,7 @@
  * Author: @POEG1726
  *
  * Fixture checks for the Basalt card; "--live" prints the card from the running server,
- * "--action start|load" also sends that request.
+ * "--action start|load [seconds]" also sends that request and prints the card after a poll or the given seconds.
  */
 
 #include "local_llm.h"
@@ -26,7 +26,8 @@ static cJSON *card_with_slots(const char *health, const char *metrics, const cha
 {
     cJSON *h = health ? cJSON_Parse(health) : NULL, *m = metrics ? cJSON_Parse(metrics) : NULL;
     cJSON *s = slots ? cJSON_Parse(slots) : NULL;
-    cJSON *card = local_llm_build(h, m, s, TRUE, 42.04);
+    const LocalLlmHost host = {.can_start = TRUE, .load_s = 42.04, .next_model = "Qwen\tNext"};
+    cJSON *card = local_llm_build(h, m, s, &host);
     cJSON_Delete(h);
     cJSON_Delete(m);
     cJSON_Delete(s);
@@ -83,13 +84,14 @@ static const char *const SLOTS =
 
 int main(int argc, char **argv)
 {
-    if ((argc == 2 && strcmp(argv[1], "--live") == 0) || (argc == 3 && strcmp(argv[1], "--action") == 0)) {
+    if ((argc == 2 && strcmp(argv[1], "--live") == 0) ||
+        ((argc == 3 || argc == 4) && strcmp(argv[1], "--action") == 0)) {
         if (!local_llm_start())
             return 1;
         Sleep(3000);
-        if (argc == 3) { /* request start or load, then give it a poll to act */
+        if (argc >= 3) { /* request start or load, then watch it for a poll or the given seconds */
             local_llm_action(argv[2]);
-            Sleep(1500);
+            Sleep(argc == 4 ? (DWORD)atoi(argv[3]) * 1000 : 1500);
         }
         cJSON *card = local_llm_snapshot();
         char *text = card ? cJSON_Print(card) : NULL;
@@ -103,6 +105,7 @@ int main(int argc, char **argv)
     cJSON *card = card_from(NULL, NULL);
     check(card && strcmp(state(card), "offline") == 0, "offline without /health");
     check(cJSON_IsTrue(cJSON_GetObjectItem(card, "can_start")) && num(card, "load_s") == 42, "can_start and load_s passed through");
+    check(!strcmp(text_of(card, "next_model"), "Qwen Next"), "next model passed through as printable ASCII");
     check(is_null(card, "decode_tok_s") && is_null(card, "model") &&
               cJSON_GetArraySize(cJSON_GetObjectItem(card, "decode_history")) == 0, "offline has no readings");
     cJSON_Delete(card);

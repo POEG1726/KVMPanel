@@ -97,7 +97,7 @@
           "type": ["object", "null"],
           "required": ["state", "model", "load_percent", "decode_tok_s", "decode_live", "prefill_tok_s", "prefill_live",
                        "ttft_s", "slots_active", "slots_total", "queued", "context_tokens", "context_max", "decode_history",
-                       "can_start", "load_s", "phase", "best_decode_tok_s", "slots", "experts"],
+                       "can_start", "load_s", "next_model", "phase", "best_decode_tok_s", "slots", "experts"],
           "additionalProperties": false,
           "properties": {
             "state": { "type": "string", "pattern": "^[a-z_]{1,24}$" },
@@ -116,6 +116,7 @@
             "decode_history": { "type": "array", "maxItems": 60, "items": { "type": "number", "minimum": 0 } },
             "can_start": { "type": "boolean" },
             "load_s": { "type": ["number", "null"], "minimum": 0 },
+            "next_model": { "type": ["string", "null"], "maxLength": 128 },
             "phase": { "type": ["string", "null"], "maxLength": 32 },
             "best_decode_tok_s": { "type": ["number", "null"], "minimum": 0 },
             "slots": {

@@ -83,7 +83,7 @@ static lv_obj_t *toast, *toast_value, *toast_model;
 static char last_state[25];
 static SlotCell slot_cells[SLOT_CELLS];
 static LimitGroup limit_groups[GROUPS];
-static lv_obj_t *none_box, *none_text, *none_title, *none_sub, *none_ring, *none_ring_value, *none_button, *none_button_label, *none_feedback;
+static lv_obj_t *none_box, *none_text, *none_title, *none_sub, *none_model, *none_ring, *none_ring_value, *none_button, *none_button_label, *none_feedback;
 static char cells[1025], heat[1025];
 static const cJSON *current;
 static cJSON *snapshot_copy;
@@ -639,6 +639,11 @@ static void show_down(const cJSON *llm)
     }
     set_text(none_title, title);
     set_text(none_sub, sub);
+    /* the model Start / Load brings up: the PC companion's default, else Basalt's own */
+    const char *next = str(llm, "next_model");
+    const bool offer = (!strcmp(state, "offline") && cJSON_IsTrue(field(llm, "can_start"))) || !strcmp(state, "unloaded");
+    set_text(none_model, next);
+    lv_obj_set_hidden(none_model, !offer || !*next);
     /* loading puts the progress ring to the left of the text, the rest stay centred */
     const bool loading = !strcmp(state, "loading");
     const double p = num(llm, "load_percent");
@@ -1025,6 +1030,7 @@ static void build_none(lv_obj_t *parent)
     lv_obj_set_style_pad_row(none_text, 28, 0);
     none_title = text(none_text, &geist_bold_72, FG2, "");
     none_sub = text(none_text, &geist_40, FG3, "");
+    none_model = text(none_text, &geist_mono_32, FG2, "");
     none_button = lv_button_create(none_text);
     lv_obj_remove_style_all(none_button);
     lv_obj_set_style_border_width(none_button, 3, 0);

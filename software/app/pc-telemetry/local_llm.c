@@ -20,6 +20,8 @@ static HANDLE worker, stop_event, wake_event;
 static SRWLOCK llm_lock = SRWLOCK_INIT;
 static cJSON *latest;
 static char requested[8];          /* guarded by llm_lock */
+static char model_ids[LOCAL_LLM_MODELS][LOCAL_LLM_NAME]; /* guarded by llm_lock */
+static int model_count;                                  /* guarded by llm_lock */
 static volatile LONG load_running; /* one /v1/load at a time */
 static wchar_t address[ADDRESS_LIMIT];
 
@@ -118,12 +120,12 @@ static BOOL add_history(cJSON *card, const char *key, const cJSON *samples)
     return history != NULL;
 }
 
-/** Printable ASCII only, at most 32 characters; NULL when nothing is left. */
-static BOOL add_text(cJSON *card, const char *key, const char *value)
+/** Printable ASCII only, at most limit (<= 128) characters; NULL when nothing is left. */
+static BOOL add_text(cJSON *card, const char *key, const char *value, size_t limit)
 {
-    char out[33];
+    char out[129];
     size_t len = 0;
-    for (; value && value[len] && len < sizeof(out) - 1; ++len)
+    for (; value && value[len] && len < limit && len < sizeof(out) - 1; ++len)
         out[len] = value[len] >= 0x20 && value[len] < 0x7f ? value[len] : ' ';
     out[len] = '\0';
     return len ? cJSON_AddStringToObject(card, key, out) != NULL : cJSON_AddNullToObject(card, key) != NULL;
@@ -215,7 +217,7 @@ static BOOL add_slots(cJSON *card, const cJSON *slots, const cJSON *metrics)
     return list != NULL;
 }
 
-cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, const cJSON *slot_list, BOOL can_start, double load_s)
+cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, const cJSON *slot_list, const LocalLlmHost *host)
 {
     cJSON *card = cJSON_CreateObject();
     if (!card)
@@ -276,14 +278,15 @@ cJSON *local_llm_build(const cJSON *health, const cJSON *metrics, const cJSON *s
               add_count(card, "queued", loaded ? number(live, "queued") : NAN) &&
               add_count(card, "context_tokens", context) &&
               add_count(card, "context_max", loaded ? context_max : NAN) &&
-              cJSON_AddBoolToObject(card, "can_start", can_start) &&
-              add_rate(card, "load_s", load_s);
+              cJSON_AddBoolToObject(card, "can_start", host->can_start) &&
+              add_rate(card, "load_s", host->load_s) &&
+              add_text(card, "next_model", host->next_model, NAME_LIMIT);
     /* the newest request, for the expert split */
     const cJSON *last = loaded ? cJSON_GetArrayItem(requests, 0) : NULL;
     const cJSON *best = item(item(metrics, "best"), "decode");
     const BOOL one_running = generating && number(item(live, "slots"), "active") == 1;
     ok = ok && add_history(card, "decode_history", loaded ? item(item(metrics, "history"), "tok_s") : NULL) &&
-         add_text(card, "phase", one_running ? cJSON_GetStringValue(item(live, "phase")) : NULL) &&
+         add_text(card, "phase", one_running ? cJSON_GetStringValue(item(live, "phase")) : NULL, 32) &&
          add_rate(card, "best_decode_tok_s", loaded ? number(best, "tok_s") : NAN) &&
          add_slots(card, loaded ? slot_list : NULL, metrics) &&
          (loaded ? add_experts(card, metrics, last) : cJSON_AddNullToObject(card, "experts") != NULL);
@@ -375,32 +378,106 @@ static HINTERNET open_session(DWORD timeout)
 }
 
 /** POST /v1/load on its own thread: loading can take minutes and must not stall polling. */
-static DWORD WINAPI load_worker(void *unused)
+static DWORD WINAPI load_worker(void *payload)
 {
-    (void)unused;
     Target target;
     HINTERNET session = open_session(LOAD_TIMEOUT_MS);
     wchar_t path[300];
     if (session && parse_target(&target)) {
         swprintf_s(path, _countof(path), L"%s/v1/load", target.base);
-        cJSON_Delete(request(session, &target.url, target.host, L"POST", path, "{}"));
+        cJSON_Delete(request(session, &target.url, target.host, L"POST", path, payload));
     }
     if (session)
         WinHttpCloseHandle(session);
+    free(payload);
     InterlockedExchange(&load_running, 0);
     return 0;
 }
 
-/** The start command saved by the settings window (HKCU\Software\KVMPanel\Telemetry, BasaltStart). */
-static BOOL start_command(wchar_t command[COMMAND_LIMIT])
+/** Load model (Basalt's own choice when empty), one load at a time. */
+static void start_load(const char *model)
 {
-    DWORD size = COMMAND_LIMIT * sizeof(wchar_t);
-    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\KVMPanel\\Telemetry", L"BasaltStart", RRF_RT_REG_SZ, NULL,
-                     command, &size) != ERROR_SUCCESS)
-        command[0] = L'\0';
-    while (*command == L' ')
-        memmove(command, command + 1, wcslen(command) * sizeof(wchar_t));
-    return command[0] != L'\0';
+    if (InterlockedCompareExchange(&load_running, 1, 0) != 0)
+        return;
+    cJSON *body = cJSON_CreateObject();
+    if (body && *model)
+        cJSON_AddStringToObject(body, "model", model);
+    char *payload = body ? cJSON_PrintUnformatted(body) : NULL;
+    cJSON_Delete(body);
+    HANDLE thread = payload ? CreateThread(NULL, 0, load_worker, payload, 0, NULL) : NULL;
+    if (thread) {
+        CloseHandle(thread);
+    } else {
+        free(payload);
+        InterlockedExchange(&load_running, 0);
+    }
+}
+
+static BOOL read_setting(const wchar_t *name, wchar_t *value, DWORD count)
+{
+    DWORD size = count * sizeof(wchar_t);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\KVMPanel\\Telemetry", name, RRF_RT_REG_SZ, NULL, value, &size) !=
+        ERROR_SUCCESS)
+        value[0] = L'\0';
+    while (*value == L' ')
+        memmove(value, value + 1, wcslen(value) * sizeof(wchar_t));
+    return value[0] != L'\0';
+}
+
+/** The start command saved by the settings window (HKCU\Software\KVMPanel\Telemetry, BasaltStart). */
+static BOOL start_command(wchar_t command[COMMAND_LIMIT]) { return read_setting(L"BasaltStart", command, COMMAND_LIMIT); }
+
+/**
+ * The default model saved by the settings window (BasaltModel), as UTF-8. Empty when none is saved, or
+ * when Basalt lists its models and this one is not among them: then Basalt picks its own.
+ */
+static void default_model(char model[LOCAL_LLM_NAME])
+{
+    wchar_t wide[LOCAL_LLM_NAME];
+    model[0] = '\0';
+    if (!read_setting(L"BasaltModel", wide, _countof(wide)) ||
+        !WideCharToMultiByte(CP_UTF8, 0, wide, -1, model, LOCAL_LLM_NAME, NULL, NULL)) {
+        model[0] = '\0';
+        return;
+    }
+    BOOL listed = FALSE;
+    AcquireSRWLockShared(&llm_lock);
+    for (int i = 0; i < model_count && !listed; ++i)
+        listed = strcmp(model_ids[i], model) == 0;
+    const BOOL known = model_count > 0;
+    ReleaseSRWLockShared(&llm_lock);
+    if (known && !listed)
+        model[0] = '\0';
+}
+
+/** Keep the ids from GET /v1/models; an unreachable Basalt keeps the last list. */
+static void remember_models(const cJSON *models)
+{
+    const cJSON *entry;
+    int count = 0;
+    char ids[LOCAL_LLM_MODELS][LOCAL_LLM_NAME];
+    cJSON_ArrayForEach(entry, item(models, "data")) {
+        const char *id = cJSON_GetStringValue(item(entry, "id"));
+        if (id && *id && count < LOCAL_LLM_MODELS)
+            strncpy_s(ids[count++], LOCAL_LLM_NAME, id, _TRUNCATE);
+    }
+    if (!cJSON_IsArray(item(models, "data")))
+        return;
+    AcquireSRWLockExclusive(&llm_lock);
+    memcpy(model_ids, ids, sizeof(ids[0]) * count);
+    model_count = count;
+    ReleaseSRWLockExclusive(&llm_lock);
+}
+
+int local_llm_models(wchar_t ids[][LOCAL_LLM_NAME], int max)
+{
+    int count = 0;
+    AcquireSRWLockShared(&llm_lock);
+    for (int i = 0; i < model_count && count < max; ++i)
+        if (MultiByteToWideChar(CP_UTF8, 0, model_ids[i], -1, ids[count], LOCAL_LLM_NAME))
+            ++count;
+    ReleaseSRWLockShared(&llm_lock);
+    return count;
 }
 
 /** Launch the configured start command detached and without a console window. */
@@ -417,10 +494,16 @@ static void launch_start(void)
     }
 }
 
+/** After a start: the default model to bring up once Basalt answers, and until when to keep trying. */
+typedef struct {
+    char model[LOCAL_LLM_NAME];
+    ULONGLONG until;
+} Pending;
+
 /** Act on a queued request, but only in the state it was meant for. */
-static void run_request(const char *state, ULONGLONG *last_start)
+static void run_request(const char *state, ULONGLONG *last_start, Pending *pending)
 {
-    char action[sizeof(requested)];
+    char action[sizeof(requested)], model[LOCAL_LLM_NAME];
     AcquireSRWLockExclusive(&llm_lock);
     strcpy_s(action, sizeof(action), requested);
     requested[0] = '\0';
@@ -428,14 +511,30 @@ static void run_request(const char *state, ULONGLONG *last_start)
     const ULONGLONG now = GetTickCount64();
     if (!strcmp(action, "start") && !strcmp(state, "offline") && (!*last_start || now - *last_start >= START_GUARD_MS)) {
         *last_start = now;
+        default_model(pending->model);
+        pending->until = now + LOAD_TIMEOUT_MS;
         launch_start();
-    } else if (!strcmp(action, "load") && !strcmp(state, "unloaded") &&
-               InterlockedCompareExchange(&load_running, 1, 0) == 0) {
-        HANDLE thread = CreateThread(NULL, 0, load_worker, NULL, 0, NULL);
-        if (thread)
-            CloseHandle(thread);
-        else
-            InterlockedExchange(&load_running, 0);
+    } else if (!strcmp(action, "load") && !strcmp(state, "unloaded")) {
+        default_model(model);
+        start_load(model);
+    }
+}
+
+/**
+ * Basalt loads its first configured model at start. When the default is another one, ask for it once
+ * Basalt has settled: after its own load, or at once if it started without loading anything.
+ */
+static void follow_start(Pending *pending, const cJSON *health)
+{
+    if (!pending->model[0])
+        return;
+    const char *shown = cJSON_GetStringValue(item(health, "model"));
+    const BOOL same = shown && strcmp(shown, pending->model) == 0;
+    if (GetTickCount64() >= pending->until || (health && same && !cJSON_IsFalse(item(health, "loaded")))) {
+        pending->model[0] = '\0';
+    } else if (health && !cJSON_IsTrue(item(health, "loading"))) {
+        start_load(pending->model);
+        pending->model[0] = '\0';
     }
 }
 
@@ -445,12 +544,14 @@ static DWORD WINAPI poll_worker(void *unused)
     Target target;
     HINTERNET session = open_session(HTTP_TIMEOUT_MS);
     const BOOL usable = session && parse_target(&target);
-    wchar_t health_path[300], metrics_path[300], slots_path[300], command[COMMAND_LIMIT];
+    wchar_t health_path[300], metrics_path[300], slots_path[300], models_path[300], command[COMMAND_LIMIT];
     swprintf_s(health_path, _countof(health_path), L"%s/health", usable ? target.base : L"");
     swprintf_s(metrics_path, _countof(metrics_path), L"%s/metrics", usable ? target.base : L"");
     swprintf_s(slots_path, _countof(slots_path), L"%s/slots", usable ? target.base : L"");
+    swprintf_s(models_path, _countof(models_path), L"%s/v1/models", usable ? target.base : L"");
     ULONGLONG last_start = 0, loading_since = 0;
     double load_s = NAN;
+    Pending pending = {0};
     HANDLE events[] = {stop_event, wake_event};
     do {
         cJSON *health = usable ? request(session, &target.url, target.host, L"GET", health_path, NULL) : NULL;
@@ -458,6 +559,8 @@ static DWORD WINAPI poll_worker(void *unused)
                              ? request(session, &target.url, target.host, L"GET", metrics_path, NULL)
                              : NULL;
         cJSON *slots = metrics ? request(session, &target.url, target.host, L"GET", slots_path, NULL) : NULL;
+        cJSON *models = health ? request(session, &target.url, target.host, L"GET", models_path, NULL) : NULL;
+        remember_models(models);
         /* time a load from the first poll that sees it to the first that sees the model up; 1 s resolution */
         const ULONGLONG now = GetTickCount64();
         if (cJSON_IsTrue(item(health, "loading"))) {
@@ -470,13 +573,20 @@ static DWORD WINAPI poll_worker(void *unused)
                 load_s = (double)(now - loading_since) / 1000;
             loading_since = 0;
         }
-        cJSON *card = local_llm_build(health, metrics, slots, start_command(command), load_s);
+        char next[LOCAL_LLM_NAME];
+        default_model(next);
+        const char *own = cJSON_GetStringValue(item(health, "model"));
+        const LocalLlmHost host = {.can_start = start_command(command), .load_s = load_s,
+                                   .next_model = *next ? next : own};
+        cJSON *card = local_llm_build(health, metrics, slots, &host);
         const char *state = cJSON_GetStringValue(item(card, "state"));
-        run_request(state ? state : "", &last_start);
+        run_request(state ? state : "", &last_start, &pending);
+        follow_start(&pending, health);
         publish(card);
         cJSON_Delete(health);
         cJSON_Delete(metrics);
         cJSON_Delete(slots);
+        cJSON_Delete(models);
     } while (WaitForMultipleObjects(_countof(events), events, FALSE, POLL_MS) != WAIT_OBJECT_0);
     if (session)
         WinHttpCloseHandle(session);

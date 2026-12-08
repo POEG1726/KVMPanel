@@ -105,7 +105,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
   const llmDown = { state: 'offline', model: null, load_percent: null, decode_tok_s: null, decode_live: false,
     prefill_tok_s: null, prefill_live: false, ttft_s: null, slots_active: null, slots_total: null, queued: null,
     context_tokens: null, context_max: null, decode_history: [], can_start: true,
-    load_s: null, phase: null, best_decode_tok_s: null, slots: [], experts: null };
+    load_s: null, next_model: 'Demo model', phase: null, best_decode_tok_s: null, slots: [], experts: null };
   const companionMessage = () => ({
     t: 'companion',
     quotas: state.pc.connected && state.usbApplied.companion
@@ -126,7 +126,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
            decode_tok_s: 120 + (tick % 10), decode_live: true, prefill_tok_s: 1450, prefill_live: false,
            ttft_s: 0.4, slots_active: 1, slots_total: 4, queued: 0, context_tokens: 32000, context_max: 262144,
            decode_history: Array.from({ length: 60 }, (_, i) => 100 + ((i * 7 + tick) % 40)), can_start: true,
-           load_s: 42, phase: 'thinking', best_decode_tok_s: 260,
+           load_s: 42, next_model: 'Demo model', phase: 'thinking', best_decode_tok_s: 260,
            slots: [{ id: 0, state: 'decoding', tok_s: 120 + (tick % 10), tok_s_live: true, ctx_used: 32000, n_ctx: 262144 },
              { id: 1, state: 'idle', tok_s: 96.4, tok_s_live: false, ctx_used: 0, n_ctx: 262144 },
              { id: 2, state: 'idle', tok_s: null, tok_s_live: false, ctx_used: 0, n_ctx: 262144 },

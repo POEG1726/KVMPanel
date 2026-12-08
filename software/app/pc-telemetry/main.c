@@ -8,6 +8,7 @@
 #include "ai_quota.h"
 #include "usb_update.h"
 #include "companion_cards.h"
+#include "local_llm.h"
 #include <commdlg.h>
 #include "companion_ui.h"
 #include "bclk_ui.h"
@@ -21,7 +22,7 @@
 enum {
     IDC_INTERVAL = 101, IDC_APPLY, IDC_SETTINGS, IDC_EXIT, IDC_CLIPBOARD, IDC_CAPTURE, IDC_COMPANION,
     IDC_USB_UPDATE, IDC_BCLK, IDC_BCLK_UP, IDC_BCLK_DOWN, IDC_BCLK_100, IDC_BCLK_STOP,
-    IDC_BASALT, IDC_BASALT_BROWSE,
+    IDC_BASALT, IDC_BASALT_BROWSE, IDC_BASALT_MODEL,
     IDC_GROUP = 120,
     WM_TRAY = WM_APP + 1, WM_SAMPLE, WM_SHOW_SETTINGS,
 };
@@ -343,6 +344,38 @@ static void basalt_command(wchar_t command[2048])
         command[0] = L'\0';
 }
 
+/**
+ * Fill the default-model list from the models Basalt listed at the last poll. The first entry leaves the
+ * choice to Basalt; a saved model Basalt does not list (yet) stays selectable under its own name.
+ */
+static void fill_models(HWND window)
+{
+    HWND combo = GetDlgItem(window, IDC_BASALT_MODEL);
+    wchar_t chosen[LOCAL_LLM_NAME] = L"";
+    const LRESULT current = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+    if (current > 0)
+        SendMessageW(combo, CB_GETLBTEXT, current, (LPARAM)chosen);
+    else if (current == CB_ERR) {
+        DWORD size = sizeof(chosen);
+        if (RegGetValueW(HKEY_CURRENT_USER, settings_path, L"BasaltModel", RRF_RT_REG_SZ, NULL, chosen, &size) !=
+            ERROR_SUCCESS)
+            chosen[0] = L'\0';
+    }
+    static wchar_t ids[LOCAL_LLM_MODELS][LOCAL_LLM_NAME];
+    const int count = local_llm_models(ids, LOCAL_LLM_MODELS);
+    SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"（Basalt 自己的默认模型）");
+    LRESULT selected = 0;
+    for (int i = 0; i < count; ++i) {
+        SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)ids[i]);
+        if (chosen[0] && wcscmp(ids[i], chosen) == 0)
+            selected = i + 1;
+    }
+    if (chosen[0] && !selected)
+        selected = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)chosen);
+    SendMessageW(combo, CB_SETCURSEL, selected, 0);
+}
+
 /** Pick a start script and turn it into a command line: PowerShell 7 for .ps1, cmd for .cmd/.bat. */
 static void browse_basalt(HWND window)
 {
@@ -396,14 +429,18 @@ static void create_controls(HWND window)
     HWND start = control(window, WS_TABSTOP | ES_AUTOHSCROLL, L"EDIT", basalt, IDC_BASALT, 168, 354, 190, 25);
     SendMessageW(start, EM_SETLIMITTEXT, 2047, 0);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"浏览…", IDC_BASALT_BROWSE, 364, 353, 68, 27);
-    control(window, 0, L"STATIC", L"Basalt 离线时副屏可一键启动；留空则不显示启动按钮", 0, 18, 384, 415, 20);
-    status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 410, 420, 48);
+    control(window, 0, L"STATIC", L"默认模型", 0, 18, 394, 150, 22);
+    control(window, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, L"COMBOBOX", L"", IDC_BASALT_MODEL,
+            168, 390, 264, 220);
+    fill_models(window);
+    control(window, 0, L"STATIC", L"副屏离线时一键启动并加载默认模型；命令留空则不显示按钮", 0, 18, 420, 415, 20);
+    status_control = control(window, SS_LEFT, L"STATIC", L"正在采样…", 0, 18, 446, 420, 48);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"KVMPanel USB 设置", IDC_COMPANION,
-            18, 464, 170, 30);
+            18, 500, 170, 30);
     control(window, WS_TABSTOP | BS_PUSHBUTTON, L"BUTTON", L"USB 升级", IDC_USB_UPDATE,
-            199, 464, 126, 30);
+            199, 500, 126, 30);
     control(window, WS_TABSTOP | BS_DEFPUSHBUTTON, L"BUTTON", L"应用", IDC_APPLY,
-            337, 464, 95, 30);
+            337, 500, 95, 30);
 }
 
 static void add_tray(HWND window)
@@ -420,6 +457,7 @@ static void add_tray(HWND window)
 
 static void show_settings(HWND window)
 {
+    fill_models(window);
     ShowWindow(window, SW_RESTORE);
     SetForegroundWindow(window);
 }
@@ -445,8 +483,15 @@ static void apply_controls(HWND window)
         wcscpy_s(host.monitor, _countof(host.monitor), unavailable_capture);
     wchar_t basalt[2048];
     GetDlgItemTextW(window, IDC_BASALT, basalt, _countof(basalt));
-    const LSTATUS basalt_saved = RegSetKeyValueW(HKEY_CURRENT_USER, settings_path, L"BasaltStart", REG_SZ, basalt,
-                                                 (DWORD)((wcslen(basalt) + 1) * sizeof(wchar_t)));
+    LSTATUS basalt_saved = RegSetKeyValueW(HKEY_CURRENT_USER, settings_path, L"BasaltStart", REG_SZ, basalt,
+                                           (DWORD)((wcslen(basalt) + 1) * sizeof(wchar_t)));
+    wchar_t model[LOCAL_LLM_NAME] = L"";
+    const LRESULT chosen = SendDlgItemMessageW(window, IDC_BASALT_MODEL, CB_GETCURSEL, 0, 0);
+    if (chosen > 0 && SendDlgItemMessageW(window, IDC_BASALT_MODEL, CB_GETLBTEXTLEN, chosen, 0) < LOCAL_LLM_NAME)
+        SendDlgItemMessageW(window, IDC_BASALT_MODEL, CB_GETLBTEXT, chosen, (LPARAM)model);
+    if (basalt_saved == ERROR_SUCCESS)
+        basalt_saved = RegSetKeyValueW(HKEY_CURRENT_USER, settings_path, L"BasaltModel", REG_SZ, model,
+                                       (DWORD)((wcslen(model) + 1) * sizeof(wchar_t)));
     if (!save_options((unsigned)interval, groups, &host) || basalt_saved != ERROR_SUCCESS)
         MessageBoxW(window, L"无法保存当前用户设置。", L"KVMPanel 遥测", MB_ICONERROR);
 }
@@ -523,6 +568,10 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wp, LPARAM
         switch (LOWORD(wp)) {
         case IDC_APPLY: apply_controls(window); return 0;
         case IDC_BASALT_BROWSE: browse_basalt(window); return 0;
+        case IDC_BASALT_MODEL: /* reread Basalt's list each time it opens */
+            if (HIWORD(wp) == CBN_DROPDOWN)
+                fill_models(window);
+            return 0;
         case IDC_SETTINGS: show_settings(window); return 0;
         case IDC_COMPANION: companion_ui_show(); return 0;
         case IDC_USB_UPDATE: usb_update_ui_show(window); return 0;
@@ -671,7 +720,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     HWND window = NULL;
     if (wake && usb_ready && usb_cancel && RegisterClassW(&definition)) {
         const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-        RECT size = {0, 0, px(450), px(509)};
+        RECT size = {0, 0, px(450), px(545)};
         AdjustWindowRectExForDpi(&size, style, FALSE, 0, dpi);
         window = CreateWindowW(window_class, L"KVMPanel 遥测设置", style,
                                CW_USEDEFAULT, CW_USEDEFAULT, size.right - size.left,
