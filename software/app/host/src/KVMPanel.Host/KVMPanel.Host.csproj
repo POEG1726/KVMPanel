@@ -11,6 +11,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
+    <KVMPanelBclkControl Condition="'$(KVMPanelBclkControl)' == ''">false</KVMPanelBclkControl>
+    <DefineConstants Condition="'$(KVMPanelBclkControl)' == 'true'">$(DefineConstants);KVMPANEL_BCLK_CONTROL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../KVMPanel.Host.Core/KVMPanel.Host.Core.csproj" />
