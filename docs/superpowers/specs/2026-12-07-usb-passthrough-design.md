@@ -134,7 +134,7 @@ kvmd 里新增一个透传会话，状态为 `idle → planning → switching �
 ### 5.6 内核和系统
 
 - 板级内核片段加 `CONFIG_USBIP_CORE`、`CONFIG_USBIP_VHCI_HCD`（端口数用默认值即可）。QEMU 片段同步。
-- Debian 镜像加 `libusb-1.0-0`。
+- 代理用 `rusb` 的 `vendored` 特性把 libusb 静态链接进去，和 kvmd 一样是静态 ARM 程序，Debian 镜像不需要另装 libusb 包。
 - `kvmpanel-gadget` 的预算计算改为调用与 kvmd 相同规则的输入（透传接口的 IN/OUT 数和 HID 实例数由 kvmd 传入），脚本仍做最后一道上限检查。
 
 ## 6. 验证
