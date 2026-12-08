@@ -35,6 +35,10 @@ static lv_obj_t *tabs, *groups[4], *note, *power, *offline, *settings_list, *rot
 static lv_obj_t *mcp_banner, *mcp_label, *mcp_button, *kvm_switch;
 static lv_obj_t *usb_switch, *usb_button, *usb_status, *metric_details, *home_summary;
 static lv_obj_t *pages[PAGE_COUNT];
+static lv_obj_t *col[3], *title[4], *offline_row, *chart_cpu, *chart_gpu, *legend_cpu, *legend_gpu;
+enum { CHART_POINTS = 60 };
+static int32_t cpu_load_y[CHART_POINTS], cpu_temp_y[CHART_POINTS], gpu_load_y[CHART_POINTS], gpu_power_y[CHART_POINTS];
+static uint32_t chart_sample_tick;
 static Page tab_pages[PAGE_COUNT];
 static unsigned tab_count;
 static bool have_layout_config, usb_supported, usb_companion, usb_change_pending, usb_applying;
@@ -428,6 +432,184 @@ static void inventory(const cJSON *list)
     lv_obj_scroll_to_y(settings_list, position, LV_ANIM_OFF);
 }
 
+static bool landscape(void)
+{
+    return lv_display_get_horizontal_resolution(display) > lv_display_get_vertical_resolution(display);
+}
+
+/** @brief Move a control under a parent and pin it to a fixed child index. */
+static void place(lv_obj_t *object, lv_obj_t *parent, int32_t index)
+{
+    if (lv_obj_get_parent(object) != parent)
+        lv_obj_set_parent(object, parent);
+    lv_obj_move_to_index(object, index);
+}
+
+/** Keep the offline row hidden unless it actually holds a visible card or button. */
+static void refresh_offline_row(void)
+{
+    const bool shown = !lv_obj_is_hidden(power) || !lv_obj_is_hidden(offline);
+    lv_obj_set_hidden(offline_row, !landscape() || !shown);
+}
+
+/** @brief Lay out the Home metric area for the current orientation: stacked groups in portrait, three trend columns in landscape. */
+static void apply_home_layout(void)
+{
+    lv_obj_t *home = pages[HOME];
+    const bool wide = landscape();
+    if (wide) {
+        lv_obj_set_width(offline, 0);
+        lv_obj_set_flex_grow(offline, 1);
+        lv_obj_set_flex_flow(offline_row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(offline_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        place(power, offline_row, 0);
+        place(offline, offline_row, 1);
+        place(offline_row, home, 4);
+        place(metric_details, home, 5);
+        lv_obj_set_flex_flow(metric_details, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(metric_details, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_column(metric_details, 8, 0);
+        lv_obj_set_size(metric_details, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(metric_details, 1);
+        for (unsigned i = 0; i < 3; ++i)
+            lv_obj_set_hidden(col[i], false);
+        lv_obj_set_flex_grow(col[0], 11);
+        lv_obj_set_flex_grow(col[1], 10);
+        lv_obj_set_flex_grow(col[2], 10);
+        place(title[0], col[0], 0);
+        place(groups[0], col[0], 1);
+        place(chart_cpu, col[0], 2);
+        place(legend_cpu, col[0], 3);
+        place(title[1], col[1], 0);
+        place(groups[1], col[1], 1);
+        place(chart_gpu, col[1], 2);
+        place(legend_gpu, col[1], 3);
+        place(title[2], col[2], 0);
+        place(groups[2], col[2], 1);
+        place(title[3], col[2], 2);
+        place(groups[3], col[2], 3);
+    } else {
+        lv_obj_set_width(offline, lv_pct(100));
+        lv_obj_set_flex_grow(offline, 0);
+        place(power, home, 4);
+        place(offline, home, 5);
+        place(metric_details, home, 6);
+        place(offline_row, home, 7);
+        lv_obj_set_hidden(offline_row, true);
+        lv_obj_set_flex_flow(metric_details, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_column(metric_details, 0, 0);
+        lv_obj_set_size(metric_details, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_grow(metric_details, 0);
+        for (unsigned i = 0; i < 3; ++i)
+            lv_obj_set_hidden(col[i], true);
+        place(title[0], metric_details, 0);
+        place(groups[0], metric_details, 1);
+        place(title[1], metric_details, 2);
+        place(groups[1], metric_details, 3);
+        place(title[2], metric_details, 4);
+        place(groups[2], metric_details, 5);
+        place(title[3], metric_details, 6);
+        place(groups[3], metric_details, 7);
+    }
+    refresh_offline_row();
+}
+
+/** @brief Build a 60-point two-series trend chart whose newest sample sits at the left. */
+static lv_obj_t *make_chart(lv_obj_t *parent, int32_t first_y[], int32_t second_y[], unsigned first_color,
+                            unsigned second_color)
+{
+    for (unsigned i = 0; i < CHART_POINTS; ++i) {
+        first_y[i] = LV_CHART_POINT_NONE;
+        second_y[i] = LV_CHART_POINT_NONE;
+    }
+    lv_obj_t *chart = lv_chart_create(parent);
+    lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
+    lv_chart_set_point_count(chart, CHART_POINTS);
+    lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, 100);
+    lv_chart_set_div_line_count(chart, 3, 0);
+    lv_obj_set_width(chart, lv_pct(100));
+    lv_obj_set_flex_grow(chart, 1);
+    /* Thin border, dark fill and faint grid as in the design; lines without point markers. */
+    lv_obj_set_style_bg_color(chart, lv_color_hex(0x0b111a), 0);
+    lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(chart, 1, 0);
+    lv_obj_set_style_border_color(chart, lv_color_hex(SURFACE), 0);
+    lv_obj_set_style_radius(chart, 8, 0);
+    lv_obj_set_style_line_color(chart, lv_color_hex(SURFACE), LV_PART_MAIN);
+    lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+    lv_obj_set_style_line_width(chart, 3, LV_PART_ITEMS);
+    lv_obj_set_style_size(chart, 0, 0, LV_PART_INDICATOR);
+    lv_chart_series_t *first = lv_chart_add_series(chart, lv_color_hex(first_color), LV_CHART_AXIS_PRIMARY_Y);
+    lv_chart_series_t *second = lv_chart_add_series(chart, lv_color_hex(second_color), LV_CHART_AXIS_PRIMARY_Y);
+    lv_chart_set_series_ext_y_array(chart, first, first_y);
+    lv_chart_set_series_ext_y_array(chart, second, second_y);
+    return chart;
+}
+
+/** @brief Small centered legend naming each series and its fixed measurement range. */
+static lv_obj_t *make_legend(lv_obj_t *parent, const char *first_text, const char *second_text,
+                             unsigned first_color, unsigned second_color)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_scrollable(row, false);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 16, 0);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    label(row, first_text, first_color);
+    label(row, second_text, second_color);
+    return row;
+}
+
+/** @brief Blank every trend chart and stop sampling so an offline gap is not filled in. */
+static void clear_charts(void)
+{
+    for (unsigned i = 0; i < CHART_POINTS; ++i) {
+        cpu_load_y[i] = LV_CHART_POINT_NONE;
+        cpu_temp_y[i] = LV_CHART_POINT_NONE;
+        gpu_load_y[i] = LV_CHART_POINT_NONE;
+        gpu_power_y[i] = LV_CHART_POINT_NONE;
+    }
+    if (chart_cpu)
+        lv_chart_refresh(chart_cpu);
+    if (chart_gpu)
+        lv_chart_refresh(chart_gpu);
+    chart_sample_tick = 0;
+}
+
+/** @brief Drop the metric rows but keep the trend history so a rebuild does not reset the charts. */
+static void reset_rows(void)
+{
+    for (unsigned i = 0; i < sizeof(groups) / sizeof(groups[0]); ++i)
+        lv_obj_clean(groups[i]);
+    row_count = 0;
+}
+
+/** @brief Map a reading onto the chart's fixed 0-100 range, or mark it absent. */
+static int32_t scaled(double value, double low, double high)
+{
+    if (!isfinite(value))
+        return LV_CHART_POINT_NONE;
+    const double norm = (value - low) / (high - low) * 100.0;
+    if (norm <= 0)
+        return 0;
+    if (norm >= 100)
+        return 100;
+    return (int32_t)lround(norm);
+}
+
+/** @brief Insert the newest sample at index 0 so older points move to the right. */
+static void push_sample(int32_t series[], lv_obj_t *chart, int32_t value)
+{
+    for (unsigned i = CHART_POINTS - 1; i > 0; --i)
+        series[i] = series[i - 1];
+    series[0] = value;
+    lv_chart_refresh(chart);
+}
+
 static void configure(const cJSON *message)
 {
     const cJSON *config = field(message, "config");
@@ -458,15 +640,15 @@ static void configure(const cJSON *message)
             break;
         }
     }
+    apply_home_layout();
     if (active_page() == SETTINGS)
         send("metric_catalogue", 1, NULL, NULL);
 }
 
 static void clear_metrics(void)
 {
-    for (unsigned i = 0; i < sizeof(groups) / sizeof(groups[0]); ++i)
-        lv_obj_clean(groups[i]);
-    row_count = 0;
+    reset_rows();
+    clear_charts();
     lv_obj_set_hidden(home_summary, true);
     lv_obj_set_hidden(metric_details, true);
 }
@@ -512,10 +694,11 @@ static void telemetry(const cJSON *list)
     if (rebuild) {
         for (unsigned i = 0; i < 4; ++i)
             offsets[i] = lv_obj_get_scroll_y(groups[i]);
-        clear_metrics();
+        reset_rows();
     }
     index = 0;
     char cpu[24] = "—", gpu[24] = "—", ram[24] = "—";
+    double cpu_load = NAN, cpu_tctl = NAN, gpu_load = NAN, gpu_power = NAN;
     cJSON_ArrayForEach(metric, list) {
         if (index >= MAX_METRICS)
             break;
@@ -525,6 +708,14 @@ static void telemetry(const cJSON *list)
         const double v = cJSON_GetNumberValue(value);
         const double warn = number(metric, "warn");
         const char *unit = str(metric, "unit");
+        if (strcmp(row->id, "cpu.load") == 0)
+            cpu_load = v;
+        else if (strcmp(row->id, "cpu.tctl") == 0)
+            cpu_tctl = v;
+        else if (strcmp(row->id, "gpu.load") == 0)
+            gpu_load = v;
+        else if (strcmp(row->id, "gpu.power") == 0)
+            gpu_power = v;
         if (isfinite(v)) {
             if (strcmp(row->id, "cpu.tctl") == 0)
                 snprintf(cpu, sizeof(cpu), "%.0f °C", v);
@@ -554,6 +745,13 @@ static void telemetry(const cJSON *list)
             lv_label_set_text(home_summary, text);
     }
     lv_obj_set_hidden(metric_details, row_count == 0);
+    if (chart_sample_tick == 0 || lv_tick_elaps(chart_sample_tick) >= 1000) {
+        chart_sample_tick = lv_tick_get();
+        push_sample(cpu_load_y, chart_cpu, scaled(cpu_load, 0, 100));
+        push_sample(cpu_temp_y, chart_cpu, scaled(cpu_tctl, 30, 95));
+        push_sample(gpu_load_y, chart_gpu, scaled(gpu_load, 0, 100));
+        push_sample(gpu_power_y, chart_gpu, scaled(gpu_power, 0, 600));
+    }
     if (rebuild)
         for (unsigned i = 0; i < 4; ++i) {
             lv_obj_update_layout(groups[i]);
@@ -621,6 +819,7 @@ static void board_state(const cJSON *message)
         lv_obj_remove_state(power, LV_STATE_DISABLED);
     if (!online && row_count)
         clear_metrics();
+    refresh_offline_row();
 }
 
 /** Dispatch shared state and replies from the local kvmd service. */
@@ -640,6 +839,7 @@ static void on_message(const cJSON *message)
         lv_label_set_text(note, "Connecting to KVMPanel…");
         lv_obj_set_hidden(power, true);
         lv_obj_set_hidden(offline, true);
+        refresh_offline_row();
         return;
     }
     const char *type = str(message, "t");
@@ -742,14 +942,34 @@ static void create_screen(void)
     lv_obj_set_style_radius(offline, 8, 0);
     lv_obj_set_style_pad_all(offline, 12, 0);
     lv_obj_set_hidden(offline, true);
+    offline_row = lv_obj_create(pages[HOME]);
+    lv_obj_set_flex_flow(offline_row, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_all(offline_row, 0, 0);
+    lv_obj_set_style_pad_row(offline_row, 8, 0);
+    lv_obj_set_style_bg_opa(offline_row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(offline_row, 0, 0);
+    lv_obj_set_size(offline_row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_scrollable(offline_row, false);
+    lv_obj_set_hidden(offline_row, true);
     metric_details = lv_obj_create(pages[HOME]);
     vertical(metric_details, SHELL);
     lv_obj_set_scrollable(metric_details, false);
     lv_obj_set_size(metric_details, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_hidden(metric_details, true);
     static const char *const names[] = {"CPU", "GPU", "Memory", "System"};
+    for (unsigned i = 0; i < 3; ++i) {
+        col[i] = lv_obj_create(metric_details);
+        vertical(col[i], SHELL);
+        lv_obj_set_scrollable(col[i], false);
+        lv_obj_set_size(col[i], 0, lv_pct(100));
+        lv_obj_set_hidden(col[i], true);
+    }
+    chart_cpu = make_chart(col[0], cpu_load_y, cpu_temp_y, ACCENT, ALERT);
+    legend_cpu = make_legend(col[0], "Load 0-100 %", "Temp 30-95 °C", ACCENT, ALERT);
+    chart_gpu = make_chart(col[1], gpu_load_y, gpu_power_y, ACCENT, ALERT);
+    legend_gpu = make_legend(col[1], "Load 0-100 %", "Power 0-600 W", ACCENT, ALERT);
     for (unsigned i = 0; i < 4; ++i) {
-        label(metric_details, names[i], ACCENT);
+        title[i] = label(metric_details, names[i], ACCENT);
         groups[i] = lv_obj_create(metric_details);
         vertical(groups[i], SHELL);
         lv_obj_set_scrollable(groups[i], false);
@@ -782,6 +1002,7 @@ static void create_screen(void)
     lv_obj_set_scroll_dir(settings_list, LV_DIR_VER);
     lv_obj_set_scroll_chain_hor(settings_list, true);
     layout_pages(NULL, HOME);
+    apply_home_layout();
     sleep_mask = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(sleep_mask);
     lv_obj_set_size(sleep_mask, lv_pct(100), lv_pct(100));
@@ -805,7 +1026,16 @@ static lv_display_t *open_display(void)
 {
     if (getenv("KVMPANEL_HEADLESS")) {
         static uint32_t pixels[1280 * 24];
-        lv_display_t *target = lv_display_create(800, 480);
+        int width = 800, height = 480;
+        const char *size = getenv("KVMPANEL_HEADLESS_SIZE");
+        if (size && sscanf(size, "%dx%d", &width, &height) != 2)
+            width = height = 0;
+        if (width <= 0 || height <= 0) {
+            fputs("kvmpanel-dashboard: bad KVMPANEL_HEADLESS_SIZE, using 800x480\n", stderr);
+            width = 800;
+            height = 480;
+        }
+        lv_display_t *target = lv_display_create(width, height);
         lv_display_set_flush_cb(target, discard_frame);
         lv_display_set_buffers(target, pixels, NULL, sizeof(pixels), LV_DISPLAY_RENDER_MODE_PARTIAL);
         return target;
@@ -813,6 +1043,48 @@ static lv_display_t *open_display(void)
     lv_display_t *target = lv_linux_fbdev_create();
     const char *path = getenv("KVMPANEL_FRAMEBUFFER");
     return target && lv_linux_fbdev_set_file(target, path ? path : "/dev/fb0") == LV_RESULT_OK ? target : NULL;
+}
+
+/** Write an LVGL RGB888 draw buffer as a binary PPM; LVGL stores each pixel as B, G, R. */
+static bool write_ppm(const char *path, const lv_draw_buf_t *buffer)
+{
+    FILE *file = fopen(path, "wb");
+    if (!file) {
+        fprintf(stderr, "kvmpanel-dashboard: cannot open %s\n", path);
+        return false;
+    }
+    fprintf(file, "P6\n%u %u\n255\n", (unsigned)buffer->header.w, (unsigned)buffer->header.h);
+    const uint32_t stride = buffer->header.stride;
+    for (uint32_t y = 0; y < buffer->header.h; ++y) {
+        const uint8_t *row = buffer->data + (size_t)y * stride;
+        for (uint32_t x = 0; x < buffer->header.w; ++x) {
+            const uint8_t *pixel = row + (size_t)x * 3;
+            const uint8_t rgb[3] = {pixel[2], pixel[1], pixel[0]};
+            fwrite(rgb, 1, sizeof(rgb), file);
+        }
+    }
+    const bool written = ferror(file) == 0;
+    fclose(file);
+    return written;
+}
+
+/** Take a screenshot once the panel has settled, then exit; 0 when KVMPANEL_SNAPSHOT is unset. */
+static bool take_snapshot(const char *path, uint32_t started, uint32_t delay)
+{
+    if (!path || !*path || lv_tick_elaps(started) < delay)
+        return false;
+    lv_draw_buf_t *shot = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB888);
+    if (!shot) {
+        fputs("kvmpanel-dashboard: snapshot capture failed\n", stderr);
+        exit(1);
+    }
+    const bool ok = write_ppm(path, shot);
+    lv_draw_buf_destroy(shot);
+    if (!ok)
+        exit(1);
+    fprintf(stderr, "snapshot: %s\n", path);
+    exit(0);
+    return true;
 }
 
 static void interrupted(int sig)
@@ -842,7 +1114,17 @@ int main(void)
     const char *socket = getenv("KVMPANEL_PANEL_SOCKET");
     if (!panel_sock_start(socket ? socket : "/run/kvmd/panel.sock", on_message))
         return 1;
+    const char *snapshot = getenv("KVMPANEL_SNAPSHOT");
+    uint32_t snapshot_delay = 3000;
+    const char *delay_text = getenv("KVMPANEL_SNAPSHOT_MS");
+    if (delay_text) {
+        const long value = strtol(delay_text, NULL, 10);
+        if (value > 0)
+            snapshot_delay = (uint32_t)value;
+    }
+    const uint32_t started = lv_tick_get();
     while (!stop) {
+        take_snapshot(snapshot, started, snapshot_delay);
         uint32_t delay = lv_timer_handler();
         usleep((delay > 50 ? 50 : delay ? delay : 1) * 1000);
     }
