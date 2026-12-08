@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/KVMPanel.Host.Contracts/KVMPanel.Host.Contracts.csproj" />
+    <Project Path="src/KVMPanel.Host.Core/KVMPanel.Host.Core.csproj" />
+    <Project Path="src/KVMPanel.Host/KVMPanel.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/KVMPanel.Host.Tests/KVMPanel.Host.Tests.csproj" />
+  </Folder>
+</Solution>
