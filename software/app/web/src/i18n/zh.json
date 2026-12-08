@@ -72,6 +72,9 @@
     "unmappable": "有字符无法用当前键盘布局输入，整段文本都没有发送。",
     "invalid_config": "这项设置的值无效。",
     "endpoints_full": "USB 端点已满：IN 还差 {{in_missing}} 个，OUT 还差 {{out_missing}} 个，先关掉其他功能。",
+    "passthrough_active": "远程 USB 设备正占用 USB0，请先断开它。",
+    "passthrough_unreachable": "连不上 USB/IP 服务器，请确认 ssh -R 端口转发已经启动。",
+    "proxy_failed": "USB/IP 代理失败，请检查设备后重试。",
     "device_unavailable": "设备硬件暂时不可用。",
     "cannot_delete_self": "不能删除自己的账号。",
     "no_key": "请先新建密钥，再启用 MCP。",
@@ -402,7 +405,47 @@
       "pending": "改动还没有应用。",
       "applyTitle": "应用 USB 改动？",
       "applyMessage": "USB 设备会重建：电脑上的键盘和鼠标会断开 1 到 2 秒。",
-      "applying": "USB 正在重新枚举。"
+      "applying": "USB 正在重新枚举。",
+      "remote": {
+        "title": "远程 USB 设备",
+        "server": "USB/IP 服务器",
+        "serverHint": "ssh -R 3240:127.0.0.1:3240 <kvm>",
+        "list": "列出设备",
+        "devices": "设备",
+        "probe": "读取接口",
+        "interfaces": "接口",
+        "connect": "连接",
+        "disconnect": "断开",
+        "cancel": "取消预览",
+        "sessionChanged": "远程会话已在别处改变。请重新列出设备并读取接口。",
+        "mouseMerged": "相对鼠标和绝对鼠标将临时合并为一个。",
+        "connected": "远程设备已连接：{{device}}",
+        "released": "将临时关闭：{{features}}",
+        "releasedNone": "这个设备不需要临时关闭其他功能。",
+        "tempPlan": "临时组合 IN {{in}}/5、OUT {{out}}/5",
+        "class": {
+          "1": "音频",
+          "3": "HID",
+          "8": "大容量存储",
+          "9": "集线器",
+          "11": "智能卡",
+          "14": "视频",
+          "255": "厂商自定义"
+        },
+        "classOther": "类别 {{cls}}",
+        "reason": {
+          "isochronous": "等时传输端点不支持透传",
+          "boot_keyboard_or_mouse": "Boot 键盘或鼠标会与 KVM 自身的键鼠冲突",
+          "mass_storage": "大容量存储与板子自身的存储功能冲突",
+          "smart_card": "暂不支持 CCID 智能卡",
+          "audio_video": "音频和视频接口不支持透传",
+          "hub": "集线器不能透传",
+          "packet_too_large": "最大包长超过 512 字节的端点不支持",
+          "too_many_alt_settings": "备用设置超过三个的接口不支持",
+          "no_endpoints": "该接口没有可用端点"
+        },
+        "endpointsFull": "端点不够这个设备用：IN 还差 {{in_missing}} 个，OUT 还差 {{out_missing}} 个，HID 还差 {{hid_missing}} 个。"
+      }
     },
     "functionKey": {
       "short": "短按",

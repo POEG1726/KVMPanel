@@ -38,6 +38,7 @@ export function registerWs(app: FastifyInstance, state: State) {
 
   state.events.on('status_changed', broadcastStatus);
   state.events.on('usb_reenumerated', () => live.forEach((c) => send(c, { t: 'usb_reenumerated' })));
+  state.events.on('usb_passthrough', () => live.forEach((c) => send(c, { t: 'usb_passthrough' })));
   state.events.on('kvm_restarting', () => live.forEach((c) => send(c, { t: 'kvm_restarting' })));
 
   const timer = setInterval(broadcastStatus, STATUS_INTERVAL_MS);

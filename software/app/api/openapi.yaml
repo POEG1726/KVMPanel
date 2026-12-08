@@ -286,6 +286,179 @@ paths:
                   reenumerating: { const: true }
         '401': *unauthenticated
         '403': *forbidden
+        '409':
+          description: A remote USB passthrough session exists, ready or later (error=passthrough_active); apply needs the session idle, so cancel the probe or disconnect first; the gadget stays on the applied set until it ends
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/usb/passthrough:
+    get:
+      operationId: getUsbPassthrough
+      summary: Remote USB (USB/IP) passthrough session state (usb permission). Every field is always present; the fields the current state does not use are null. /api/ws pushes usb_passthrough on every change.
+      responses:
+        '200':
+          description: Current session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassthroughStatus' }
+        '401': *unauthenticated
+        '403': *forbidden
+  /api/usb/passthrough/devices:
+    post:
+      operationId: listPassthroughDevices
+      summary: List the devices a USB/IP server exports (usb permission). The KVM connects out to server; forward the operator's local server with `ssh -R 3240:127.0.0.1:3240 <kvm>`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server]
+              additionalProperties: false
+              properties:
+                server: { $ref: '#/components/schemas/PassthroughServer' }
+      responses:
+        '200':
+          description: Exported devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices]
+                additionalProperties: false
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: '#/components/schemas/PassthroughExportedDevice' }
+        '400':
+          description: The address is not host:port with a non-zero 1-65535 decimal port, or host/whole string is malformed or over 260 characters (error=invalid_server)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': *unauthenticated
+        '403': *forbidden
+        '502':
+          description: The USB/IP server cannot be reached or answered (error=passthrough_unreachable, detail.reason=proxy_timeout|proxy_spawn|proxy_protocol)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/usb/passthrough/probe:
+    post:
+      operationId: probePassthroughDevice
+      summary: Import the device briefly and classify its interfaces (usb permission). State becomes ready; a previous ready probe is replaced. On proxy failure state returns to idle with error set to the reason.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [server, busid]
+              additionalProperties: false
+              properties:
+                server: { $ref: '#/components/schemas/PassthroughServer' }
+                busid: { $ref: '#/components/schemas/PassthroughBusid' }
+      responses:
+        '200':
+          description: Classified device; the session is ready
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PassthroughDevice' }
+        '400':
+          description: Malformed address (error=invalid_server) or busid (error=invalid_busid); the session stays idle
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': *unauthenticated
+        '403': *forbidden
+        '409':
+          description: A session is switching or live (error=passthrough_active); disconnect first
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: The USB/IP server or that device could not be reached (error=passthrough_unreachable, detail.reason)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/usb/passthrough/connect:
+    post:
+      operationId: connectPassthroughDevice
+      summary: dry_run=true plans the temporary gadget set and stores the plan on the ready session (state stays ready); dry_run=false applies it and re-enumerates (state becomes active). Both replies carry the plan, and both send a usb_passthrough state event (usb permission).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interfaces, dry_run]
+              additionalProperties: false
+              properties:
+                interfaces:
+                  description: Interface numbers of the probed device to pass through; 1-256 distinct numbers 0-255
+                  type: array
+                  minItems: 1
+                  maxItems: 256
+                  uniqueItems: true
+                  items: { type: integer, minimum: 0, maximum: 255 }
+                dry_run: { type: boolean }
+      responses:
+        '200':
+          description: Release plan (both for a dry run and after a successful connect)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan]
+                additionalProperties: false
+                properties:
+                  plan: { $ref: '#/components/schemas/PassthroughPlan' }
+        '400':
+          description: interfaces malformed, duplicated, out of the 0-255 range or not on the probed device (error=invalid_interfaces), a rejected interface was picked (error=unsupported_interface), or dry_run is not a boolean (error=invalid_dry_run)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': *unauthenticated
+        '403': *forbidden
+        '409':
+          description: No device was probed (error=passthrough_not_ready), a session is already live (error=passthrough_active), the temporary set overflows the endpoints (error=endpoints_full, detail.in_missing/out_missing/hid_missing after the ffs fallback was tried), or media got mounted while switching (error=in_use)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '502':
+          description: The proxy failed while switching (error=passthrough_unreachable, detail.reason); the applied gadget set is restored
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503':
+          description: Rebuilding the gadget failed while switching (error=device_unavailable); kvmd ends the session and restores the applied set
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/usb/passthrough/disconnect:
+    post:
+      operationId: disconnectPassthroughDevice
+      summary: >-
+        End the session (usb permission). A live session restores the applied gadget set, a ready one
+        just drops the stored probe; state becomes idle either way. Idempotent: idle answers idle.
+        There is no automatic reconnect.
+      responses:
+        '200':
+          description: The session is idle
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                additionalProperties: false
+                properties:
+                  state: { const: idle }
+        '401': *unauthenticated
+        '403': *forbidden
+        '503':
+          description: Restoring the applied gadget set failed (error=device_unavailable); the session still ends, and GET /api/usb/passthrough shows error=passthrough_restore_failed until a later action restores the board
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/stream/snapshot.jpg:
     get:
       operationId: getSnapshot
@@ -1517,6 +1690,114 @@ components:
         fits: { type: boolean }
         in_missing: { type: integer, minimum: 0 }
         out_missing: { type: integer, minimum: 0 }
+    PassthroughState:
+      type: string
+      enum: [idle, probing, ready, switching, active, restoring]
+      description: idle = no session; ready = probed, awaiting connect; active = the device is live on USB0
+    PassthroughSpeed:
+      type: string
+      enum: [low, full, high]
+    PassthroughServer:
+      description: >-
+        USB/IP server as host:port, at most 260 characters in total. Host is a hostname or IPv4 address
+        of letters, digits, dot, dash and underscore, or a bracketed IPv6 address; port is decimal 1-65535.
+      type: string
+      minLength: 3
+      maxLength: 260
+    PassthroughBusid:
+      description: 'USB bus id as the server reports it: 1-31 characters of letters, digits, dot, dash and underscore.'
+      type: string
+      minLength: 1
+      maxLength: 31
+    PassthroughExportedDevice:
+      description: A device a USB/IP server exports, as in the DEVLIST/IMPORT reply.
+      type: object
+      required: [path, busid, busnum, devnum, speed, id_vendor, id_product, bcd_device, class, subclass, protocol, configuration_value, num_configurations, num_interfaces, interfaces]
+      additionalProperties: false
+      properties:
+        path: { type: string }
+        busid: { type: string, maxLength: 31 }
+        busnum: { type: integer }
+        devnum: { type: integer }
+        speed: { type: integer, description: 'USB/IP speed code: 1 low, 2 full, 3 high' }
+        id_vendor: { type: integer }
+        id_product: { type: integer }
+        bcd_device: { type: integer }
+        class: { type: integer }
+        subclass: { type: integer }
+        protocol: { type: integer }
+        configuration_value: { type: integer }
+        num_configurations: { type: integer }
+        num_interfaces: { type: integer }
+        interfaces:
+          description: One [class, subclass, protocol] triple per interface
+          type: array
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: { type: integer }
+    PassthroughInterface:
+      type: object
+      required: [number, class, subclass, protocol, backend, reason, in, out]
+      additionalProperties: false
+      properties:
+        number: { type: integer, minimum: 0 }
+        class: { type: integer }
+        subclass: { type: integer }
+        protocol: { type: integer }
+        backend: { type: [string, 'null'], enum: ['hid', 'ffs', null], description: 'f_hid or FunctionFS; null means the interface is rejected' }
+        reason:
+          type: [string, 'null']
+          description: >-
+            Rejection reason, present when backend is null: isochronous, boot_keyboard_or_mouse,
+            mass_storage, smart_card, audio_video, hub, packet_too_large, too_many_alt_settings, no_endpoints
+        in: { type: integer, minimum: 0, description: 'Distinct IN endpoints the interface adds' }
+        out: { type: integer, minimum: 0, description: 'Distinct OUT endpoints the interface adds' }
+    PassthroughDevice:
+      description: 'The probed device: identifiers plus every interface with its verdict.'
+      type: object
+      required: [vendor, product, speed, interfaces]
+      additionalProperties: false
+      properties:
+        vendor: { type: integer, description: idVendor }
+        product: { type: integer, description: idProduct }
+        speed: { $ref: '#/components/schemas/PassthroughSpeed' }
+        interfaces:
+          type: array
+          items: { $ref: '#/components/schemas/PassthroughInterface' }
+    PassthroughPlan:
+      description: 'Endpoint use of the temporary gadget set: the applied set minus released, plus the device. The same view a dry run stores on the session.'
+      type: object
+      required: [released, in, out]
+      additionalProperties: false
+      properties:
+        released:
+          description: Functions temporarily turned off, in release order
+          type: array
+          items: { type: string, enum: [microphone, acm, net, mouse_merge, storage] }
+        in: { type: integer, minimum: 0, description: 'Temporary IN use (hardware has 5)' }
+        out: { type: integer, minimum: 0, description: 'Temporary OUT use (hardware has 5)' }
+    PassthroughStatus:
+      description: >-
+        Full session state, sent by every GET /api/usb/passthrough: all six fields are always present and
+        the ones the current state does not use are null, as the backend serialises them.
+      type: object
+      required: [state, server, busid, device, plan, error]
+      additionalProperties: false
+      properties:
+        state: { $ref: '#/components/schemas/PassthroughState' }
+        server: { type: [string, 'null'] }
+        busid: { type: [string, 'null'] }
+        device:
+          anyOf:
+            - { $ref: '#/components/schemas/PassthroughDevice' }
+            - { type: 'null' }
+        plan:
+          anyOf:
+            - { $ref: '#/components/schemas/PassthroughPlan' }
+            - { type: 'null' }
+        error: { type: [string, 'null'], description: 'Why the last attempt failed (proxy reason or restore error); cleared by the next action' }
     UsbMicrophoneStatus:
       type: string
       enum: ['off', starting, ready, unavailable]

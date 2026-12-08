@@ -5,6 +5,7 @@ import { api, unwrap } from '../../api/client';
 import { errorText, useRun } from '../../console/menus/hooks';
 import { Button, ConfirmDialog, Select, Switch, toast } from '../../ui';
 import { Alert, Group, Row } from '../fields';
+import { RemoteUsb, RemoteUsbBanner } from '../RemoteUsb';
 import { EP_IN, EP_OUT, usbBudget, type UsbConfig } from '../usbBudget';
 import { useConfigSection } from '../useConfigSection';
 import s from '../settings.module.css';
@@ -100,6 +101,7 @@ export function UsbFunctionsPage() {
   const micStatus = applied.data?.microphone_status;
   return (
     <>
+      <RemoteUsbBanner />
       <div className={s.bars}>
         <Bar label="IN" used={budget.in} max={EP_IN} />
         <Bar label="OUT" used={budget.out} max={EP_OUT} />
@@ -145,6 +147,7 @@ export function UsbFunctionsPage() {
         </Button>
         {pending && <span className={s.muted}>{t('settings.usb.pending')}</span>}
       </div>
+      <RemoteUsb />
       <Alert message={error ?? (applied.error ? errorText(t, applied.error) : null)} />
       {confirming && (
         <ConfirmDialog

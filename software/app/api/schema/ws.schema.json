@@ -18,6 +18,7 @@
       "oneOf": [
         { "$ref": "#/$defs/Status" },
         { "$ref": "#/$defs/UsbReenumerated" },
+        { "$ref": "#/$defs/UsbPassthrough" },
         { "$ref": "#/$defs/KvmRestarting" },
         { "$ref": "#/$defs/Error" },
         { "$ref": "#/$defs/Pong" }
@@ -133,6 +134,11 @@
     "UsbReenumerated": {
       "type": "object", "required": ["t"], "additionalProperties": false,
       "properties": { "t": { "const": "usb_reenumerated" } }
+    },
+    "UsbPassthrough": {
+      "description": "The USB/IP passthrough session changed; re-read GET /api/usb/passthrough",
+      "type": "object", "required": ["t"], "additionalProperties": false,
+      "properties": { "t": { "const": "usb_passthrough" } }
     },
     "KvmRestarting": {
       "description": "Sent right before kvmd restarts; the server then closes with code 1012",

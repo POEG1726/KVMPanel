@@ -73,6 +73,7 @@ export function registerConfig(app: FastifyInstance, state: State) {
   }));
 
   app.post('/api/usb/apply', { preHandler: requirePerm(state, 'usb') }, async (_req, reply) => {
+    if (state.passthrough.state !== 'idle') return sendError(reply, 409, 'passthrough_active');
     state.usbApplied = structuredClone(state.config.usb);
     state.events.emit('usb_reenumerated');
     return reply.code(202).send({ reenumerating: true });

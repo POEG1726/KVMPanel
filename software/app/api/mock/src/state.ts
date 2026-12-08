@@ -4,6 +4,7 @@ import { contract } from './contract.js';
 import { defaultConfig, type Config } from './configDefaults.js';
 import { edid1080p } from './frames.js';
 import { seedVolumes, type Root, type Volume } from './memfs.js';
+import type { PassthroughSession } from './routes/passthrough.js';
 
 export const ALL_PERMISSIONS = [
   'console', 'power', 'media', 'terminal', 'files', 'device',
@@ -102,6 +103,8 @@ export interface State {
   updateJobs: Map<string, { id: string; state: 'running' | 'done' | 'failed'; progress: number; reboot_required?: boolean }>;
   /** USB set the gadget is running (config.usb may be ahead until applied). */
   usbApplied: Record<string, unknown>;
+  /** Remote USB (USB/IP) passthrough session; never part of config or usb-applied. */
+  passthrough: PassthroughSession;
 }
 
 export function hashPassword(password: string, salt = randomBytes(16).toString('hex')): { salt: string; hash: string } {
@@ -157,5 +160,6 @@ export function createState(opts: { now?: () => number; sleep?: (ms: number) => 
     updateCheck: 'available',
     updateJobs: new Map(),
     usbApplied: structuredClone(config.usb),
+    passthrough: { state: 'idle', server: null, busid: null, device: null, plan: null, error: null },
   };
 }

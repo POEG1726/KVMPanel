@@ -5,7 +5,7 @@ export type ClientMessage = Key | MouseAbs | MouseRel | Wheel | Paste | Shortcut
  * Bit mask: 1 left, 2 right, 4 middle, 8 back, 16 forward
  */
 export type Buttons = number;
-export type ServerMessage = Status | UsbReenumerated | KvmRestarting | Error | Pong;
+export type ServerMessage = Status | UsbReenumerated | UsbPassthrough | KvmRestarting | Error | Pong;
 
 export interface WsMessages {
   client?: ClientMessage;
@@ -111,6 +111,12 @@ export interface Status {
 }
 export interface UsbReenumerated {
   t: "usb_reenumerated";
+}
+/**
+ * The USB/IP passthrough session changed; re-read GET /api/usb/passthrough
+ */
+export interface UsbPassthrough {
+  t: "usb_passthrough";
 }
 /**
  * Sent right before kvmd restarts; the server then closes with code 1012

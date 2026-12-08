@@ -75,6 +75,9 @@
     "unmappable": "Some characters cannot be typed with the selected keyboard layout; nothing was sent.",
     "invalid_config": "That setting is not valid.",
     "endpoints_full": "USB endpoints are full: IN short by {{in_missing}}, OUT short by {{out_missing}}. Turn something else off first.",
+    "passthrough_active": "A remote USB device is using USB0. Disconnect it first.",
+    "passthrough_unreachable": "The USB/IP server cannot be reached. Is the ssh -R forward running?",
+    "proxy_failed": "The USB/IP proxy failed. Check the device and try again.",
     "device_unavailable": "The device hardware is not available right now.",
     "cannot_delete_self": "You cannot delete your own account.",
     "no_key": "Create a key before enabling MCP.",
@@ -400,7 +403,47 @@
       "pending": "Changes are not applied yet.",
       "applyTitle": "Apply the USB changes?",
       "applyMessage": "The USB device is rebuilt: the PC's keyboard and mouse drop out for 1 to 2 seconds.",
-      "applying": "USB is re-enumerating."
+      "applying": "USB is re-enumerating.",
+      "remote": {
+        "title": "Remote USB device",
+        "server": "USB/IP server",
+        "serverHint": "ssh -R 3240:127.0.0.1:3240 <kvm>",
+        "list": "List devices",
+        "devices": "Devices",
+        "probe": "Read interfaces",
+        "interfaces": "Interfaces",
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "cancel": "Cancel probe",
+        "sessionChanged": "The remote session changed elsewhere. List the devices and read the interfaces again.",
+        "mouseMerged": "The relative and absolute mice are temporarily merged into one.",
+        "connected": "Remote device connected: {{device}}",
+        "released": "Temporarily off: {{features}}",
+        "releasedNone": "No function needs to turn off for this device.",
+        "tempPlan": "Temporary combo: IN {{in}}/5, OUT {{out}}/5",
+        "class": {
+          "1": "Audio",
+          "3": "HID",
+          "8": "Mass storage",
+          "9": "Hub",
+          "11": "Smart card",
+          "14": "Video",
+          "255": "Vendor-specific"
+        },
+        "classOther": "Class {{cls}}",
+        "reason": {
+          "isochronous": "Isochronous endpoints cannot be passed through",
+          "boot_keyboard_or_mouse": "A boot keyboard or mouse would clash with the KVM's own",
+          "mass_storage": "Mass storage clashes with the board's own storage function",
+          "smart_card": "CCID smart cards are not supported yet",
+          "audio_video": "Audio and video interfaces cannot be passed through",
+          "hub": "Hubs cannot be passed through",
+          "packet_too_large": "Endpoints with packets over 512 bytes are not supported",
+          "too_many_alt_settings": "Interfaces with more than three alternate settings are not supported",
+          "no_endpoints": "The interface has no usable endpoints"
+        },
+        "endpointsFull": "Not enough endpoints for this device: IN short by {{in_missing}}, OUT short by {{out_missing}}, HID short by {{hid_missing}}."
+      }
     },
     "functionKey": {
       "short": "Short press",

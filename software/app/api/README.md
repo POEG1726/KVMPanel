@@ -99,6 +99,7 @@ $env:KVMPANEL_MOCK_PC = 'off'; npm start --prefix software/app/api/mock
 |---|---|
 | `status` | 连上时推一次，状态变化时推，另外每秒至少推一次。字段：`hdmi`、`stream`、`power`、`locks`（被控电脑的 Num/Caps/Scroll 灯）、`sessions`（当前打开 `/api/ws` 的连接）、`media` |
 | `usb_reenumerated` | USB gadget 已经重建 |
+| `usb_passthrough` | 远程 USB 透传会话状态有变化，网页重新读取 `GET /api/usb/passthrough` |
 | `kvm_restarting` | kvmd 即将重启，随后服务端以 1012 关闭连接 |
 | `error` | `bad_message`：格式不对，这条消息丢弃，连接不断；`forbidden`：只读会话发了输入 |
 | `pong` | 回应 `ping` |

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from '../session/useSession';
 import { connectSocket, type ClosePolicy, type SocketHandle } from './socket';
+import { emitUsbPassthrough } from './usbEvents';
 import type { ClientMessage, Error as ErrorMessage, StatusMessage } from './ws-types';
 
 export interface EventsState {
@@ -58,6 +59,7 @@ export function useEvents(enabled = true, user?: User): EventsState {
             setLatencyMs(Math.round(performance.now() - sentAt));
             sentAt = undefined;
           } else if (m.t === 'kvm_restarting') setBanner('restarting');
+          else if (m.t === 'usb_passthrough') emitUsbPassthrough();
           else if (m.t === 'error') errorListeners.current.forEach((fn) => fn((m as ErrorMessage).error));
         } catch {
           // ignore malformed frames

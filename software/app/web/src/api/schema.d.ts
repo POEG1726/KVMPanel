@@ -175,6 +175,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usb/passthrough": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remote USB (USB/IP) passthrough session state (usb permission). Every field is always present; the fields the current state does not use are null. /api/ws pushes usb_passthrough on every change. */
+        get: operations["getUsbPassthrough"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usb/passthrough/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** List the devices a USB/IP server exports (usb permission). The KVM connects out to server; forward the operator's local server with `ssh -R 3240:127.0.0.1:3240 <kvm>`. */
+        post: operations["listPassthroughDevices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usb/passthrough/probe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import the device briefly and classify its interfaces (usb permission). State becomes ready; a previous ready probe is replaced. On proxy failure state returns to idle with error set to the reason. */
+        post: operations["probePassthroughDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usb/passthrough/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** dry_run=true plans the temporary gadget set and stores the plan on the ready session (state stays ready); dry_run=false applies it and re-enumerates (state becomes active). Both replies carry the plan, and both send a usb_passthrough state event (usb permission). */
+        post: operations["connectPassthroughDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usb/passthrough/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End the session (usb permission). A live session restores the applied gadget set, a ready one just drops the stored probe; state becomes idle either way. Idempotent: idle answers idle. There is no automatic reconnect. */
+        post: operations["disconnectPassthroughDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stream/snapshot.jpg": {
         parameters: {
             query?: never;
@@ -1051,6 +1136,82 @@ export interface components {
             fits: boolean;
             in_missing: number;
             out_missing: number;
+        };
+        /**
+         * @description idle = no session; ready = probed, awaiting connect; active = the device is live on USB0
+         * @enum {string}
+         */
+        PassthroughState: "idle" | "probing" | "ready" | "switching" | "active" | "restoring";
+        /** @enum {string} */
+        PassthroughSpeed: "low" | "full" | "high";
+        /** @description USB/IP server as host:port, at most 260 characters in total. Host is a hostname or IPv4 address of letters, digits, dot, dash and underscore, or a bracketed IPv6 address; port is decimal 1-65535. */
+        PassthroughServer: string;
+        /** @description USB bus id as the server reports it: 1-31 characters of letters, digits, dot, dash and underscore. */
+        PassthroughBusid: string;
+        /** @description A device a USB/IP server exports, as in the DEVLIST/IMPORT reply. */
+        PassthroughExportedDevice: {
+            path: string;
+            busid: string;
+            busnum: number;
+            devnum: number;
+            /** @description USB/IP speed code: 1 low, 2 full, 3 high */
+            speed: number;
+            id_vendor: number;
+            id_product: number;
+            bcd_device: number;
+            class: number;
+            subclass: number;
+            protocol: number;
+            configuration_value: number;
+            num_configurations: number;
+            num_interfaces: number;
+            /** @description One [class, subclass, protocol] triple per interface */
+            interfaces: number[][];
+        };
+        PassthroughInterface: {
+            number: number;
+            class: number;
+            subclass: number;
+            protocol: number;
+            /**
+             * @description f_hid or FunctionFS; null means the interface is rejected
+             * @enum {string|null}
+             */
+            backend: "hid" | "ffs" | null;
+            /** @description Rejection reason, present when backend is null: isochronous, boot_keyboard_or_mouse, mass_storage, smart_card, audio_video, hub, packet_too_large, too_many_alt_settings, no_endpoints */
+            reason: string | null;
+            /** @description Distinct IN endpoints the interface adds */
+            in: number;
+            /** @description Distinct OUT endpoints the interface adds */
+            out: number;
+        };
+        /** @description The probed device: identifiers plus every interface with its verdict. */
+        PassthroughDevice: {
+            /** @description idVendor */
+            vendor: number;
+            /** @description idProduct */
+            product: number;
+            speed: components["schemas"]["PassthroughSpeed"];
+            interfaces: components["schemas"]["PassthroughInterface"][];
+        };
+        /** @description Endpoint use of the temporary gadget set: the applied set minus released, plus the device. The same view a dry run stores on the session. */
+        PassthroughPlan: {
+            /** @description Functions temporarily turned off, in release order */
+            released: ("microphone" | "acm" | "net" | "mouse_merge" | "storage")[];
+            /** @description Temporary IN use (hardware has 5) */
+            in: number;
+            /** @description Temporary OUT use (hardware has 5) */
+            out: number;
+        };
+        /** @description Full session state, sent by every GET /api/usb/passthrough: all six fields are always present and the ones the current state does not use are null, as the backend serialises them. */
+        PassthroughStatus: {
+            state: components["schemas"]["PassthroughState"];
+            server: string | null;
+            busid: string | null;
+            device: components["schemas"]["PassthroughDevice"] | null;
+            plan: components["schemas"]["PassthroughPlan"] | null;
+            /** @description Why the last attempt failed (proxy reason or restore error); cleared by the next action */
+            error: string | null;
         };
         /**
          * @description Ready means the board PCM bridge is feeding the gadget.
@@ -2032,6 +2193,323 @@ export interface operations {
             };
             /** @description Missing permission or role (error=forbidden) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A remote USB passthrough session exists, ready or later (error=passthrough_active); apply needs the session idle, so cancel the probe or disconnect first; the gadget stays on the applied set until it ends */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUsbPassthrough: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassthroughStatus"];
+                };
+            };
+            /** @description Not logged in or session expired (error=unauthenticated) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing permission or role (error=forbidden) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPassthroughDevices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    server: components["schemas"]["PassthroughServer"];
+                };
+            };
+        };
+        responses: {
+            /** @description Exported devices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        devices: components["schemas"]["PassthroughExportedDevice"][];
+                    };
+                };
+            };
+            /** @description The address is not host:port with a non-zero 1-65535 decimal port, or host/whole string is malformed or over 260 characters (error=invalid_server) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not logged in or session expired (error=unauthenticated) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing permission or role (error=forbidden) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The USB/IP server cannot be reached or answered (error=passthrough_unreachable, detail.reason=proxy_timeout|proxy_spawn|proxy_protocol) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    probePassthroughDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    server: components["schemas"]["PassthroughServer"];
+                    busid: components["schemas"]["PassthroughBusid"];
+                };
+            };
+        };
+        responses: {
+            /** @description Classified device; the session is ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassthroughDevice"];
+                };
+            };
+            /** @description Malformed address (error=invalid_server) or busid (error=invalid_busid); the session stays idle */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not logged in or session expired (error=unauthenticated) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing permission or role (error=forbidden) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A session is switching or live (error=passthrough_active); disconnect first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The USB/IP server or that device could not be reached (error=passthrough_unreachable, detail.reason) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectPassthroughDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Interface numbers of the probed device to pass through; 1-256 distinct numbers 0-255 */
+                    interfaces: number[];
+                    dry_run: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Release plan (both for a dry run and after a successful connect) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        plan: components["schemas"]["PassthroughPlan"];
+                    };
+                };
+            };
+            /** @description interfaces malformed, duplicated, out of the 0-255 range or not on the probed device (error=invalid_interfaces), a rejected interface was picked (error=unsupported_interface), or dry_run is not a boolean (error=invalid_dry_run) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not logged in or session expired (error=unauthenticated) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing permission or role (error=forbidden) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No device was probed (error=passthrough_not_ready), a session is already live (error=passthrough_active), the temporary set overflows the endpoints (error=endpoints_full, detail.in_missing/out_missing/hid_missing after the ffs fallback was tried), or media got mounted while switching (error=in_use) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The proxy failed while switching (error=passthrough_unreachable, detail.reason); the applied gadget set is restored */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rebuilding the gadget failed while switching (error=device_unavailable); kvmd ends the session and restores the applied set */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectPassthroughDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is idle */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        state: "idle";
+                    };
+                };
+            };
+            /** @description Not logged in or session expired (error=unauthenticated) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing permission or role (error=forbidden) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Restoring the applied gadget set failed (error=device_unavailable); the session still ends, and GET /api/usb/passthrough shows error=passthrough_restore_failed until a later action restores the board */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
