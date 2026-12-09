@@ -54,7 +54,7 @@ DVFS 使用单独的 `sun8i-t113i-kvmpanel-dvfs.dtb` 和 `kvmpanel-dvfs.fragment
 
 PE16 先保持无上下拉输入。驱动以 **200 kHz** 配好 PWM7，按标注值映射到 **1.05 V** 的启动目标，再切换引脚复用并等待 **8 ms** 后注册 regulator。这个目标用于现有 1008 MHz U-Boot 启动配置。后续电压切换也使用 8 ms 的等待值，按 C65 的一阶响应估算，到目标阶跃的 99% 约需 7.7 ms。PWM 提供者选择 HOSC 和 APB0 中较快的时钟，若 PWM6 已运行则沿用配对时钟配置。若有效计数时钟为 24 MHz，每个 PWM 计数约 2.98 mV，实际分辨率取决于实板时钟和分频。 [PWM 驱动来源](https://lore.kernel.org/linux-pwm/20260221183609.95403-1-privatesub2@gmail.com/)
 
-占空比只依照图纸标注的 R25 15 kΩ、R28 13 kΩ、R24 100 kΩ、R22 20 kΩ 和 C65 100 nF（2026-12-07 网表位号，阻容值与 2026-11-24 版相同）。按 0.600 V 的 FB 基准和 3.3 V PWM 高电平，`VDD_CPUFB ≈ 1.185 − 0.3575 × D`，`D` 为高电平占比。0.90、0.95、1.00、1.05、1.10 V 对应约 79.720%、65.734%、51.748%、37.762%、23.776%。实板以负载下的 `VDD_CPU` 校准，取样点与供电点之间还有标注 47–220 Ω 的 R29，PCB2 上位号为 R30，定为 100 Ω。 [Core 网表](../hardware/exports/2026-12-07/Netlist_Core_2026-12-07.enet)
+占空比只依照图纸标注的 R25 15 kΩ、R28 13 kΩ、R24 100 kΩ、R22 20 kΩ 和 C65 100 nF（2026-12-09 网表位号，与 2026-12-07 版相同，阻容值与 2026-11-24 版相同）。按 0.600 V 的 FB 基准和 3.3 V PWM 高电平，`VDD_CPUFB ≈ 1.185 − 0.3575 × D`，`D` 为高电平占比。0.90、0.95、1.00、1.05、1.10 V 对应约 79.720%、65.734%、51.748%、37.762%、23.776%。实板以负载下的 `VDD_CPU` 校准，取样点与供电点之间还有标注 47–220 Ω 的 R29，PCB2 上位号为 R30，定为 100 Ω。 [Core 网表](../hardware/exports/2026-12-09/Netlist_Core_2026-12-09.enet)
 
 构建沿用[组合内核](development.md#构建应用所需的内核模块和组合-dtb)的配置，追加应用补丁 0011–0013，最后叠加 `kvmpanel-dvfs.fragment`，编译 `sun8i-t113i-kvmpanel-dvfs.dts`。产物在 WSL 的 `~/work/KVMPanel/build/linux-kvmpanel-dvfs/`，内核为 `arch/arm/boot/zImage`。通过 ARM 内核和模块构建、四个相关驱动对象的 `W=1` 检查、相关 DT 绑定检查和四份 DTB 交叉检查。离线测试对照了六档 OPP 和三列电压，并以替代 SID 数据覆盖 81 个分档和错误用例。
 
@@ -66,7 +66,7 @@ C906 和 HiFi4 由 A7 上的 Linux remoteproc 加载。板级 DT 使用 CPUX mai
 
 三个驱动通过 ARMv7 `W=1` 编译，最终内核和板级 DTB 已生成。已核对两份 ELF 的加载段、RPMsg resource table 与 DT 的地址和大小，预留区和本次 FEL 镜像互不重叠。QEMU 的板外测试通过，覆盖 Buildroot 镜像启动、固件目录、诊断程序和既有基础服务。两个核的复位、时钟和 RPMsg 收发待在实板验证。
 
-Key 板经 H2 送来的 `KEY_ADC` 直连 STC 的 P3.2，经 Q3 连到 T113-i 的 `GPADC0`（`T113_ADC`），`GPADC1` 悬空。板级 DT 和内核配置开放 GPADC0 供 Linux 读取。GPADC0 的 IIO 设备名为 `sun20i-gpadc`。驱动每次读取 `in_voltage0_raw` 时发起一次转换，用数据就绪中断等待结果。驱动的 scale 为 1800 mV / 4096 计数。运行中的 `kvmd` 以 20 ms 周期读取，同全松开基准作比分类，设备树沿用现有 GPADC0 定义。首次接入时重编译了基础、DSI 和组合 DTB，产物与接入前逐字节一致。FUNC 单按才派发动作，双键开关机仍由 STC 独立处理。 [Core 网表](../hardware/exports/2026-12-07/Netlist_Core_2026-12-07.enet) · [路径覆盖与窗口](../software/app/ipkvm/README.md#机箱物理按键)
+Key 板经 H2 送来的 `KEY_ADC` 直连 STC 的 P3.2，经 Q3 连到 T113-i 的 `GPADC0`（`T113_ADC`），`GPADC1` 悬空。板级 DT 和内核配置开放 GPADC0 供 Linux 读取。GPADC0 的 IIO 设备名为 `sun20i-gpadc`。驱动每次读取 `in_voltage0_raw` 时发起一次转换，用数据就绪中断等待结果。驱动的 scale 为 1800 mV / 4096 计数。运行中的 `kvmd` 以 20 ms 周期读取，同全松开基准作比分类，设备树沿用现有 GPADC0 定义。首次接入时重编译了基础、DSI 和组合 DTB，产物与接入前逐字节一致。FUNC 单按才派发动作，双键开关机仍由 STC 独立处理。 [Core 网表](../hardware/exports/2026-12-09/Netlist_Core_2026-12-09.enet) · [路径覆盖与窗口](../software/app/ipkvm/README.md#机箱物理按键)
 
 2026-11-23 E12 版按键使用三路 2.2 kΩ 上拉，BCLK+、BCLK−、FUNC 加权分别为 33 kΩ、15 kΩ、6.8 kΩ，下拉电阻（PCB2 为 R56）仍为 2.49 kΩ，全部 1%。`STC_5V=5.25 V` 时全松开最高为 1.75493 V，距 AVCC 推荐下限 1.782 V 约 27.07 mV。GPADC 的输入量程为 0 至 AVCC，推荐 AVCC 为 1.782–1.818 V。更高的 `STC_5V` 可能使松开读数截幅，`kvmd` 将 4095 作为全松开样本并保留基准。 [T113-i 数据手册 §2.11.10、表 5-2](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) · [按键电阻和标称电压](../hardware/T113_signal_allocation.csv)
 
@@ -75,13 +75,13 @@ Key 板经 H2 送来的 `KEY_ADC` 直连 STC 的 P3.2，经 Q3 连到 T113-i 的
 - 可独立构建的 [DSI 设备树](../software/os/linux/dts/sun8i-t113i-kvmpanel-dsi.dts) 启用 DE → TCON LCD0 → DSI，引用 SoC 的 PD0–PD9 pinmux、D-PHY 和本板固定 1.8 V 电源。基础 DSI DTS 用于主控单测。组合 DTB 另加 TD4322 子节点。
 - [时钟补丁](../software/os/linux/patches/0001-sun6i-dsi-tcon-top-clock.patch) 将 D1/T113 共用的 A100 路径的模块时钟获取移到 component bind 阶段，等待 TCON TOP 提供该时钟。[Generic Write 补丁](../software/os/linux/patches/0002-sun6i-dsi-generic-write.patch) 支持通用短、长写，沿用现有 LP 发送路径供面板初始化使用。 [时钟补丁原帖](https://lists.openwall.net/linux-kernel/2026/09/26/448)
 - [卖家参考包](../hardware/reference/display/TD4322.zip) 的面板驱动采用 4 lane、RGB888、1080×1920、140.640 MHz 像素时钟和 Command Mode，并在初始化发送 Generic Long Write。原版 sun6i 像素输出走 Video Mode，Generic Write 只提供初始化包传输，本板 0004 系列补丁另行实现 Command Mode 帧更新和 TE 同步。现有 DCS 读路径只支持回读一个字节。
-- 参考包针脚图的四组数据对和时钟对与 CN2 网表的信号名称、lane 顺序和极性相符。现版将 DISP_RST、DISP_TE、DISP_ERR 分别连到 PD18、PD15、PD16。面板类型、供电时序和复位方式需要结合拆机屏实物确认。
+- 参考包针脚图的四组数据对和时钟对与 CN2 网表的信号名称、lane 顺序和极性相符。2026-12-09 版 MIPI1 换成反向的 WP7B-P040VA1-R8000，针脚号整体镜像，DISP_RST、DISP_TE、DISP_ERR 分别经 MIPI1.13、15、14 连到 PD19、PD14、PD16。面板类型、供电时序和复位方式需要结合拆机屏实物确认。
 
 ### TD4322 刷新与背光
 
 参考包的 4 lane RGB888、1080×1920 和 140.640 MHz 模式已编进面板驱动。1302×1957 总时序折合约 55.20 Hz，计算线速约 843.84 Mbit/s/lane。面板初始化包的类型、字节和延时按卖家序列复核。有效的外部 TE 边沿触发 HSTX 和 TCON；连续两个名义帧周期未触发时，看门狗按帧周期尝试发送真实帧。共用的触发路径会跳过在途帧，并滤掉半帧内的重复边沿；每行传输 3240 字节像素，首行写 0x2c，后续 0x3c。TCON TRI_FINISH 上报 vblank。LP 控制命令与帧传输互斥，忙时跳过该 TE。
 
-亮度用 DCS 0x51 暴露为 0–255 的 backlight。PD12（CTRL）、PD13（EN_VO3）和 MIPI1 经 R1/R2 共用 SGM3851A 的两条控制线路。2026-11-24 起的网表都是这样接的，此前设备树和说明把两脚写反，2026-12-07 已改正。组合 DTB 保留 panel@0 并禁用。确认面板型号、VCI/VDDI、PD14 的复位极性和脉宽、PD18 的 TE 极性后，填入 reset-gpios 与 te-gpios 并启用。上板测频，并验证黑白与色条、亮度、持续翻页和休眠恢复。 [卖家参考包](../hardware/reference/display/TD4322.zip) · [BSP 寄存器与触发路径](https://github.com/AvaotaSBC/linux/tree/7c2a33957cb82e522885992ec26331d1c1c6db28/bsp/drivers/video/sunxi/disp2/disp/de/lowlevel_v2x)
+亮度用 DCS 0x51 暴露为 0–255 的 backlight。PD12（CTRL）、PD13（EN_VO3）和 MIPI1 经 R1/R2 共用 SGM3851A 的两条控制线路。2026-11-24 起的网表都是这样接的，此前设备树和说明把两脚写反，2026-12-07 已改正。组合 DTB 保留 panel@0 并禁用，已按 2026-12-09 网表填入 `reset-gpios`（PD19，低有效）和 `te-gpios`（PD14，暂按高有效，DSI 主控据此取上升沿申请 PD 组 GPIO 中断）。确认面板型号、VCI/VDDI、复位脉宽和 TE 极性后启用。上板测频，并验证黑白与色条、亮度、持续翻页和休眠恢复。 [卖家参考包](../hardware/reference/display/TD4322.zip) · [BSP 寄存器与触发路径](https://github.com/AvaotaSBC/linux/tree/7c2a33957cb82e522885992ec26331d1c1c6db28/bsp/drivers/video/sunxi/disp2/disp/de/lowlevel_v2x)
 
 ### SGM3851A 电源和 SWIRE
 
@@ -189,7 +189,9 @@ T113-i VE 的 JPEG/MJPEG 编码规格为最高 1080p60。本板 HDMI 输入受 L
 
 ## 触摸、SD 和 GPIO
 
-I²C2 的 PD20/PD21 分别通过 U3.W18/V18 接 SCL/SDA。总线经 R3/R4 上拉到 Q2 切换后的 `VCC_PD_1V8`。软件已关闭 BH1750 驱动并移除 0x23 节点。S3508 卖家参考地址为 0x20，采用 RMI4 I²C/F12。MIPI1.35 TOUCH_IT 接 PD15，MIPI1.5 TOUCH_RST 接 PD19，触摸节点暂时禁用。待实板核对 S3508 型号、IRQ 电平、触点方向。
+I²C2 的 PD20/PD21 分别通过 U3.W18/V18 接 SCL/SDA。总线经 R3/R4 上拉到 Q2 切换后的 `VCC_PD_1V8`。软件已关闭 BH1750 驱动并移除 0x23 节点。S3508 卖家参考地址为 0x20，采用 RMI4 I²C/F12。按 2026-12-09 网表，MIPI1.6 TOUCH_IT 接 PD18，MIPI1.36 TOUCH_RST 接 PD15。触摸节点已写入 `interrupts-extended = <&pio 3 18 IRQ_TYPE_LEVEL_LOW>`（RMI4 ATTN 低有效，也是驱动缺省）和 PD15 低有效 `reset-gpios`，节点仍禁用。板上 TOUCH_IT、TOUCH_RST、DISP_TE、DISP_RST 都没有外部上下拉，触摸节点的 `touch-irq-pin` 组把 PD18 复用为 `irq` 并开内部上拉，ATTN 若为开漏也能保持高电平。6.18 的 `rmi_i2c` 不驱动 `reset-gpios`，PD15 开机后保持输入，TOUCH_RST 能否自行释放要看面板侧上拉，或改由面板驱动控制。TD4322 是触摸显示一体芯片，触摸要等面板上电初始化后才能访问，所以随 panel@0 一起启用。待实板核对 S3508 型号、IRQ 电平、触点方向。
+
+中断分配（2026-12-09 组合 DTB 核对）：GPIO 中断只有 PC7（RTL8211F，低电平）、PE17（LT8619C，低电平），启用面板和触摸后再加 PD14（TE，边沿）和 PD18（触摸，低电平），四脚分属三个 PIO 组，各脚的 EINT 触发方式独立配置。PD 组的所有 EINT 共用一路 GIC（SPI 73，手册 IRQ 105 GPIOD_NS）和一套去抖时钟设置（未设 `input-debounce`，沿用复位值 32 kHz LOSC），由 sunxi pinctrl 在软件里分发，不冲突。PD14、PD15、PD18、PD19 不在任何 pinmux 组里（DSI 用 PD0–PD9，I²C2 用 PD20/PD21），PD18 的 PWM2、DMIC 复用也未启用。其余外设的 GIC 号与 T113 手册中断表一致且互不重复，只有 DSI 与 D-PHY 同为 SPI 92，来自上游 dtsi，D-PHY 驱动不申请该中断。
 
 CARD1 的数据、时钟和命令接 PF0–PF5，CD 接 PF6。组合 DTB 启用 `mmc0`，用轮询检测插拔，待确认 CD 极性后可改用 PF6。卡电源 `vmmc` 固定为 `3V3_MAIN`，U3.F4（VCC-PF）接 `1V8`。板级 pinctrl 的 `pf-vqmmc` 选择 PF 信号电压，由 MMC 栈在卡时钟停止后请求。
 

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/leds/common.h>
 #include <dt-bindings/reset/sun20i-d1-ccu.h>
 
@@ -107,6 +109,13 @@
 		bias-disable;
 	};
 
+	/* TOUCH_IT has no board pull-up; keep it high if ATTN is open drain. */
+	touch_irq_pin: touch-irq-pin {
+		pins = "PD18";
+		function = "irq";
+		bias-pull-up;
+	};
+
 	reg_pf_io: pf-vqmmc {
 		regulator-name = "PF-SD-IO";
 		regulator-min-microvolt = <1800000>;
@@ -142,7 +151,16 @@
 		vio-supply = <&reg_1v8>;
 		#address-cells = <1>;
 		#size-cells = <0>;
-		/* MIPI1.35 (IRQ) and MIPI1.5 (reset) reach PD15 and PD19. */
+		/*
+		 * 2026-12-09 netlist: MIPI1.6 (TOUCH_IT) reaches PD18 and
+		 * MIPI1.36 (TOUCH_RST) reaches PD15. ATTN is active low, which
+		 * is also the RMI4 default. rmi_i2c in 6.18 does not drive
+		 * reset-gpios, so PD15 stays an input after boot.
+		 */
+		pinctrl-names = "default";
+		pinctrl-0 = <&touch_irq_pin>;
+		interrupts-extended = <&pio 3 18 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&pio 3 15 GPIO_ACTIVE_LOW>;
 		status = "disabled";
 
 		rmi4-f12@12 {

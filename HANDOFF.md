@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## PCB2 2026-12-09 原理图同步（MIPI 反向座与面板、触摸引脚）
+
+核对日期 2026-12-09。
+
+- 用户提供的 2026-12-09 导出已替换旧导出：`hardware/exports/2026-12-09/` 下 Core 原理图、Key 原理图和 Core 网表（本次没有 Key 网表，Key 原理图与 12-07 版文字相同，旧网表见 `git show f82cd06:hardware/exports/2026-12-07/Netlist_Key_2026-12-07.enet`）；2026-11-24、2026-12-07 两版已删。与 12-07 网表相比只有 MIPI1 换反向座（针脚镜像）、T113 的 PD14/15/18/19 重新分配、USB1 换料号。
+- 设备树：`kvmpanel-display.dtsi` 的 panel@0 填 `reset-gpios` PD19（低有效）、`te-gpios` PD14（暂按高有效）；`kvmpanel-peripherals.dtsi` 的触摸节点填 PD18 `IRQ_TYPE_LEVEL_LOW` 中断、`touch-irq-pin`（PD18 复用 irq、内部上拉）和 PD15 `reset-gpios`。两节点仍为 disabled。
+- 已验证（离线）：四份 DTB 编译通过；组合 DTB 用完整绑定集 dt-validate，告警与改动前逐行相同；按全部节点启用推演，GPIO 中断 PC7、PE17、PD14、PD18 互不重叠，PD 组共用 SPI 73 由 pinctrl 分发，其余 GIC 号与手册中断表一致（仅 DSI 与 D-PHY 同为 SPI 92，上游原样）。检查脚本在 `build/netdiff/`（不提交）。没有实板。
+- 剩余：实板确认 TE 极性、复位脉宽、S3508 ATTN 电平；6.18 `rmi_i2c` 不驱动 `reset-gpios`，PD15 开机为输入，若面板侧无上拉需让面板驱动管 TOUCH_RST 或加上拉；之后随 panel@0 一起启用触摸。
+- 接手入口：[硬件接线表](hardware/README.md#2026-12-09-pcb2-版本)、[触摸与中断分配](docs/linux-6.18.md#触摸sd-和-gpio)、[TD4322](docs/linux-6.18.md#td4322-刷新与背光)。
+
 ## USB/IP 远程设备透传
 
 核对日期 2026-12-08。
@@ -43,12 +53,3 @@
 - HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
 - 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
 - 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计；不需要实板的是改进级联触发条件。两项都在 [软件进度 TODO](docs/software-progress.md#todo)。
-
-## GTCRN 降噪移植与阵列库接入
-
-核对日期 2026-12-07。
-
-- 代码在 `software/firmware/gtcrn/`（`export.py` 导出权重和参考向量，`gtcrn.c`/`gtcrn.h` 纯 C 推理，`gtcrn_dns3.c` 生成的权重，`gtcrn_test.c` 对照测试）和 `software/firmware/micarray/src/neural.c`（编译开关 `MICARRAY_GTCRN`，默认关）。用法和数据见 [GTCRN 说明](software/firmware/gtcrn/README.md)。torch 环境在 WSL `~/work/KVMPanel/build/gtcrn-venv`，上游仓库 `~/work/KVMPanel/upstream/gtcrn`（502ebfa）。
-- 已验证（不含实板）：主机 611 帧与 PyTorch 流式模型输出 SNR 133.9 dB；模拟器 611 帧 134.3 dB，每帧 1.10M 周期（68.9 MHz，理想）、1.255M（78.4 MHz，DDR-60）；阵列库开关打开时 `make neural` 的 `test_postfilter` 8 项通过，降噪量相同时语音 SDR 比 Wiener 高约 8 dB（合成场景）；阵列库加 GTCRN 约 120 MHz（DDR-60，Wiener 约 39 MHz）；`make -C software/firmware/t113-amp XCC=1 GTCRN=1` 可链接，`.text` 52 KB、`dsp_data` 用约 450 KB。默认构建不变，阵列库主机测试 17 项和 t113-amp 主机测试通过。
-- 没做：固件 `GTCRN=1` 在模拟器里的启动和收发、运行时开关（要改 `KVC1`、`kvmd`、上位机）、真实噪声下的增益和强度标定。
-- 接手入口：实板录到显卡噪声后按 [软件进度 TODO](docs/software-progress.md#todo) 的「GTCRN 实板评估」对比 Wiener 和 GTCRN。

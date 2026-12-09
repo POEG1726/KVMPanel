@@ -29,10 +29,14 @@
 		vddi-supply = <&reg_1v8>;
 		vci-supply = <&reg_3v3_main>;
 		/*
-		 * MIPI1.28 (DISP_RST) and MIPI1.26 (DISP_TE) reach PD14 and PD18.
-		 * Confirm panel reset and TE polarity before adding GPIO properties.
+		 * 2026-12-09 netlist: MIPI1.13 (DISP_RST) reaches PD19 and
+		 * MIPI1.15 (DISP_TE) reaches PD14. The DSI host requests TE as a
+		 * PD-bank GPIO interrupt, rising edge when active high. Confirm
+		 * reset width and TE polarity on the panel before enabling.
 		 * PD12 and PD13 share the SGM3851A controls with MIPI1.
 		 */
+		reset-gpios = <&pio 3 19 GPIO_ACTIVE_LOW>;
+		te-gpios = <&pio 3 14 GPIO_ACTIVE_HIGH>;
 		status = "disabled";
 	};
 };
