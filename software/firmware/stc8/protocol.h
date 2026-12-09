@@ -25,8 +25,12 @@ enum {
     CMD_ENTER_ISP,
     CMD_ARM_OFF,
     CMD_HEARTBEAT, /* value: timeout in seconds, 0 disarms. Reply: see HB_*. */
-    CMD_RESTART    /* Cut the rails, then software-reset the STC and power on again. */
+    CMD_RESTART    /* Software-reset the STC; value RESTART_* below. */
 };
+
+/* CMD_RESTART values. HELD expects UPDATE_HOLD high to keep the T113 powered. */
+#define RESTART_POWER_CYCLE 0
+#define RESTART_HELD        1
 
 enum {
     STATUS_MAIN = 1,

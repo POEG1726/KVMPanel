@@ -4,7 +4,7 @@
 
 ## 已完成
 
-- **STC8 与 T113 系统心跳（固件 1.4，离线）**。`kvmpanel-stc-heartbeat.service` 每 1 s 发心跳，STC 满 10 s 没收到就断电重启，不写 Flash。关机、重启、ISP 和停止服务前都会解除。T113 可用 `kvmpanel-stc-power restart` 让 STC 断电后软件复位，再恢复上电。回复中带本次上电原因。STC8G1K08A 没有温度传感器，板温先用 T113 每 1 s 读的 THS。已验证：SDCC 构建（6472 B）、状态机主机测试、伪终端下的服务收发、锁共享与 SIGTERM 解除、ARM 交叉编译。实板和 Debian 镜像都没测（见 In Progress 的 STC8 项）。 [系统心跳](../software/firmware/stc8/README.md#系统心跳与互相重启)
+- **STC8 与 T113 系统心跳（固件 1.4，离线）**。`kvmpanel-stc-heartbeat.service` 每 1 s 发心跳，STC 满 10 s 没收到就断电重启，不写 Flash。关机、重启、ISP 和停止服务前都会解除。STC 停止应答时，T113 拉高 UPDATE_HOLD，等 STC 看门狗复位（1.4 起约 6.83 s）并重新接管后释放。`restart` 在 HOLD 保持下复位 STC，T113 不断电；`--power-cycle` 是断电式后备。回复中带本次上电原因。STC8G1K08A 没有温度传感器，板温先用 T113 每 1 s 读的 THS。已验证：SDCC 构建（6582 B）、状态机主机测试，以及伪终端下的服务收发、STC 失联时的 HOLD 接管与释放、两种重启、锁共享、SIGTERM 解除和 ARM 交叉编译。实板和 Debian 镜像都没测（见 In Progress 的 STC8 项）。 [系统心跳](../software/firmware/stc8/README.md#系统心跳与互相重启)
 - **USB/IP 远程设备透传（软件）**。操作者电脑上的 USB 设备经 USB/IP 导入 KVM，由 `kvmpanel-usbproxy` 挂到 `vhci_hcd` 并作为 USB0 的附加功能交给被控 PC；kvmd 按快照事务切换组合，失败、断开或重启后恢复；网页「远程 USB 设备」区列出、探测、预演和连接。普通 HID 接口（FIDO2/U2F）走 `f_hid`，其他接口走 FunctionFS（ep0 请求转发、按包搬运、补零长度包）。计划 11 个任务全部合入（最后为 T10 冒烟 0b59052、HID 中断 IN 去掉超时 b6b2e06、T11 FunctionFS 3c3cf0f）。已验证：WSL kvmd 全量（仅既有 `mcp::image`）、代理 37 项、网页 196 项和构建；QEMU（6.18.64 + Buildroot plan2）里假服务器 → VHCI → 代理 → gadget → dummy_hcd 主机：CTAPHID INIT 回 nonce、FunctionFS 批量回环 512/1000/64 字节、服务器断开后代理退出并释放端口、默认组合恢复，连跑三次稳定。实板未测（见 In Progress）。 [透传说明](linux-6.18.md#usbip-透传) · [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
 - **Home 横屏方案 B**。横屏时 Home 的指标分 CPU、GPU、内存加系统三栏（约 1.1 : 1 : 1），CPU 和 GPU 栏底部各一张 60 秒曲线（占用/温度、占用/功耗，固定量程，最新在左）；离线时开机按钮和板子状态卡并排；竖屏不变。新增无屏截图（`KVMPANEL_HEADLESS_SIZE`、`KVMPANEL_SNAPSHOT`）和冒充 kvmd 的 `lvgl/tools/panel_fixture.py`。已验证：原生和 ARM 构建无警告，1920×1080 横屏、横屏离线和 1080×1920 竖屏截图。实板未看。 [Dashboard](../software/app/dashboard/README.md)
@@ -104,7 +104,7 @@
 - **四麦克风实板验证**。验证 3.072 MHz PDM 时钟、四路 PCM 的通道顺序、HiFi4 持续传输和 Windows 录音。外壳装好后录制四路样本，再定滤波和降噪。需要参考麦克风时启用 Core U6，它与 Key U1 同在 DATA1 右时隙，需改 SELECT 或拆掉 U1。 [音频验证入口](linux-6.18.md#麦克风与-usb-音频)
 - **Windows PC 遥测补充与实测**。Intel GPU 深度读数待接入。有其它 Ryzen 主机时，用 `--once` 交叉验证 BCLK 和 DRAM 带宽。有板子时验证 USB 与 Panel 显示。 [采集计划](superpowers/specs/2026-11-23-pc-telemetry-design.md)
 - **板级适配**。2026-12-09 Core 网表（MIPI1 换反向座，T113 侧 PD14/PD15/PD18/PD19 改为 DISP_TE/TOUCH_RST/TOUCH_IT/DISP_RST）已同步到设备树：panel@0 填入 PD19 复位、PD14 TE，触摸节点填入 PD18 低电平中断，PD18 和 PD15（TOUCH_RST，驱动不管）都开 T113 内部上拉，两节点仍禁用；组合、基础、DSI、DVFS 四份 DTB 编译通过，组合 DTB 的 dt-validate 无新告警，中断与引脚复用无冲突（见 [中断分配](linux-6.18.md#触摸sd-和-gpio)）。待实板确认 TE 极性、复位脉宽、ATTN 电平，以及 TOUCH_RST 在内部上拉下确为高电平后启用。2026-12-07 Core 网表确认 RTL8211F-CG 使用 X3 本地 25 MHz 无源晶体，RGMII 串联电阻均为 33R。待实板验证 PHY 起振和链路、SGM3851A 的 SWIRE 波形和三路输出、LT8619C 的 IRQ 清除及 HDMI 采集，以及 microSD Level 2 下的电压和速率。千兆压力测试同时确认 TXC 33R 的余量。 [板级适配](linux-6.18.md) · [网口时序](development.md#单独验证本板网口)
-- **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，1.3 启用 E12 版双键窗口，1.4 加入系统心跳和 `CMD_RESTART`，均通过 SDCC 构建和状态机测试。实板待验证：ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。心跳还待验证：T113 冻结 10 s 后整板断电重启、`restart` 后上电、`POF` 和 `WDT_FLAG` 读出的原因、Debian 镜像中服务启停和关机重启时的解除。 [STC8 说明与验证](../software/firmware/stc8/README.md)
+- **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，1.3 启用 E12 版双键窗口，1.4 加入系统心跳和 `CMD_RESTART`，均通过 SDCC 构建和状态机测试。实板待验证：ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。心跳还待验证：T113 冻结 10 s 后整板断电重启；HOLD 保持下 STC 复位（看门狗和 `restart`）时 T113 不掉电；`POF` 和 `WDT_FLAG` 读出的原因；Debian 镜像中服务启停和关机重启时的解除。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
 

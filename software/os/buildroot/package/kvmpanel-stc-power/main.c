@@ -26,8 +26,13 @@
 #define HB_PERIOD_MS 1000
 #define HB_TIMEOUT_S 10
 #define LOCK_WAIT_MS 2000
+/* Driving the rails again, with no shutdown, ISP or flash fault pending. */
+#define TAKEOVER_MASK (STATUS_TAKEOVER | STATUS_OFF_PENDING | STATUS_ISP_PENDING | \
+                       STATUS_FLASH_ERROR)
 
 static volatile sig_atomic_t stopping;
+
+static void rescue(void);
 
 /** @brief Open the board UART and exclude other tty users. */
 static int claim_uart(int fd)
@@ -144,6 +149,11 @@ static int heartbeat(void)
             if (++failures == 1 || failures % 60 == 0)
                 fprintf(stderr, "STC8 heartbeat failed %lu times: %s\n", failures,
                         strerror(errno));
+            /* A rejected beat (firmware before 1.4) is not a silent STC. */
+            if (errno == ETIMEDOUT) {
+                rescue();
+                last = -1;
+            }
         }
         next.tv_sec += HB_PERIOD_MS / 1000;
         clock_gettime(CLOCK_MONOTONIC, &now);
@@ -159,6 +169,30 @@ static int heartbeat(void)
     }
     fprintf(stderr, "STC8 heartbeat disarmed.\n");
     return 0;
+}
+
+#ifdef STC_TEST_HOLD
+/* Host tests have no PG11; log the transitions instead. */
+static int hold_high(void)
+{
+    fprintf(stderr, "TEST UPDATE_HOLD high\n");
+    return open("/dev/null", O_RDONLY | O_CLOEXEC);
+}
+
+static int hold_release(int line)
+{
+    fprintf(stderr, "TEST UPDATE_HOLD low\n");
+    close(line);
+    return 0;
+}
+#else
+/** @brief Drive UPDATE_HOLD low again and drop the line handle. */
+static int hold_release(int line)
+{
+    struct gpiohandle_data low = { 0 };
+    int result = ioctl(line, GPIOHANDLE_SET_LINE_VALUES_IOCTL, &low);
+    close(line);
+    return result;
 }
 
 /** @brief Request UPDATE_HOLD high atomically and return its line handle. */
@@ -193,6 +227,79 @@ static int hold_high(void)
     }
     errno = ENODEV;
     return -1;
+}
+#endif
+
+/** @brief Poll until the STC has restarted and drives the rails again.
+ *  gone: a silent STC or a status without takeover was already seen. */
+static int wait_takeover(int fd, int gone)
+{
+    struct timespec pause = { 0, 200 * 1000000L };
+    unsigned int polls = 0;
+    uint16_t status;
+    while (!stopping) {
+        nanosleep(&pause, NULL);
+        if (stc_request(fd, CMD_STATUS, 0, &status) < 0 ||
+            (status & TAKEOVER_MASK) != STATUS_TAKEOVER)
+            gone = 1;
+        else if (gone)
+            return 0;
+        if (++polls % 50 == 0)
+            fprintf(stderr, "STC8 has not taken over again; UPDATE_HOLD stays high.\n");
+    }
+    errno = EINTR;
+    return -1;
+}
+
+/** @brief Restart the STC while UPDATE_HOLD keeps the T113 powered. */
+static int restart_held(int fd)
+{
+    uint16_t reply;
+    int line = hold_high(), saved;
+    if (line < 0)
+        return -1;
+    if (stc_request(fd, CMD_RESTART, RESTART_HELD, &reply) < 0) {
+        saved = errno;
+        hold_release(line);
+        errno = saved;
+        return -1;
+    }
+    if (wait_takeover(fd, 0) < 0)
+        return -1; /* Interrupted: exiting drops the line handle. */
+    return hold_release(line);
+}
+
+/** @brief The STC stopped answering. Hold the T113 rails before its own
+ *  watchdog (about 6.8 s) resets it and floats the outputs, then hand back. */
+static void rescue(void)
+{
+    uint16_t reply;
+    int lock, fd, line;
+    lock = lock_stc(LOCK_WAIT_MS);
+    if (lock < 0)
+        return;
+    fd = open_stc();
+    if (fd < 0)
+        goto unlock;
+    /* One lost frame is not a dead STC. */
+    if (stc_request(fd, CMD_STATUS, 0, &reply) == 0 || errno != ETIMEDOUT)
+        goto close;
+    line = hold_high();
+    if (line < 0) {
+        perror("STC8 silent, UPDATE_HOLD unavailable");
+        goto close;
+    }
+    fprintf(stderr, "STC8 silent; UPDATE_HOLD high until it restarts.\n");
+    if (wait_takeover(fd, 1) == 0) {
+        if (hold_release(line) < 0)
+            perror("UPDATE_HOLD release");
+        else
+            fprintf(stderr, "STC8 drives the rails again; UPDATE_HOLD released.\n");
+    }
+close:
+    close_stc(fd);
+unlock:
+    close(lock);
 }
 
 /** @brief Check for a writable durable mount after the init shutdown actions. */
@@ -392,8 +499,9 @@ int main(int argc, char **argv)
         return heartbeat();
     if (!((argc == 2 && (!strcmp(argv[1], "status") || !strcmp(argv[1], "late-poweroff") ||
                          !strcmp(argv[1], "restart"))) ||
+          (argc == 3 && !strcmp(argv[1], "restart") && !strcmp(argv[2], "--power-cycle")) ||
           (argc == 4 && !strcmp(argv[1], "update") && !strcmp(argv[2], "--hold-wired")))) {
-        fprintf(stderr, "Usage: %s status | heartbeat | restart | late-poweroff | "
+        fprintf(stderr, "Usage: %s status | heartbeat | restart [--power-cycle] | late-poweroff | "
                 "update --hold-wired IMAGE.bin\n", argv[0]);
         return 2;
     }
@@ -411,12 +519,20 @@ int main(int argc, char **argv)
         result = update(fd, argv[3]);
     } else if (!strcmp(argv[1], "late-poweroff")) {
         result = late_poweroff(fd);
-    } else if (!strcmp(argv[1], "restart")) {
+    } else if (!strcmp(argv[1], "restart") && argc == 3) {
         /* The STC cuts the rails at once; flush what we can first. */
         sync();
-        result = stc_request(fd, CMD_RESTART, 0, &status);
+        result = stc_request(fd, CMD_RESTART, RESTART_POWER_CYCLE, &status);
         if (!result)
             printf("STC8 is cutting power and restarting; the board powers on in about 1 s.\n");
+    } else if (!strcmp(argv[1], "restart")) {
+        struct sigaction action = { .sa_handler = request_stop };
+        sigemptyset(&action.sa_mask);
+        sigaction(SIGINT, &action, NULL);
+        sigaction(SIGTERM, &action, NULL);
+        result = restart_held(fd);
+        if (!result)
+            printf("STC8 restarted; UPDATE_HOLD kept the T113 powered.\n");
     } else {
         result = stc_request(fd, CMD_VERSION, 0, &version) ||
             stc_request(fd, CMD_STATUS, 0, &status);

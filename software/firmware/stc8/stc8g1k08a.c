@@ -74,7 +74,7 @@ __sbit __at(0xcd) PD_EN;
 #define WDT_FLAG   0x80
 #define WDT_ENABLE 0x20
 #define WDT_CLEAR  0x10
-#define WDT_PS_DIV8 0x02
+#define WDT_PS_DIV32 0x04
 
 #if SYS_HZ * TICK_MS % 1000 || SYS_HZ % (4 * BAUD)
 #error Timer reload values must be integral
@@ -292,8 +292,10 @@ void main(void)
     PCON &= (uint8_t)~PCON_POF;
     tx_sent = FRAME_SIZE + 1;
     peripherals();
-    /* Start WDT, clear its counter and WDT_FLAG, 12 × 32768 × 8 / SYS_HZ ≈ 1.71 s. */
-    WDT_CONTR = WDT_ENABLE | WDT_CLEAR | WDT_PS_DIV8;
+    /* Start WDT, clear its counter and WDT_FLAG, 12 × 32768 × 32 / SYS_HZ ≈ 6.83 s.
+     * The T113 needs that long to notice a silent STC and raise UPDATE_HOLD
+     * before the reset floats the outputs. */
+    WDT_CONTR = WDT_ENABLE | WDT_CLEAR | WDT_PS_DIV32;
     power_init(0, cause);
     /* The power-on journal scan gives the ADC more than its startup settling time. */
     ADC_CONTR = ADC_POWER | ADC_START | ADC_KEY;

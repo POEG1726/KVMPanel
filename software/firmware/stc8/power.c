@@ -11,7 +11,7 @@
 
 #define TICKS(ms) ((ms) / TICK_MS)
 
-enum { OFF, STARTING, RUNNING, WAIT_OFF, ARMED_OFF, COMMIT_OFF, WAIT_ISP };
+enum { OFF, STARTING, RUNNING, WAIT_OFF, ARMED_OFF, COMMIT_OFF, WAIT_ISP, WAIT_RESET };
 enum { KEY_OTHER, KEY_IDLE, KEY_BOTH };
 
 static uint8_t state, outputs, want_flag, flash_error, save_pending, save_failures;
@@ -129,7 +129,7 @@ static void keys(uint16_t now, uint16_t adc, uint8_t fresh)
     next = fresh ? classify((filtered + 2) / 4, stable) : KEY_OTHER;
     if (observed != next)
         next = KEY_OTHER;
-    if (state == WAIT_ISP)
+    if (state == WAIT_ISP || state == WAIT_RESET)
         return;
     if (state == OFF && short_ok && (observed == KEY_BOTH ||
                                     (uint16_t)(now - down_at) > TICKS(SHORT_MAX_MS)))
@@ -200,6 +200,8 @@ void power_tick(uint16_t now, uint16_t adc, uint8_t fresh)
         }
     } else if (state == WAIT_ISP && reached(now, isp_at)) {
         board_enter_isp();
+    } else if (state == WAIT_RESET && reached(now, isp_at)) {
+        board_reset();
     }
 }
 
@@ -271,8 +273,16 @@ uint8_t power_command(uint8_t command, uint16_t value, uint16_t now)
         return 1;
     case CMD_RESTART:
         /* The reset recovers power only from a durable flag of one. */
-        if (state != RUNNING || !journal_flag() || save_pending || flash_error)
+        if (state != RUNNING || !journal_flag() || save_pending || flash_error ||
+            value > RESTART_HELD)
             return 0;
+        if (value == RESTART_HELD) {
+            /* UPDATE_HOLD keeps the rails; reset once the reply has been sent. */
+            gesture = short_ok = armed = hb_armed = 0;
+            isp_at = now + TICKS(50);
+            state = WAIT_RESET;
+            return 1;
+        }
         stop(now, 0);
         reset_pending = 1;
         return 1;

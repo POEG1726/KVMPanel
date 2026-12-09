@@ -317,7 +317,8 @@ static void restart(void)
     beat(10);
     before = writes;
     events_used = 0;
-    assert(power_command(CMD_RESTART, 0, now));
+    assert(!power_command(CMD_RESTART, RESTART_HELD + 1, now));
+    assert(power_command(CMD_RESTART, RESTART_POWER_CYCLE, now));
     assert(!levels[OUT_MAIN] && !levels[OUT_PD] && levels[OUT_RESET]);
     assert(events[0] == ((OUT_RESET << 1) | 1));
     expect_reply(power_heartbeat_reply(), CAUSE_NONE, 0);
@@ -327,6 +328,23 @@ static void restart(void)
     run(TICK_MS, IDLE);
     assert(reset_calls == 1 && !levels[OUT_MAIN]);
     assert(journal_flag() && writes == before);
+    boot_as(CAUSE_STC_RESET);
+    run(DISCHARGE_MS, IDLE);
+    running();
+    expect_reply(power_heartbeat_reply(), CAUSE_STC_RESET, 0);
+
+    /* Held restart: the outputs stay as they are and the reset follows the reply. */
+    beat(10);
+    before = writes;
+    events_used = 0;
+    assert(power_command(CMD_RESTART, RESTART_HELD, now));
+    expect_reply(power_heartbeat_reply(), CAUSE_STC_RESET, 0);
+    assert(!power_command(CMD_RESTART, RESTART_HELD, now));
+    assert(!power_command(CMD_HEARTBEAT, 10, now) || !(power_heartbeat_reply() & (HB_ARMED << 8)));
+    run(45, BOTH); /* Keys are ignored while the reset is pending. */
+    assert(!reset_calls && !events_used);
+    run(5, BOTH);
+    assert(reset_calls == 1 && !events_used && writes == before && journal_flag());
     boot_as(CAUSE_STC_RESET);
     run(DISCHARGE_MS, IDLE);
     running();
