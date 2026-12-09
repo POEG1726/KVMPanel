@@ -107,6 +107,8 @@
 
 ## TODO
 
+- **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
+
 - **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny 检测 + small 识别的峰值内存、延迟、准确率和对 MJPEG 的影响（WSL 单线程每张 1.47 s，两核 A7 预计慢一个数量级以上；太慢时改为只识别变化区域或指定区域），再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
 
 
