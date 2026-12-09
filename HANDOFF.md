@@ -2,6 +2,16 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## STC8 与 T113 系统心跳（固件 1.4）
+
+核对日期 2026-12-09。
+
+- 用户要求：只做系统级心跳并且双向，T113 卡死时 STC 直接断电重启，超时 10 s，由专用小服务发送；应用异常由 systemd 重启应用。STC 新增 `CMD_HEARTBEAT`（8）和 `CMD_RESTART`（9），版本 0x0104。T113 侧在 `kvmpanel-stc-power` 中新增 `heartbeat` 和 `restart` 子命令；Debian 新增 `kvmpanel-stc-heartbeat.service` 并在构建镜像时启用。Buildroot 没有加 init 脚本。
+- 已验证（离线）：SDCC 构建 6472 B / 7936 B，栈 146 B；`make test` 通过新增的心跳和重启测试；伪终端模拟 STC 时服务收发、锁共享和 SIGTERM 解除正常；ARM 交叉编译无警告。没有实板，没有重建 Debian 镜像，也没有在 QEMU 中跑服务。
+- 结论：STC8G1K08A 没有温度传感器，IO 也已用满。T113 THS 已由 kvmd 每 1 s 读取（`soc_temp_c`），降频和告警等措施以后再定。
+- 剩余：实板烧录 1.4 后测冻结 T113 10 s 后的断电重启、`restart`、三种复位原因，以及关机和重启时的解除。需要时让 kvmd 或副屏显示上电原因（目前只写服务日志）。T113 无法硬件复位 STC，下一版可考虑加 STC_5V 开关。
+- 接手入口：[系统心跳](software/firmware/stc8/README.md#系统心跳与互相重启)、`software/os/buildroot/package/kvmpanel-stc-power/main.c`。
+
 ## PCB2 2026-12-09 原理图同步（MIPI 反向座与面板、触摸引脚）
 
 核对日期 2026-12-09。
@@ -43,13 +53,3 @@
 - 注意：kvmd 的 schema 不允许多余字段，上位机和板端要一起更新。
 - 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过（唤醒弹窗也只用夹具看过，真实 idle-sleep 唤醒待看），卸载模型时用 `local_llm_test.exe --live` 核对。
 - 接手入口：[上位机卡片](software/app/host/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
-
-## MCP OCR 资源对比
-
-核对日期 2026-12-07。
-
-- 脚本和结果在 `software/ocr-bench/`（66ae0f6；HiFi4 测速 `fc32933`），用法和数据见 [对比说明](software/ocr-bench/README.md)。模型用 `fetch.sh models` 下载到 WSL `~/work/KVMPanel/upstream/ppocrv6`，环境用 `fetch.sh venv`（uv，WSL 没有 python3-venv）。
-- 已验证（WSL，ONNX Runtime 单线程）：关内存池、检测长边 960 时峰值 tiny 229 MB、tiny → small 级联 279 MB、tiny 检测 + small 识别 287 MB、small 318 MB、medium 513 MB（含约 63 MB 的 Python 和运行时）；medium 比 tiny 慢 20 倍以上。准确率（`score.py`，字符 3 元组 F1）：tiny 95.3、级联 95.8、tiny 检测 + small 识别 97.3、small 97.7、medium 97.2。内存主要花在检测激活上，开内存池或用原始分辨率会翻倍。
-- HiFi4 int8 单层实测（`layers.py` 列层并与 `count.py` 总数一致，`hifi4/xcc-ocr.sh build`、`run ideal`、`run ddr 60`，`hifi4/estimate.py` 外推）：nnlib `sym8sxasym8s` 内核在 tiny 检测上约 2.4 乘加/周期（理想）、1.3（DDR-60），一整屏约 6 s 到 11 s，比旧的 4 乘加/周期粗估慢约一倍；没算激活等非乘加算子，也没真的量化模型。
-- 结论：选定 tiny 检测 + small 识别（检测长边 960，不开内存池）。按置信度的级联几乎不提高准确率，不用。HiFi4 上 tiny 一整屏约 10 s 量级，small 识别再慢约 6 倍，OCR 留在 A7。
-- 下一步：在 T113 上选 armhf 推理框架实测，再另起 MCP `screen_text` 设计；不需要实板的是改进级联触发条件。两项都在 [软件进度 TODO](docs/software-progress.md#todo)。

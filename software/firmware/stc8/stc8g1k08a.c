@@ -70,6 +70,8 @@ __sbit __at(0xcd) PD_EN;
 #define ADC_DONE  0x20
 #define ADC_KEY   2
 
+#define PCON_POF   0x10
+#define WDT_FLAG   0x80
 #define WDT_ENABLE 0x20
 #define WDT_CLEAR  0x10
 #define WDT_PS_DIV8 0x02
@@ -213,6 +215,13 @@ void board_enter_isp(void)
     IAP_CONTR = 0x60;
 }
 
+/** @brief Software reset into the application (SWRST without SWBS). */
+void board_reset(void)
+{
+    EA = 0;
+    IAP_CONTR = 0x20;
+}
+
 /** @brief Take the latest 10-bit result and immediately restart ADC2. */
 static void adc_service(void)
 {
@@ -262,6 +271,8 @@ static void uart_service(uint16_t now)
         value = STC_APP_VERSION;
     else if (!power_command(cmd, value, now))
         rx[2] = REJECT;
+    else if (cmd == CMD_HEARTBEAT)
+        value = power_heartbeat_reply();
     rx[2] |= REPLY;
     stc_set_value(rx, value);
     for (byte = 0; byte < FRAME_SIZE; ++byte)
@@ -274,11 +285,16 @@ static void uart_service(uint16_t now)
 void main(void)
 {
     uint16_t now, previous = 0;
+    /* STC8G §6.5.1 and §6.2.1: POF marks a power-on, WDT_FLAG a watchdog reset.
+     * Both stay set until software clears them. */
+    uint8_t cause = (PCON & PCON_POF) ? CAUSE_STC_POWER :
+        (WDT_CONTR & WDT_FLAG) ? CAUSE_STC_WATCHDOG : CAUSE_STC_RESET;
+    PCON &= (uint8_t)~PCON_POF;
     tx_sent = FRAME_SIZE + 1;
     peripherals();
-    /* STC8G §6.2.1: start WDT and clear its counter, 12 × 32768 × 8 / SYS_HZ ≈ 1.71 s. */
+    /* Start WDT, clear its counter and WDT_FLAG, 12 × 32768 × 8 / SYS_HZ ≈ 1.71 s. */
     WDT_CONTR = WDT_ENABLE | WDT_CLEAR | WDT_PS_DIV8;
-    power_init(0);
+    power_init(0, cause);
     /* The power-on journal scan gives the ADC more than its startup settling time. */
     ADC_CONTR = ADC_POWER | ADC_START | ADC_KEY;
     TCON = 0x50; /* Run Timer 0 and Timer 1. */

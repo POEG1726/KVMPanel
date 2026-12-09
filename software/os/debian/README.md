@@ -32,7 +32,7 @@ UART0 通过 CH343K 接电脑。SD 的 SPL、U-Boot、Linux 调试控制台使�
 
 `systemctl status kvmd` 查看服务。其启动入口沿用应用升级和回滚逻辑。网页上的 DHCP、静态 IPv4 和 DNS 设置会更新 systemd-networkd 的 `20-eth0.network`。Debian 的 `gpiod` 2.x 可用于交互操作，`kvmd` 的服务路径优先查找私有的 1.x `gpioget` 和 `gpioset`，支持本项目既有的 GPIO 命令。SSH 和 mDNS 由 `kvmd` 根据保存的设置开关。 [networkctl](https://manpages.debian.org/trixie/systemd/networkctl.1.en.html)
 
-正常关机执行 `systemctl --check-inhibitors=yes poweroff`。systemd 停止服务并清理存储后，STC8 helper 检查可写挂载和 swap，再请求 STC8 进入待断电状态，最后由内核经 UART2 发断电帧。重启不走这个路径。在线升级沿用 `--hold-wired` 并持有 systemd 的关机阻止锁，使用条件见 [STC8 说明](../../firmware/stc8/README.md#在线升级)。 [systemd-shutdown](https://www.freedesktop.org/software/systemd/man/latest/systemd-shutdown.html)
+正常关机执行 `systemctl --check-inhibitors=yes poweroff`。systemd 停止服务并清理存储后，STC8 helper 检查可写挂载和 swap，再请求 STC8 进入待断电状态，最后由内核经 UART2 发断电帧。重启不走这个路径。在线升级沿用 `--hold-wired` 并持有 systemd 的关机阻止锁，使用条件见 [STC8 说明](../../firmware/stc8/README.md#在线升级)。 `kvmpanel-stc-heartbeat.service` 每 1 s 向 STC 发系统心跳。超过 10 s 未收到时，STC 断电重启整板；服务停止时会先解除。详见 [系统心跳](../../firmware/stc8/README.md#系统心跳与互相重启)。 [systemd-shutdown](https://www.freedesktop.org/software/systemd/man/latest/systemd-shutdown.html)
 
 遇到 SD 启动问题，可按 [FEL 恢复](../u-boot/README.md#加载到内存)先验证 DDR 和内核。若 U-Boot 和 Linux 已可通过 FEL 运行，可加载默认 High Speed DTB，指定 `root=PARTUUID=<卡上第一分区的 PARTUUID> rootwait ro` 来验证 Debian 根分区。
 

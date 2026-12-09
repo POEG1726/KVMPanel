@@ -14,6 +14,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "protocol.h"
@@ -22,6 +23,11 @@
 #define HOLD_OFFSET 203  /* T113 PG11/D4: bank G starts at 192. */
 #define PIO_LABEL "2000000.pinctrl"
 #define IMAGE_SIZE (STC_IMAGE_END + 6)
+#define HB_PERIOD_MS 1000
+#define HB_TIMEOUT_S 10
+#define LOCK_WAIT_MS 2000
+
+static volatile sig_atomic_t stopping;
 
 /** @brief Open the board UART and exclude other tty users. */
 static int claim_uart(int fd)
@@ -29,6 +35,130 @@ static int claim_uart(int fd)
     if (ioctl(fd, TIOCEXCL) < 0)
         return -1;
     return stc_serial_mode(fd, B9600, 0);
+}
+
+/** @brief Take the shared STC lock, retrying for up to wait_ms. */
+static int lock_stc(int wait_ms)
+{
+    struct timespec pause = { 0, 20 * 1000000L };
+    int lock = open(STC_LOCK, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+    int saved;
+    if (lock < 0)
+        return -1;
+    for (;;) {
+        if (flock(lock, LOCK_EX | LOCK_NB) == 0)
+            return lock;
+        if (errno != EWOULDBLOCK || wait_ms <= 0)
+            break;
+        nanosleep(&pause, NULL);
+        wait_ms -= 20;
+    }
+    saved = errno;
+    close(lock);
+    errno = saved;
+    return -1;
+}
+
+/** @brief Open and claim the UART after the lock is held. */
+static int open_stc(void)
+{
+    int saved, fd = open(STC_TTY, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    if (claim_uart(fd) < 0) {
+        saved = errno;
+        close(fd);
+        errno = saved;
+        return -1;
+    }
+    return fd;
+}
+
+/** @brief Drop exclusivity before closing so the next tool can open the UART. */
+static void close_stc(int fd)
+{
+    ioctl(fd, TIOCNXCL);
+    close(fd);
+}
+
+/** @brief One locked request. The UART stays closed between requests so other
+ *  tools only wait for the lock. */
+static int exchange(uint8_t cmd, uint16_t value, uint16_t *reply, int wait_ms)
+{
+    int lock, fd, result, saved;
+    lock = lock_stc(wait_ms);
+    if (lock < 0)
+        return -1;
+    fd = open_stc();
+    result = fd < 0 ? -1 : stc_request(fd, cmd, value, reply);
+    saved = errno;
+    if (fd >= 0)
+        close_stc(fd);
+    close(lock);
+    errno = saved;
+    return result;
+}
+
+static const char *cause_name(unsigned int cause)
+{
+    static const char *const names[] = {
+        "none", "button", "stc-power-on", "stc-watchdog", "stc-reset", "heartbeat-timeout"
+    };
+    return cause < sizeof(names) / sizeof(names[0]) ? names[cause] : "unknown";
+}
+
+static void request_stop(int signum)
+{
+    (void)signum;
+    stopping = 1;
+}
+
+/** @brief Beat every second until SIGTERM, then disarm the STC. */
+static int heartbeat(void)
+{
+    struct sigaction action = { .sa_handler = request_stop };
+    struct timespec next, now;
+    unsigned long failures = 0;
+    int last = -1, high;
+    uint16_t reply;
+    sigemptyset(&action.sa_mask);
+    sigaction(SIGTERM, &action, NULL);
+    sigaction(SIGINT, &action, NULL);
+    sigaction(SIGHUP, &action, NULL);
+    signal(SIGPIPE, SIG_IGN);
+    clock_gettime(CLOCK_MONOTONIC, &next);
+    while (!stopping) {
+        if (exchange(CMD_HEARTBEAT, HB_TIMEOUT_S, &reply, 0) == 0) {
+            high = reply >> 8;
+            if (failures)
+                fprintf(stderr, "STC8 heartbeat answered again after %lu failures.\n",
+                        failures);
+            if (high != last)
+                fprintf(stderr, "STC8 heartbeat %s, %u s timeout, rails on because: %s\n",
+                        high & HB_ARMED ? "armed" : "not armed", HB_TIMEOUT_S,
+                        cause_name(high & HB_CAUSE_MASK));
+            last = high;
+            failures = 0;
+        } else if (errno != EWOULDBLOCK) {
+            /* Another tool holding the lock only skips a beat. */
+            if (++failures == 1 || failures % 60 == 0)
+                fprintf(stderr, "STC8 heartbeat failed %lu times: %s\n", failures,
+                        strerror(errno));
+        }
+        next.tv_sec += HB_PERIOD_MS / 1000;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (now.tv_sec > next.tv_sec + 1)
+            next = now; /* Do not burst after a long stall. */
+        while (!stopping &&
+               clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR)
+            ;
+    }
+    if (exchange(CMD_HEARTBEAT, 0, &reply, LOCK_WAIT_MS) < 0) {
+        perror("STC8 heartbeat disarm");
+        return 1;
+    }
+    fprintf(stderr, "STC8 heartbeat disarmed.\n");
+    return 0;
 }
 
 /** @brief Request UPDATE_HOLD high atomically and return its line handle. */
@@ -210,6 +340,9 @@ static int update(int fd, const char *path)
         errno = EBUSY;
         return -1;
     }
+    /* Firmware before 1.4 rejects this; the updater holds the lock, so the
+     * heartbeat service cannot beat during the update. */
+    stc_request(fd, CMD_HEARTBEAT, 0, &status);
     fprintf(stderr, "10-second forced shutdown is suspended during ISP. "
             "Keep T113 running while UPDATE_HOLD is asserted.\n");
     sigemptyset(&signals);
@@ -255,19 +388,22 @@ int main(int argc, char **argv)
         perror(argv[1]);
         return 1;
     }
-    if (!((argc == 2 && (!strcmp(argv[1], "status") || !strcmp(argv[1], "late-poweroff"))) ||
+    if (argc == 2 && !strcmp(argv[1], "heartbeat"))
+        return heartbeat();
+    if (!((argc == 2 && (!strcmp(argv[1], "status") || !strcmp(argv[1], "late-poweroff") ||
+                         !strcmp(argv[1], "restart"))) ||
           (argc == 4 && !strcmp(argv[1], "update") && !strcmp(argv[2], "--hold-wired")))) {
-        fprintf(stderr, "Usage: %s status | late-poweroff | update --hold-wired IMAGE.bin\n",
-                argv[0]);
+        fprintf(stderr, "Usage: %s status | heartbeat | restart | late-poweroff | "
+                "update --hold-wired IMAGE.bin\n", argv[0]);
         return 2;
     }
-    lock = open(STC_LOCK, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) < 0) {
+    lock = lock_stc(LOCK_WAIT_MS);
+    if (lock < 0) {
         perror("STC power lock");
         return 1;
     }
-    fd = open(STC_TTY, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0 || claim_uart(fd) < 0) {
+    fd = open_stc();
+    if (fd < 0) {
         perror(STC_TTY);
         return 1;
     }
@@ -275,6 +411,12 @@ int main(int argc, char **argv)
         result = update(fd, argv[3]);
     } else if (!strcmp(argv[1], "late-poweroff")) {
         result = late_poweroff(fd);
+    } else if (!strcmp(argv[1], "restart")) {
+        /* The STC cuts the rails at once; flush what we can first. */
+        sync();
+        result = stc_request(fd, CMD_RESTART, 0, &status);
+        if (!result)
+            printf("STC8 is cutting power and restarting; the board powers on in about 1 s.\n");
     } else {
         result = stc_request(fd, CMD_VERSION, 0, &version) ||
             stc_request(fd, CMD_STATUS, 0, &status);
@@ -288,7 +430,7 @@ int main(int argc, char **argv)
     }
     if (result)
         perror("STC power");
-    close(fd);
+    close_stc(fd);
     close(lock);
     return result ? 1 : 0;
 }

@@ -11,8 +11,12 @@
 #include <stdint.h>
 #include <termios.h>
 
+#ifndef STC_TTY
 #define STC_TTY "/dev/ttyS2"
+#endif
+#ifndef STC_LOCK
 #define STC_LOCK "/run/lock/kvmpanel-stc-power"
+#endif
 
 /** @brief Set raw 8N1 or 8E1, without changing UART ownership. */
 int stc_serial_mode(int fd, speed_t speed, int parity);

@@ -11,8 +11,9 @@
 
 enum { OUT_RESET, OUT_MAIN, OUT_PD };
 
-/** @brief Recover the flag after the HAL has applied safe GPIO levels. */
-void power_init(uint16_t now);
+/** @brief Recover the flag after the HAL has applied safe GPIO levels.
+ *  @param cause CAUSE_STC_* for this STC reset, reported if the flag restores power. */
+void power_init(uint16_t now, uint8_t cause);
 
 /** @brief Run power sequencing and sample processing on the monotonic 5 ms clock. */
 void power_tick(uint16_t now, uint16_t adc, uint8_t fresh);
@@ -25,6 +26,9 @@ uint8_t power_command(uint8_t command, uint16_t value, uint16_t now);
 
 /** @brief Read the current driven levels and persistent flag status. */
 uint8_t power_status(void);
+
+/** @brief Build the CMD_HEARTBEAT reply value: status low, HB_* high. */
+uint16_t power_heartbeat_reply(void);
 
 /** @brief Drive a board output. OUT_RESET asserts reset when high. */
 void board_output(uint8_t output, uint8_t high);
@@ -40,6 +44,9 @@ uint8_t board_flash_erase(uint16_t address);
 
 /** @brief Reset into the factory ISP monitor. */
 void board_enter_isp(void);
+
+/** @brief Software-reset the STC into its own application. */
+void board_reset(void);
 
 /** @brief Check the P5.4 reset-pin option. */
 uint8_t board_isp_allowed(void);

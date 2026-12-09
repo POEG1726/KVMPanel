@@ -1,0 +1,14 @@
+[Unit]
+Description=KVMPanel STC8 system heartbeat
+ConditionPathExists=/dev/ttyS2
+
+[Service]
+# Beats every second. Stopping (shutdown, reboot, systemctl stop) disarms the
+# STC first; a hang longer than 10 s makes the STC power-cycle the board.
+ExecStart=/usr/libexec/kvmpanel/stc-power heartbeat
+Restart=always
+RestartSec=1s
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

@@ -144,6 +144,7 @@ install -Dm0644 "$files/eth0.network" "$root/etc/systemd/network/20-eth0.network
 install -m 0644 "$files/"*.service "$root/etc/systemd/system/"
 systemctl --root="$root" enable kvmd.service systemd-networkd.service systemd-resolved.service
 systemctl --root="$root" enable kvmpanel-grow-data.service kvmpanel-confirm-system.service
+systemctl --root="$root" enable kvmpanel-stc-heartbeat.service
 install -d "$root/etc/systemd/system/kvmd.service.d"
 printf '[Unit]\nRequires=kvmpanel-app-slot.service\nAfter=kvmpanel-app-slot.service\n' > "$root/etc/systemd/system/kvmd.service.d/app-slot.conf"
 if [[ -n $dashboard ]]; then

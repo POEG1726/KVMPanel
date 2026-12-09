@@ -23,7 +23,9 @@ enum {
     CMD_OFF_READY,
     CMD_CANCEL_OFF,
     CMD_ENTER_ISP,
-    CMD_ARM_OFF
+    CMD_ARM_OFF,
+    CMD_HEARTBEAT, /* value: timeout in seconds, 0 disarms. Reply: see HB_*. */
+    CMD_RESTART    /* Cut the rails, then software-reset the STC and power on again. */
 };
 
 enum {
@@ -37,8 +39,23 @@ enum {
     STATUS_ISP_ALLOWED = 128
 };
 
+/* CMD_HEARTBEAT reply: low byte is the status above, high byte below. */
+#define HB_ARMED      0x80
+#define HB_CAUSE_MASK 0x07
+#define HB_MAX_S      60
+
+/* Why the rails are on. The STC keeps this in RAM until the next power-off. */
+enum {
+    CAUSE_NONE,
+    CAUSE_BUTTON,       /* Dual-key short press. */
+    CAUSE_STC_POWER,    /* STC power-on restored power_flag=1. */
+    CAUSE_STC_WATCHDOG, /* STC hardware watchdog reset restored power_flag=1. */
+    CAUSE_STC_RESET,    /* Other STC reset (CMD_RESTART, ISP exit) restored power_flag=1. */
+    CAUSE_HEARTBEAT     /* The T113 heartbeat timed out and the STC power-cycled it. */
+};
+
 #define STATUS_TAKEOVER (STATUS_MAIN | STATUS_PD | STATUS_RESET_RELEASED | STATUS_FLAG)
-#define STC_APP_VERSION 0x0103
+#define STC_APP_VERSION 0x0104
 #define STC_IMAGE_END   0x1f00
 
 /** @brief Update the CRC-8/ATM accumulator with one byte. */

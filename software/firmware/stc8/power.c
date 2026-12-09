@@ -16,8 +16,8 @@ enum { KEY_OTHER, KEY_IDLE, KEY_BOTH };
 
 static uint8_t state, outputs, want_flag, flash_error, save_pending, save_failures;
 static uint8_t observed, stable, filtered_valid, armed, gesture, short_ok, discharging;
-static uint8_t restore_pending;
-static uint16_t started, pd_at, off_at, isp_at, retry_at;
+static uint8_t restore_pending, restore_cause, reset_pending, cause, hb_armed;
+static uint16_t started, pd_at, off_at, isp_at, retry_at, hb_at, hb_ticks;
 static uint16_t filtered, raw_down_at, down_at;
 
 /** @brief Compare a 16-bit tick deadline over intervals less than half a wrap. */
@@ -47,9 +47,10 @@ static void save_flag(uint8_t value, uint16_t now)
     retry_at = now;
 }
 
-/** @brief Start the rails with reset held. */
-static void start(uint16_t now)
+/** @brief Start the rails with reset held and remember why. */
+static void start(uint16_t now, uint8_t why)
 {
+    cause = why;
     drive(OUT_RESET, 1);
     drive(OUT_MAIN, 1);
     state = STARTING;
@@ -71,14 +72,17 @@ static void stop(uint16_t now, uint8_t force)
     discharging = 1;
     if (force)
         save_flag(0, now);
-    armed = gesture = short_ok = 0;
+    armed = gesture = short_ok = hb_armed = 0;
+    cause = CAUSE_NONE;
 }
 
 /** @brief Recover only after the HAL has initialized all three output latches. */
-void power_init(uint16_t now)
+void power_init(uint16_t now, uint8_t why)
 {
     state = OFF;
-    outputs = armed = gesture = short_ok = 0;
+    outputs = armed = gesture = short_ok = hb_armed = reset_pending = 0;
+    cause = CAUSE_NONE;
+    restore_cause = why;
     observed = stable = KEY_OTHER;
     filtered_valid = save_pending = discharging = 0;
     flash_error = !journal_init();
@@ -153,7 +157,7 @@ static void keys(uint16_t now, uint16_t adc, uint8_t fresh)
     }
     if (next == KEY_IDLE) {
         if (state == OFF && short_ok && !discharging && !save_pending)
-            start(now);
+            start(now, CAUSE_BUTTON);
         armed = 1;
         short_ok = 0;
     }
@@ -164,11 +168,24 @@ void power_tick(uint16_t now, uint16_t adc, uint8_t fresh)
 {
     if (discharging && reached(now, off_at)) {
         discharging = 0;
-        if (restore_pending) {
+        if (reset_pending) {
+            reset_pending = 0;
+            board_reset();
+        } else if (restore_pending) {
             restore_pending = 0;
             gesture = short_ok = 0;
-            start(now);
+            start(now, restore_cause);
         }
+    }
+    /* Only a running T113 can be supervised; any other state disarms. */
+    if (state != RUNNING) {
+        hb_armed = 0;
+    } else if (hb_armed && reached(now, hb_at + hb_ticks)) {
+        /* Linux stopped answering: cut the rails without touching the
+         * durable flag, then power on again after the discharge wait. */
+        stop(now, 0);
+        restore_pending = 1;
+        restore_cause = CAUSE_HEARTBEAT;
     }
     keys(now, adc, fresh);
     if (state == STARTING) {
@@ -215,6 +232,7 @@ uint8_t power_command(uint8_t command, uint16_t value, uint16_t now)
     case CMD_PREPARE_OFF:
         if (state != RUNNING && state != WAIT_OFF)
             return 0;
+        hb_armed = 0;
         state = WAIT_OFF;
         return 1;
     case CMD_CANCEL_OFF:
@@ -240,9 +258,23 @@ uint8_t power_command(uint8_t command, uint16_t value, uint16_t now)
             save_pending || flash_error || value < ISP_MIN_MS || value > ISP_MAX_MS ||
             value % TICK_MS)
             return 0;
-        gesture = short_ok = armed = 0;
+        gesture = short_ok = armed = hb_armed = 0;
         isp_at = now + TICKS(value);
         state = WAIT_ISP;
+        return 1;
+    case CMD_HEARTBEAT:
+        if (value > HB_MAX_S)
+            return 0;
+        hb_armed = value && state == RUNNING;
+        hb_ticks = value * (uint16_t)(1000 / TICK_MS);
+        hb_at = now;
+        return 1;
+    case CMD_RESTART:
+        /* The reset recovers power only from a durable flag of one. */
+        if (state != RUNNING || !journal_flag() || save_pending || flash_error)
+            return 0;
+        stop(now, 0);
+        reset_pending = 1;
         return 1;
     default:
         return 0;
@@ -264,4 +296,13 @@ uint8_t power_status(void)
     if (board_isp_allowed())
         status |= STATUS_ISP_ALLOWED;
     return status;
+}
+
+/** @brief Report the status plus whether the heartbeat is armed and why power is on. */
+uint16_t power_heartbeat_reply(void)
+{
+    uint8_t high = cause;
+    if (hb_armed)
+        high |= HB_ARMED;
+    return power_status() | ((uint16_t)high << 8);
 }
