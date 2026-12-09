@@ -1021,7 +1021,7 @@
                 "N17": {
                     "name": "PD14",
                     "number": "N17",
-                    "net": "DISP_RST",
+                    "net": "DISP_TE",
                     "pinClass": "",
                     "pinDifferentialPairClass": "",
                     "props": {
@@ -1031,7 +1031,7 @@
                 "N16": {
                     "name": "PD15",
                     "number": "N16",
-                    "net": "TOUCH_IT",
+                    "net": "TOUCH_RST",
                     "pinClass": "",
                     "pinDifferentialPairClass": "",
                     "props": {
@@ -1061,7 +1061,7 @@
                 "M19": {
                     "name": "PD18",
                     "number": "M19",
-                    "net": "DISP_TE",
+                    "net": "TOUCH_IT",
                     "pinClass": "",
                     "pinDifferentialPairClass": "",
                     "props": {
@@ -1071,7 +1071,7 @@
                 "M18": {
                     "name": "PD19",
                     "number": "M18",
-                    "net": "TOUCH_RST",
+                    "net": "DISP_RST",
                     "pinClass": "",
                     "pinDifferentialPairClass": "",
                     "props": {
@@ -4717,26 +4717,26 @@
                 "PCB Layer": "Default",
                 "Symbol": "4c0ecb750c2e056d",
                 "Designator": "R8",
-                "LCSC Part Name": "厚膜电阻 240Ω ±1% 62.5mW",
-                "Manufacturer": "YAGEO(国巨)",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Extended Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/RC0402FR-07240RL/115999.html",
-                "Supplier": "LCSC",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08|0819f05c4eef4c71ace90d822a990e87",
                 "3D Model Title": "R0603",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
-                "Type": "厚膜电阻",
                 "Value": "240Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Overload Voltage (Max)": "",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature Range": "",
-                "Description": "电阻类型:厚膜电阻;阻值:240Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
                 "Reuse Block": "",
                 "Group ID": "",
                 "Channel ID": "$3I68",
+                "Operating Temperature Range": "",
+                "Overload Voltage (Max)": "",
+                "Supplier Footprint": "0402",
+                "Description": "电阻类型:厚膜电阻;阻值:240Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/RC0402FR-07240RL/115999.html",
+                "JLCPCB Part Class": "Extended Part",
+                "LCSC Part Name": "厚膜电阻 240Ω ±1% 62.5mW",
+                "Supplier": "LCSC",
+                "Manufacturer": "YAGEO(国巨)",
                 "Name": "={Value}",
                 "Supplier Part": "C114755",
                 "Manufacturer Part": "RC0402FR-07240RL",
@@ -4902,25 +4902,25 @@
                 "PCB Layer": "Default",
                 "Symbol": "8f8ec2670bfb6956",
                 "Designator": "C36",
-                "LCSC Part Name": "10uF ±20% 10V",
-                "Supplier Part": "C315248",
                 "Manufacturer": "SAMSUNG(三星)",
-                "Manufacturer Part": "CL05A106MP5NUNC",
                 "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Extended Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/CL05A106MP5NUNC/297154.html",
                 "Supplier": "LCSC",
                 "3D Model": "36a51122f27c49738f86b3bfa98863e0|0819f05c4eef4c71ace90d822a990e87",
                 "3D Model Title": "C0402_L1.0-W0.5-H0.5",
                 "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
                 "Value": "10uF",
                 "Tolerance": "±20%",
-                "Voltage Rating": "10V",
                 "Temperature Coefficient": "X5R",
-                "Description": "容值:10uF;精度:±20%;额定电压:10V;温度系数:X5R;",
                 "Reuse Block": "",
                 "Group ID": "",
                 "Channel ID": "$3I93",
+                "Description": "容值:10uF;精度:±20%;额定电压:10V;温度系数:X5R;",
+                "Voltage Rating": "10V",
+                "Datasheet": "https://item.szlcsc.com/datasheet/CL05A106MP5NUNC/297154.html",
+                "JLCPCB Part Class": "Extended Part",
+                "LCSC Part Name": "10uF ±20% 10V",
+                "Supplier Part": "C315248",
+                "Manufacturer Part": "CL05A106MP5NUNC",
                 "Name": "={Value}",
                 "Unique ID": "gge152",
                 "DeviceName": "CL05A106MQ5NUNC",
@@ -7361,24 +7361,24 @@
                 "Group ID": "",
                 "Channel ID": "$3I298",
                 "LCSC Part Name": "2kΩ 0603",
-                "Supplier Part": "",
-                "Manufacturer": "",
-                "Manufacturer Part": "",
                 "Supplier Footprint": "0603",
                 "JLCPCB Part Class": "",
                 "Datasheet": "",
-                "Supplier": "",
-                "3D Model": "98c88bc2b9094f218f3a3e30a7012738|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "R0402_L1.0-W0.5-H0.4",
-                "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
                 "Type": "",
-                "Value": "2kΩ",
                 "Tolerance": "",
                 "Power(Watts)": "",
                 "Voltage-Supply(Max)": "",
                 "Temperature Coefficient": "",
                 "Operating Temperature": "",
                 "Description": "",
+                "Manufacturer": "",
+                "Manufacturer Part": "",
+                "Supplier": "",
+                "Supplier Part": "",
+                "3D Model": "98c88bc2b9094f218f3a3e30a7012738|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "R0402_L1.0-W0.5-H0.4",
+                "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
+                "Value": "2kΩ",
                 "DeviceName": "0402WGF2001TCE",
                 "FootprintName": "R0603"
             },
@@ -7430,24 +7430,24 @@
                 "Group ID": "",
                 "Channel ID": "$3I299",
                 "LCSC Part Name": "2kΩ 0603",
-                "Supplier Part": "",
-                "Manufacturer": "",
-                "Manufacturer Part": "",
                 "Supplier Footprint": "0603",
                 "JLCPCB Part Class": "",
                 "Datasheet": "",
-                "Supplier": "",
-                "3D Model": "98c88bc2b9094f218f3a3e30a7012738|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "R0402_L1.0-W0.5-H0.4",
-                "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
                 "Type": "",
-                "Value": "2kΩ",
                 "Tolerance": "",
                 "Power(Watts)": "",
                 "Voltage-Supply(Max)": "",
                 "Temperature Coefficient": "",
                 "Operating Temperature": "",
                 "Description": "",
+                "Manufacturer": "",
+                "Manufacturer Part": "",
+                "Supplier": "",
+                "Supplier Part": "",
+                "3D Model": "98c88bc2b9094f218f3a3e30a7012738|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "R0402_L1.0-W0.5-H0.4",
+                "3D Model Transform": "39.37,19.685,0,0,0,0,0,0,0",
+                "Value": "2kΩ",
                 "DeviceName": "0402WGF2001TCE",
                 "FootprintName": "R0603"
             },
@@ -9251,14 +9251,8 @@
                 "Supplier Part": "C22809",
                 "LCSC Part Name": "15kΩ ±1% 100mW 厚膜电阻",
                 "Manufacturer Part": "0603WAF1502T5E",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Supplier Footprint": "0603",
                 "JLCPCB Part Class": "Basic Part",
                 "Datasheet": "https://item.szlcsc.com/datasheet/0603WAF1502T5E/23536.html",
-                "Supplier": "LCSC",
-                "3D Model": "fc143cca1e79419f9cd78b61e9279f08|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "R0603",
-                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "Type": "厚膜电阻",
                 "Tolerance": "±1%",
                 "Power(Watts)": "100mW",
@@ -9266,6 +9260,12 @@
                 "Temperature Coefficient": "±100ppm/℃",
                 "Operating Temperature": "-55℃~+155℃",
                 "Description": "电阻类型:厚膜电阻;阻值:15kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
+                "Manufacturer": "UNI-ROYAL(厚声)",
+                "Supplier": "LCSC",
+                "Supplier Footprint": "0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "R0603",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "DeviceName": "0603WAF3002T5E",
                 "FootprintName": "R0603"
             },
@@ -9316,19 +9316,19 @@
                 "Description": "电阻类型:厚膜电阻;阻值:13kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
                 "Datasheet": "https://item.szlcsc.com/datasheet/0603WAF1302T5E/23524.html",
                 "Manufacturer Part": "0603WAF1302T5E",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Supplier Footprint": "0603",
                 "JLCPCB Part Class": "Basic Part",
-                "Supplier": "LCSC",
-                "3D Model": "fc143cca1e79419f9cd78b61e9279f08|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "R0603",
-                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "Type": "厚膜电阻",
                 "Tolerance": "±1%",
                 "Power(Watts)": "100mW",
                 "Voltage-Supply(Max)": "75V",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Operating Temperature": "-55℃~+155℃",
+                "Manufacturer": "UNI-ROYAL(厚声)",
+                "Supplier": "LCSC",
+                "Supplier Footprint": "0603",
+                "3D Model": "fc143cca1e79419f9cd78b61e9279f08|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "R0603",
+                "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "DeviceName": "0603WAF1502T5E",
                 "FootprintName": "R0603"
             },
@@ -15091,494 +15091,6 @@
                 }
             }
         },
-        "gge1": {
-            "props": {
-                "Add into BOM": "yes",
-                "Convert to PCB": "yes",
-                "Device": "3a7a48e4e4eb0d49",
-                "Footprint": "b98ccfc6abff8828",
-                "PCB Layer": "Default",
-                "Symbol": "88ce69b61f5f9006",
-                "Designator": "MIPI1",
-                "Unique ID": "gge1",
-                "Name": "={Manufacturer Part}",
-                "Reuse Block": "",
-                "Group ID": "",
-                "Channel ID": "$2I14",
-                "LCSC Part Name": "PIN:40P 间距:0.4mm 立贴",
-                "Supplier Part": "C3641249",
-                "Manufacturer": "JAE(日本航空电子)",
-                "Manufacturer Part": "WP7B-S040VA1-R8000",
-                "Supplier Footprint": "SMD,P=0.4mm",
-                "JLCPCB Part Class": "Extended Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/WP7B-S040VA1-R8000/4207994.html",
-                "Supplier": "LCSC",
-                "3D Model": "21a23268807e4a6b86be028e619601ad|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "CONN-SMD_40P-P0.40_WP7B-S040VA1-R8000",
-                "3D Model Transform": "417.322,98.425,0,0,0,0,0,0,0",
-                "Number of Pins": "40P",
-                "Pitch": "0.4mm",
-                "Gender": "母",
-                "System Fit Height": "-",
-                "Mounting Type": "立贴",
-                "Number of Rows": "2",
-                "Current Rating": "300mA",
-                "Voltage Rating": "50V",
-                "Connection Type": "槽型对接",
-                "Contact Material": "铜合金",
-                "Contact Plating": "金",
-                "Operating Temperature": "-40℃~+85℃",
-                "Description": "总PIN数:40P;间距:0.4mm;安装方式:立贴;排数:2;额定电流:300mA;工作温度:-40℃~+85℃;",
-                "DeviceName": "WP7B-S040VA1-R8000",
-                "FootprintName": "CONN-SMD_40P-P0.40_WP7B-S040VA1-R8000"
-            },
-            "altLibs": {
-                "devices": [],
-                "footprints": []
-            },
-            "pinInfoMap": {
-                "1": {
-                    "name": "1",
-                    "number": "1",
-                    "net": "ELVSS",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "1"
-                    }
-                },
-                "2": {
-                    "name": "2",
-                    "number": "2",
-                    "net": "ELVSS",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "2"
-                    }
-                },
-                "3": {
-                    "name": "3",
-                    "number": "3",
-                    "net": "ELVSS",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "3"
-                    }
-                },
-                "4": {
-                    "name": "4",
-                    "number": "4",
-                    "net": "",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "4"
-                    }
-                },
-                "5": {
-                    "name": "5",
-                    "number": "5",
-                    "net": "TOUCH_RST",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "5"
-                    }
-                },
-                "6": {
-                    "name": "6",
-                    "number": "6",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "6"
-                    }
-                },
-                "7": {
-                    "name": "7",
-                    "number": "7",
-                    "net": "D2_P",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "7"
-                    }
-                },
-                "8": {
-                    "name": "8",
-                    "number": "8",
-                    "net": "D2_N",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "8"
-                    }
-                },
-                "9": {
-                    "name": "9",
-                    "number": "9",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "9"
-                    }
-                },
-                "10": {
-                    "name": "10",
-                    "number": "10",
-                    "net": "D1_P",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "10"
-                    }
-                },
-                "11": {
-                    "name": "11",
-                    "number": "11",
-                    "net": "D1_N",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "11"
-                    }
-                },
-                "12": {
-                    "name": "12",
-                    "number": "12",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "12"
-                    }
-                },
-                "13": {
-                    "name": "13",
-                    "number": "13",
-                    "net": "CLK_P",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "13"
-                    }
-                },
-                "14": {
-                    "name": "14",
-                    "number": "14",
-                    "net": "CLK_N",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "14"
-                    }
-                },
-                "15": {
-                    "name": "15",
-                    "number": "15",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "15"
-                    }
-                },
-                "16": {
-                    "name": "16",
-                    "number": "16",
-                    "net": "D0_P",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "16"
-                    }
-                },
-                "17": {
-                    "name": "17",
-                    "number": "17",
-                    "net": "D0_N",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "17"
-                    }
-                },
-                "18": {
-                    "name": "18",
-                    "number": "18",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "18"
-                    }
-                },
-                "19": {
-                    "name": "19",
-                    "number": "19",
-                    "net": "D3_P",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "19"
-                    }
-                },
-                "20": {
-                    "name": "20",
-                    "number": "20",
-                    "net": "D3_N",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "20"
-                    }
-                },
-                "21": {
-                    "name": "21",
-                    "number": "21",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "21"
-                    }
-                },
-                "22": {
-                    "name": "22",
-                    "number": "22",
-                    "net": "",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "22"
-                    }
-                },
-                "23": {
-                    "name": "23",
-                    "number": "23",
-                    "net": "ELON2",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "23"
-                    }
-                },
-                "24": {
-                    "name": "24",
-                    "number": "24",
-                    "net": "VDDP_EN",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "24"
-                    }
-                },
-                "25": {
-                    "name": "25",
-                    "number": "25",
-                    "net": "",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "25"
-                    }
-                },
-                "26": {
-                    "name": "26",
-                    "number": "26",
-                    "net": "DISP_TE",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "26"
-                    }
-                },
-                "27": {
-                    "name": "27",
-                    "number": "27",
-                    "net": "DISP_ERR",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "27"
-                    }
-                },
-                "28": {
-                    "name": "28",
-                    "number": "28",
-                    "net": "DISP_RST",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "28"
-                    }
-                },
-                "29": {
-                    "name": "29",
-                    "number": "29",
-                    "net": "1V8",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "29"
-                    }
-                },
-                "30": {
-                    "name": "30",
-                    "number": "30",
-                    "net": "1V8",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "30"
-                    }
-                },
-                "31": {
-                    "name": "31",
-                    "number": "31",
-                    "net": "VAVDD",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "31"
-                    }
-                },
-                "32": {
-                    "name": "32",
-                    "number": "32",
-                    "net": "3V3_DISP",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "32"
-                    }
-                },
-                "33": {
-                    "name": "33",
-                    "number": "33",
-                    "net": "I2C_SDA",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "33"
-                    }
-                },
-                "34": {
-                    "name": "34",
-                    "number": "34",
-                    "net": "I2C_SCL",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "34"
-                    }
-                },
-                "35": {
-                    "name": "35",
-                    "number": "35",
-                    "net": "TOUCH_IT",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "35"
-                    }
-                },
-                "36": {
-                    "name": "36",
-                    "number": "36",
-                    "net": "3V3_DISP",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "36"
-                    }
-                },
-                "37": {
-                    "name": "37",
-                    "number": "37",
-                    "net": "",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "37"
-                    }
-                },
-                "38": {
-                    "name": "38",
-                    "number": "38",
-                    "net": "ELVDD",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "38"
-                    }
-                },
-                "39": {
-                    "name": "39",
-                    "number": "39",
-                    "net": "ELVDD",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "39"
-                    }
-                },
-                "40": {
-                    "name": "40",
-                    "number": "40",
-                    "net": "ELVDD",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "40"
-                    }
-                },
-                "41": {
-                    "name": "41",
-                    "number": "41",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "41"
-                    }
-                },
-                "42": {
-                    "name": "42",
-                    "number": "42",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "42"
-                    }
-                },
-                "43": {
-                    "name": "43",
-                    "number": "43",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "43"
-                    }
-                },
-                "44": {
-                    "name": "44",
-                    "number": "44",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "44"
-                    }
-                }
-            }
-        },
         "gge32_1": {
             "props": {
                 "Add into BOM": "yes",
@@ -16706,29 +16218,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R12",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I54",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "Name": "={Value}",
+                "JLCPCB Part Class": "Basic Part",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge156",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -16769,29 +16281,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R13",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I55",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "Name": "={Value}",
+                "JLCPCB Part Class": "Basic Part",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge157",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -16832,29 +16344,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R15",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I56",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "Name": "={Value}",
+                "JLCPCB Part Class": "Basic Part",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge158",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -16895,29 +16407,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R16",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I57",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "Name": "={Value}",
+                "JLCPCB Part Class": "Basic Part",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge159",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -16958,29 +16470,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R14",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I58",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "Name": "={Value}",
+                "JLCPCB Part Class": "Basic Part",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge160",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17021,29 +16533,29 @@
                 "PCB Layer": "Default",
                 "Symbol": "57c16dde0d979f2b",
                 "Designator": "R11",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
-                "Supplier": "LCSC",
-                "Manufacturer": "UNI-ROYAL(厚声)",
-                "Manufacturer Part": "0402WGF330JTCE",
-                "Supplier Part": "C25105",
                 "Value": "33Ω",
+                "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
+                "Supplier Part": "C25105",
+                "Supplier": "LCSC",
+                "Manufacturer Part": "0402WGF330JTCE",
+                "Manufacturer": "UNI-ROYAL(厚声)",
                 "Channel ID": "$2I59",
                 "Group ID": "",
                 "Reuse Block": "",
-                "Name": "={Value}",
-                "Operating Temperature": "-55℃~+155℃",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Voltage-Supply(Max)": "50V",
-                "Power(Watts)": "62.5mW",
-                "Tolerance": "±1%",
-                "Type": "厚膜电阻",
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "JLCPCB Part Class": "Basic Part",
                 "Supplier Footprint": "0402",
+                "JLCPCB Part Class": "Basic Part",
+                "Name": "={Value}",
+                "Type": "厚膜电阻",
+                "Tolerance": "±1%",
+                "Power(Watts)": "62.5mW",
+                "Voltage-Supply(Max)": "50V",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Operating Temperature": "-55℃~+155℃",
                 "Unique ID": "gge161",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17090,23 +16602,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge162",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17153,23 +16665,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge163",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17216,23 +16728,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge164",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17279,23 +16791,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge165",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17342,23 +16854,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge166",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17405,23 +16917,23 @@
                 "3D Model Transform": "31.8897,63.7794,0,90,0,0,0,0,0",
                 "3D Model Title": "R0603",
                 "3D Model": "fc143cca1e79419f9cd78b61e9279f08",
-                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
-                "Supplier Footprint": "0402",
-                "JLCPCB Part Class": "Basic Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
-                "Type": "厚膜电阻",
                 "Value": "33Ω",
-                "Tolerance": "±1%",
-                "Power(Watts)": "62.5mW",
-                "Voltage-Supply(Max)": "50V",
-                "Temperature Coefficient": "±100ppm/℃",
-                "Operating Temperature": "-55℃~+155℃",
+                "Supplier Footprint": "0402",
+                "Name": "={Value}",
                 "Description": "电阻类型:厚膜电阻;阻值:33Ω;精度:±1%;功率:62.5mW;工作电压:50V;温度系数:±100ppm/℃;",
+                "Operating Temperature": "-55℃~+155℃",
+                "Temperature Coefficient": "±100ppm/℃",
+                "Voltage-Supply(Max)": "50V",
+                "Power(Watts)": "62.5mW",
+                "Tolerance": "±1%",
+                "Type": "厚膜电阻",
+                "Datasheet": "https://item.szlcsc.com/datasheet/0402WGF330JTCE/25848.html",
+                "JLCPCB Part Class": "Basic Part",
+                "LCSC Part Name": "33Ω ±1% 62.5mW 厚膜电阻",
                 "Supplier Part": "C25105",
                 "Supplier": "LCSC",
                 "Manufacturer Part": "0402WGF330JTCE",
                 "Manufacturer": "UNI-ROYAL(厚声)",
-                "Name": "={Value}",
                 "Unique ID": "gge167",
                 "DeviceName": "0603WAF330JT5E",
                 "FootprintName": "R0402"
@@ -17466,7 +16978,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:4.7kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Voltage-Supply(Max)": "75V",
@@ -17485,6 +16996,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C23162",
                 "LCSC Part Name": "厚膜电阻 4.7kΩ ±1%",
+                "Name": "={Value}",
                 "Unique ID": "gge174",
                 "DeviceName": "0603WAF4701T5E",
                 "FootprintName": "R0603"
@@ -17529,7 +17041,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:4.7kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Voltage-Supply(Max)": "75V",
@@ -17548,6 +17059,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C23162",
                 "LCSC Part Name": "厚膜电阻 4.7kΩ ±1%",
+                "Name": "={Value}",
                 "Unique ID": "gge175",
                 "DeviceName": "0603WAF4701T5E",
                 "FootprintName": "R0603"
@@ -17592,7 +17104,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:2.49kΩ;精度:±1%;功率:100mW;最大工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature Range": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Overload Voltage (Max)": "75V",
@@ -17611,6 +17122,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C22908",
                 "LCSC Part Name": "2.49kΩ ±1% 100mW 厚膜电阻",
+                "Name": "={Value}",
                 "Unique ID": "gge177",
                 "DeviceName": "0603WAF2491T5E",
                 "FootprintName": "R0603"
@@ -17655,7 +17167,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Voltage-Supply(Max)": "75V",
@@ -17674,6 +17185,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C21190",
                 "LCSC Part Name": "1kΩ ±1% 100mW 厚膜电阻",
+                "Name": "={Value}",
                 "Unique ID": "gge178",
                 "DeviceName": "0603WAF1001T5E",
                 "FootprintName": "R0603"
@@ -17718,7 +17230,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:10kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Voltage-Supply(Max)": "75V",
@@ -17737,6 +17248,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C25804",
                 "LCSC Part Name": "厚膜电阻 10kΩ ±1% 100mW",
+                "Name": "={Value}",
                 "Unique ID": "gge179",
                 "DeviceName": "0603WAF1002T5E",
                 "FootprintName": "R0603"
@@ -17781,7 +17293,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电阻类型:厚膜电阻;阻值:4.7kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;",
-                "Name": "={Value}",
                 "Operating Temperature": "-55℃~+155℃",
                 "Temperature Coefficient": "±100ppm/℃",
                 "Voltage-Supply(Max)": "75V",
@@ -17800,6 +17311,7 @@
                 "Manufacturer": "UNI-ROYAL(厚声)",
                 "Supplier Part": "C23162",
                 "LCSC Part Name": "厚膜电阻 4.7kΩ ±1%",
+                "Name": "={Value}",
                 "Unique ID": "gge180",
                 "DeviceName": "0603WAF4701T5E",
                 "FootprintName": "R0603"
@@ -17844,7 +17356,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "电感值:2.2uH;精度:±20%;额定电流:2.3A;饱和电流(Isat):3.2A;",
-                "Name": "={Value}",
                 "Application Grade": "消费级",
                 "DC Resistance(DCR)": "57mΩ",
                 "Current - Saturation(Isat)": "3.2A",
@@ -17862,6 +17373,7 @@
                 "Manufacturer": "Sunlord(顺络)",
                 "Supplier Part": "C5151938",
                 "LCSC Part Name": "2.2uH ±20%",
+                "Name": "={Value}",
                 "Unique ID": "gge181",
                 "DeviceName": "MWTC252010S2R2MT",
                 "FootprintName": "IND-SMD_L2.5-W2.0_AHP252010X"
@@ -17906,7 +17418,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "容值:100nF;精度:±10%;额定电压:16V;温度系数:X7R;",
-                "Name": "={Value}",
                 "Temperature Coefficient": "X7R",
                 "Voltage Rating": "16V",
                 "Tolerance": "±10%",
@@ -17922,6 +17433,7 @@
                 "Manufacturer": "SAMSUNG(三星)",
                 "Supplier Part": "C1525",
                 "LCSC Part Name": "100nF ±10% 16V",
+                "Name": "={Value}",
                 "Unique ID": "gge182",
                 "DeviceName": "CL05B104KO5NNNC",
                 "FootprintName": "C0402"
@@ -17966,7 +17478,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "容值:100nF;精度:±10%;额定电压:16V;温度系数:X7R;",
-                "Name": "={Value}",
                 "Temperature Coefficient": "X7R",
                 "Voltage Rating": "16V",
                 "Tolerance": "±10%",
@@ -17982,6 +17493,7 @@
                 "Manufacturer": "SAMSUNG(三星)",
                 "Supplier Part": "C1525",
                 "LCSC Part Name": "100nF ±10% 16V",
+                "Name": "={Value}",
                 "Unique ID": "gge184",
                 "DeviceName": "CL05B104KO5NNNC",
                 "FootprintName": "C0402"
@@ -18026,7 +17538,6 @@
                 "Group ID": "",
                 "Reuse Block": "",
                 "Description": "容值:100nF;精度:±10%;额定电压:16V;温度系数:X7R;",
-                "Name": "={Value}",
                 "Temperature Coefficient": "X7R",
                 "Voltage Rating": "16V",
                 "Tolerance": "±10%",
@@ -18042,6 +17553,7 @@
                 "Manufacturer": "SAMSUNG(三星)",
                 "Supplier Part": "C1525",
                 "LCSC Part Name": "100nF ±10% 16V",
+                "Name": "={Value}",
                 "Unique ID": "gge185",
                 "DeviceName": "CL05B104KO5NNNC",
                 "FootprintName": "C0402"
@@ -20639,116 +20151,6 @@
                     "pinDifferentialPairClass": "",
                     "props": {
                         "Pin Number": "2"
-                    }
-                }
-            }
-        },
-        "gge249": {
-            "props": {
-                "Add into BOM": "yes",
-                "Convert to PCB": "yes",
-                "Device": "226462405e987603",
-                "Footprint": "580c380c169c7d04",
-                "PCB Layer": "Default",
-                "Symbol": "48461dc629bdf945",
-                "Designator": "USB1",
-                "Unique ID": "gge249",
-                "Name": "={Manufacturer Part}",
-                "Reuse Block": "",
-                "Group ID": "",
-                "Channel ID": "$2I395",
-                "LCSC Part Name": "10.0短体 前插后贴 直边5.7 黑胶",
-                "Supplier Part": "C6386911",
-                "Manufacturer": "SHOU HAN(首韩)",
-                "Manufacturer Part": "10.0 QCHTZB5.7",
-                "Supplier Footprint": "SMD",
-                "JLCPCB Part Class": "Extended Part",
-                "Datasheet": "https://item.szlcsc.com/datasheet/10.0%2520QCHTZB5.7/7337468.html",
-                "Supplier": "LCSC",
-                "3D Model": "a0adda31fcaf4bc9a408a81a425863c2|0819f05c4eef4c71ace90d822a990e87",
-                "3D Model Title": "USB-A-SMD_10.0-QCHTZB5.7",
-                "3D Model Transform": "562.991,433.07,0,0,0,0,0,-53.15,-118.11",
-                "Connector Type": "Type-A",
-                "Protocol Standard": "USB 2.0",
-                "Gender": "母",
-                "Mounting Type": "卧贴",
-                "Number of Contacts": "4P",
-                "Number of Ports": "1",
-                "Current Rating-Power": "1.5A",
-                "Voltage Rating": "30V",
-                "Connect-Disconnect Life": "5千次",
-                "Supplementary Features": "-",
-                "Center Height": "-",
-                "Length": "10mm",
-                "Detection color": "黑色",
-                "Operating Temperature": "-25℃~+85℃",
-                "Description": "连接器类型:Type-A;协议标准:USB 2.0;公母:母;安装方式:卧贴;触点数量:4P;端口数量:1;额定电流 - 电源:1.5A;工作温度:-25℃~+85℃;",
-                "DeviceName": "10.0 QCHTZB5.7",
-                "FootprintName": "USB-A-SMD_10.0-QCHTZB5.7"
-            },
-            "altLibs": {
-                "devices": [],
-                "footprints": []
-            },
-            "pinInfoMap": {
-                "1": {
-                    "name": "VCC",
-                    "number": "1",
-                    "net": "5V",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "1"
-                    }
-                },
-                "2": {
-                    "name": "D-",
-                    "number": "2",
-                    "net": "USB_HOST_DM",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "2"
-                    }
-                },
-                "3": {
-                    "name": "D+",
-                    "number": "3",
-                    "net": "USB_HOST_DP",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "3"
-                    }
-                },
-                "4": {
-                    "name": "GND",
-                    "number": "4",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "4"
-                    }
-                },
-                "5": {
-                    "name": "GND",
-                    "number": "5",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "5"
-                    }
-                },
-                "6": {
-                    "name": "GND",
-                    "number": "6",
-                    "net": "GND",
-                    "pinClass": "",
-                    "pinDifferentialPairClass": "",
-                    "props": {
-                        "Pin Number": "6"
                     }
                 }
             }
@@ -23837,6 +23239,604 @@
                     }
                 }
             }
+        },
+        "gge290": {
+            "props": {
+                "Unique ID": "gge290",
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "e160c0a73840aaa9",
+                "Footprint": "15da63e89f788956",
+                "PCB Layer": "Default",
+                "Symbol": "4d16591e3fd957f0",
+                "Designator": "USB1",
+                "LCSC Part Name": "壳长10.0mm 厚度6.3mm",
+                "Supplier Part": "C668591",
+                "Manufacturer": "SHOU HAN(首韩)",
+                "Manufacturer Part": "10.0 QHHTZB6.3",
+                "Supplier Footprint": "SMD",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/10.0%2520QHHTZB6.3/698534.html",
+                "Supplier": "LCSC",
+                "3D Model": "1437c7885d7f4eabac3a392863c39379|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "USB-A-TH_10.0QHHTZB6.3",
+                "3D Model Transform": "570.865,448.818,0,0,0,0,0,-51.182,-78.74",
+                "Connector Type": "Type-A",
+                "Protocol Standard": "USB 2.0",
+                "Gender": "母",
+                "Mounting Type": "卧贴",
+                "Number of Contacts": "4P",
+                "Number of Ports": "1",
+                "Current Rating-Power": "1.5A",
+                "Voltage Rating": "30V",
+                "Connect-Disconnect Life": "5千次",
+                "Supplementary Features": "-",
+                "Center Height": "-",
+                "Length": "10mm",
+                "Detection color": "黑色",
+                "Operating Temperature": "-25℃~+85℃",
+                "Name": "={Manufacturer Part}",
+                "Description": "连接器类型:Type-A;协议标准:USB 2.0;公母:母;安装方式:卧贴;触点数量:4P;端口数量:1;额定电流 - 电源:1.5A;工作温度:-25℃~+85℃;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$2I514",
+                "DeviceName": "10.0 QHHTZB6.3",
+                "FootprintName": "USB-A-TH_10.0QHHTZB6.3"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "VCC",
+                    "number": "1",
+                    "net": "5V",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "D-",
+                    "number": "2",
+                    "net": "USB_HOST_DM",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "D+",
+                    "number": "3",
+                    "net": "USB_HOST_DP",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "GND",
+                    "number": "4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                }
+            }
+        },
+        "gge291": {
+            "props": {
+                "Unique ID": "gge291",
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "06285ebc8adb8721",
+                "Footprint": "2e22357b3ad869d2",
+                "PCB Layer": "Default",
+                "Symbol": "613b08f7bc72abc7",
+                "Designator": "MIPI1",
+                "LCSC Part Name": "PIN:40P 间距:0.4mm 立贴",
+                "Supplier Part": "C2843577",
+                "Manufacturer": "JAE(日本航空电子)",
+                "Manufacturer Part": "WP7B-P040VA1-R8000",
+                "Supplier Footprint": "SMD",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/WP7B-P040VA1-R8000/3031890.html",
+                "Supplier": "LCSC",
+                "3D Model": "f0c9e4679ca14404a8cea53c89a87ba4|0819f05c4eef4c71ace90d822a990e87",
+                "3D Model Title": "CONN-SMD_WP7B-P040VA1-R8000",
+                "3D Model Transform": "370.078,78.74,0,0,0,0,0,0,0",
+                "Number of Pins": "40P",
+                "Pitch": "0.4mm",
+                "Gender": "公",
+                "System Fit Height": "-",
+                "Mounting Type": "立贴",
+                "Number of Rows": "2",
+                "Current Rating": "300mA",
+                "Voltage Rating": "50V",
+                "Connection Type": "槽型对接",
+                "Contact Material": "铜合金",
+                "Contact Plating": "金",
+                "Operating Temperature": "-40℃~+85℃",
+                "Name": "={Manufacturer Part}",
+                "Description": "总PIN数:40P;间距:0.4mm;安装方式:立贴;排数:2;额定电流:300mA;工作温度:-40℃~+85℃;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$2I515",
+                "DeviceName": "WP7B-P040VA1-R8000",
+                "FootprintName": "CONN-SMD_WP7B-P040VA1-R8000"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "ELVDD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "ELVDD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "ELVDD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                },
+                "5": {
+                    "name": "5",
+                    "number": "5",
+                    "net": "3V3_DISP",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "5"
+                    }
+                },
+                "6": {
+                    "name": "6",
+                    "number": "6",
+                    "net": "TOUCH_IT",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "6"
+                    }
+                },
+                "7": {
+                    "name": "7",
+                    "number": "7",
+                    "net": "I2C_SCL",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "7"
+                    }
+                },
+                "8": {
+                    "name": "8",
+                    "number": "8",
+                    "net": "I2C_SDA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "8"
+                    }
+                },
+                "9": {
+                    "name": "9",
+                    "number": "9",
+                    "net": "3V3_DISP",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "9"
+                    }
+                },
+                "10": {
+                    "name": "10",
+                    "number": "10",
+                    "net": "VAVDD",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "10"
+                    }
+                },
+                "11": {
+                    "name": "11",
+                    "number": "11",
+                    "net": "1V8",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "11"
+                    }
+                },
+                "12": {
+                    "name": "12",
+                    "number": "12",
+                    "net": "1V8",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "12"
+                    }
+                },
+                "13": {
+                    "name": "13",
+                    "number": "13",
+                    "net": "DISP_RST",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "13"
+                    }
+                },
+                "14": {
+                    "name": "14",
+                    "number": "14",
+                    "net": "DISP_ERR",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "14"
+                    }
+                },
+                "15": {
+                    "name": "15",
+                    "number": "15",
+                    "net": "DISP_TE",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "15"
+                    }
+                },
+                "16": {
+                    "name": "16",
+                    "number": "16",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "16"
+                    }
+                },
+                "17": {
+                    "name": "17",
+                    "number": "17",
+                    "net": "VDDP_EN",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "17"
+                    }
+                },
+                "18": {
+                    "name": "18",
+                    "number": "18",
+                    "net": "ELON2",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "18"
+                    }
+                },
+                "19": {
+                    "name": "19",
+                    "number": "19",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "19"
+                    }
+                },
+                "20": {
+                    "name": "20",
+                    "number": "20",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "20"
+                    }
+                },
+                "21": {
+                    "name": "21",
+                    "number": "21",
+                    "net": "D3_N",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "21"
+                    }
+                },
+                "22": {
+                    "name": "22",
+                    "number": "22",
+                    "net": "D3_P",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "22"
+                    }
+                },
+                "23": {
+                    "name": "23",
+                    "number": "23",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "23"
+                    }
+                },
+                "24": {
+                    "name": "24",
+                    "number": "24",
+                    "net": "D0_N",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "24"
+                    }
+                },
+                "25": {
+                    "name": "25",
+                    "number": "25",
+                    "net": "D0_P",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "25"
+                    }
+                },
+                "26": {
+                    "name": "26",
+                    "number": "26",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "26"
+                    }
+                },
+                "27": {
+                    "name": "27",
+                    "number": "27",
+                    "net": "CLK_N",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "27"
+                    }
+                },
+                "28": {
+                    "name": "28",
+                    "number": "28",
+                    "net": "CLK_P",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "28"
+                    }
+                },
+                "29": {
+                    "name": "29",
+                    "number": "29",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "29"
+                    }
+                },
+                "30": {
+                    "name": "30",
+                    "number": "30",
+                    "net": "D1_N",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "30"
+                    }
+                },
+                "31": {
+                    "name": "31",
+                    "number": "31",
+                    "net": "D1_P",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "31"
+                    }
+                },
+                "32": {
+                    "name": "32",
+                    "number": "32",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "32"
+                    }
+                },
+                "33": {
+                    "name": "33",
+                    "number": "33",
+                    "net": "D2_N",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "33"
+                    }
+                },
+                "34": {
+                    "name": "34",
+                    "number": "34",
+                    "net": "D2_P",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "34"
+                    }
+                },
+                "35": {
+                    "name": "35",
+                    "number": "35",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "35"
+                    }
+                },
+                "36": {
+                    "name": "36",
+                    "number": "36",
+                    "net": "TOUCH_RST",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "36"
+                    }
+                },
+                "37": {
+                    "name": "37",
+                    "number": "37",
+                    "net": "",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "37"
+                    }
+                },
+                "38": {
+                    "name": "38",
+                    "number": "38",
+                    "net": "ELVSS",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "38"
+                    }
+                },
+                "39": {
+                    "name": "39",
+                    "number": "39",
+                    "net": "ELVSS",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "39"
+                    }
+                },
+                "40": {
+                    "name": "40",
+                    "number": "40",
+                    "net": "ELVSS",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "40"
+                    }
+                },
+                "P3": {
+                    "name": "P3",
+                    "number": "P3",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "P3"
+                    }
+                },
+                "P2": {
+                    "name": "P2",
+                    "number": "P2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "P2"
+                    }
+                },
+                "P4": {
+                    "name": "P4",
+                    "number": "P4",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "P4"
+                    }
+                },
+                "P1": {
+                    "name": "P1",
+                    "number": "P1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "P1"
+                    }
+                }
+            }
         }
     },
     "designRule": {
@@ -23867,44 +23867,98 @@
             }
         },
         "netRule": {
+            "5V": {
+                "net": "5V",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N32": {
+                "net": "$1N32",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N33": {
+                "net": "$1N33",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N36": {
+                "net": "$1N36",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N37": {
+                "net": "$1N37",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N38": {
+                "net": "$1N38",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N39": {
+                "net": "$1N39",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "VDD_CPU": {
+                "net": "VDD_CPU",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "3V3_MAIN": {
+                "net": "3V3_MAIN",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "1V5": {
+                "net": "1V5",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$1N49": {
+                "net": "$1N49",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
             "3V3_DISP": {
                 "net": "3V3_DISP",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "VAVDD": {
-                "net": "VAVDD",
+            "VDD_EN": {
+                "net": "VDD_EN",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DISP_TE": {
-                "net": "DISP_TE",
+            "$1N184": {
+                "net": "$1N184",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "VDDP_EN": {
-                "net": "VDDP_EN",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ELON2": {
-                "net": "ELON2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "I2C_SCL": {
-                "net": "I2C_SCL",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "I2C_SDA": {
-                "net": "I2C_SDA",
+            "$1N185": {
+                "net": "$1N185",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -23921,344 +23975,38 @@
                     "TrackPhysics": ""
                 }
             },
-            "TOUCH_RST": {
-                "net": "TOUCH_RST",
+            "VAVDD": {
+                "net": "VAVDD",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "D2_P": {
-                "net": "D2_P",
+            "ELON2": {
+                "net": "ELON2",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "D2_N": {
-                "net": "D2_N",
+            "SGM_CTRL": {
+                "net": "SGM_CTRL",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "D1_P": {
-                "net": "D1_P",
+            "SGM_VDDP_EN": {
+                "net": "SGM_VDDP_EN",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "D1_N": {
-                "net": "D1_N",
+            "VDDP_EN": {
+                "net": "VDDP_EN",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "CLK_P": {
-                "net": "CLK_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CLK_N": {
-                "net": "CLK_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "D0_P": {
-                "net": "D0_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "D0_N": {
-                "net": "D0_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "D3_P": {
-                "net": "D3_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "D3_N": {
-                "net": "D3_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "GND": {
-                "net": "GND",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "USB_D-": {
-                "net": "USB_D-",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "USB_D+": {
-                "net": "USB_D+",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N50": {
-                "net": "$2N50",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N53": {
-                "net": "$2N53",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N60": {
-                "net": "$2N60",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N61": {
-                "net": "$2N61",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N62": {
-                "net": "$2N62",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N63": {
-                "net": "$2N63",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N321": {
-                "net": "$2N321",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N323": {
-                "net": "$2N323",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N325": {
-                "net": "$2N325",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N327": {
-                "net": "$2N327",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N329": {
-                "net": "$2N329",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N331": {
-                "net": "$2N331",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXD0": {
-                "net": "PHY_RXD0",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXD0": {
-                "net": "RGMII_RXD0",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXD1": {
-                "net": "PHY_RXD1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXD1": {
-                "net": "RGMII_RXD1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXD2": {
-                "net": "PHY_RXD2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXD2": {
-                "net": "RGMII_RXD2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXD3": {
-                "net": "PHY_RXD3",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXD3": {
-                "net": "RGMII_RXD3",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXCTL": {
-                "net": "PHY_RXCTL",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXCTL": {
-                "net": "RGMII_RXCTL",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RXC": {
-                "net": "PHY_RXC",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_RXC": {
-                "net": "RGMII_RXC",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_LED0": {
-                "net": "PHY_LED0",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "3V3_MAIN": {
-                "net": "3V3_MAIN",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_LED1": {
-                "net": "PHY_LED1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RSET": {
-                "net": "PHY_RSET",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_INT_N": {
-                "net": "PHY_INT_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N355": {
-                "net": "$2N355",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_1V0": {
-                "net": "PHY_1V0",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_MDIO": {
-                "net": "RGMII_MDIO",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PHY_RESET_N": {
-                "net": "PHY_RESET_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RGMII_MDC": {
-                "net": "RGMII_MDC",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI0_P": {
-                "net": "ETH_MDI0_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI0_N": {
-                "net": "ETH_MDI0_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI1_P": {
-                "net": "ETH_MDI1_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI1_N": {
-                "net": "ETH_MDI1_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI2_P": {
-                "net": "ETH_MDI2_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI2_N": {
-                "net": "ETH_MDI2_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI3_P": {
-                "net": "ETH_MDI3_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_MDI3_N": {
-                "net": "ETH_MDI3_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "ETH_CT": {
-                "net": "ETH_CT",
+            "VDD_SYS": {
+                "net": "VDD_SYS",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -24269,302 +24017,92 @@
                     "TrackPhysics": ""
                 }
             },
-            "TOUCH_IT": {
-                "net": "TOUCH_IT",
+            "$1N354": {
+                "net": "$1N354",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DISP_ERR": {
-                "net": "DISP_ERR",
+            "$1N355": {
+                "net": "$1N355",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DISP_RST": {
-                "net": "DISP_RST",
+            "$1N356": {
+                "net": "$1N356",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXD0": {
-                "net": "RGMII_TXD0",
+            "$1N357": {
+                "net": "$1N357",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXD1": {
-                "net": "RGMII_TXD1",
+            "$1N360": {
+                "net": "$1N360",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXD2": {
-                "net": "RGMII_TXD2",
+            "$1N361": {
+                "net": "$1N361",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXD3": {
-                "net": "RGMII_TXD3",
+            "EN_MAIN": {
+                "net": "EN_MAIN",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXCTL": {
-                "net": "RGMII_TXCTL",
+            "VDD_CPUFB": {
+                "net": "VDD_CPUFB",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "RGMII_TXC": {
-                "net": "RGMII_TXC",
+            "$1N374": {
+                "net": "$1N374",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "LED_G_A": {
-                "net": "LED_G_A",
+            "PWR_TX": {
+                "net": "PWR_TX",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "LED_Y_A": {
-                "net": "LED_Y_A",
+            "PWR_RX": {
+                "net": "PWR_RX",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "LT_SCL": {
-                "net": "LT_SCL",
+            "$1N385": {
+                "net": "$1N385",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "LT_SDA": {
-                "net": "LT_SDA",
+            "STC_5V": {
+                "net": "STC_5V",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "HDMI_5V_IN": {
-                "net": "HDMI_5V_IN",
+            "DVFS_PWM": {
+                "net": "DVFS_PWM",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "HDMI_SCL": {
-                "net": "HDMI_SCL",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_SDA": {
-                "net": "HDMI_SDA",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D2_P": {
-                "net": "HDMI_D2_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D2_N": {
-                "net": "HDMI_D2_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D0_P": {
-                "net": "HDMI_D0_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D0_N": {
-                "net": "HDMI_D0_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_HPD": {
-                "net": "HDMI_HPD",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D1_P": {
-                "net": "HDMI_D1_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_D1_N": {
-                "net": "HDMI_D1_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_CLK_P": {
-                "net": "HDMI_CLK_P",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_CLK_N": {
-                "net": "HDMI_CLK_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N887": {
-                "net": "$2N887",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N888": {
-                "net": "$2N888",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "LT_GPIO15": {
-                "net": "LT_GPIO15",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "HDMI_5V_DET": {
-                "net": "HDMI_5V_DET",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "LT_I2S_SD": {
-                "net": "LT_I2S_SD",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "LT_I2S_WS": {
-                "net": "LT_I2S_WS",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "LT_I2S_BCLK": {
-                "net": "LT_I2S_BCLK",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "LT_RESET_N": {
-                "net": "LT_RESET_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "5V": {
-                "net": "5V",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "USB_HOST_DM": {
-                "net": "USB_HOST_DM",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "USB_HOST_DP": {
-                "net": "USB_HOST_DP",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_PWR_2": {
-                "net": "MB_PWR_2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_PWR_1": {
-                "net": "MB_PWR_1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_RST_2": {
-                "net": "MB_RST_2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_RST_1": {
-                "net": "MB_RST_1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_PWR_LED-": {
-                "net": "MB_PWR_LED-",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_PWR_LED+": {
-                "net": "MB_PWR_LED+",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_HDD_LED+": {
-                "net": "MB_HDD_LED+",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "MB_HDD_LED-": {
-                "net": "MB_HDD_LED-",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1024": {
-                "net": "$2N1024",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PWR_LED": {
-                "net": "PWR_LED",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "RST": {
-                "net": "RST",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1048": {
-                "net": "$2N1048",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1049": {
-                "net": "$2N1049",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "PWR": {
-                "net": "PWR",
+            "T113_RESET": {
+                "net": "T113_RESET",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -24575,38 +24113,26 @@
                     "TrackPhysics": ""
                 }
             },
-            "$2N1061": {
-                "net": "$2N1061",
+            "$1N401": {
+                "net": "$1N401",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$2N1065": {
-                "net": "$2N1065",
+            "KEY_ADC": {
+                "net": "KEY_ADC",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DMIC_CLK": {
-                "net": "DMIC_CLK",
+            "T113_ADC": {
+                "net": "T113_ADC",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DMIC_D1": {
-                "net": "DMIC_D1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "DBG_TX": {
-                "net": "DBG_TX",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "DBG_RX": {
-                "net": "DBG_RX",
+            "$1N412": {
+                "net": "$1N412",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -24623,170 +24149,50 @@
                     "TrackPhysics": ""
                 }
             },
-            "DMIC_D0": {
-                "net": "DMIC_D0",
+            "$1N419": {
+                "net": "$1N419",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "KEY_ADC": {
-                "net": "KEY_ADC",
+            "$1N433": {
+                "net": "$1N433",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "STC_5V": {
-                "net": "STC_5V",
+            "UPDATE_HOLD": {
+                "net": "UPDATE_HOLD",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "CSI_VSYNC": {
-                "net": "CSI_VSYNC",
+            "$1N436": {
+                "net": "$1N436",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$2N1138": {
-                "net": "$2N1138",
+            "$1N437": {
+                "net": "$1N437",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "CSI_HSYNC": {
-                "net": "CSI_HSYNC",
+            "$1N441": {
+                "net": "$1N441",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$2N1140": {
-                "net": "$2N1140",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1142": {
-                "net": "$2N1142",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D0": {
-                "net": "CSI_D0",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D1": {
-                "net": "CSI_D1",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D2": {
-                "net": "CSI_D2",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D3": {
-                "net": "CSI_D3",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D5": {
-                "net": "CSI_D5",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D4": {
-                "net": "CSI_D4",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1150": {
-                "net": "$2N1150",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1151": {
-                "net": "$2N1151",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1152": {
-                "net": "$2N1152",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1153": {
-                "net": "$2N1153",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1154": {
-                "net": "$2N1154",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1155": {
-                "net": "$2N1155",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D7": {
-                "net": "CSI_D7",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_D6": {
-                "net": "CSI_D6",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1158": {
-                "net": "$2N1158",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "$2N1159": {
-                "net": "$2N1159",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "CSI_PCLK": {
-                "net": "CSI_PCLK",
+            "$1N442": {
+                "net": "$1N442",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
             "FEL_N": {
                 "net": "FEL_N",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "T113_RESET": {
-                "net": "T113_RESET",
-                "ruleMap": {
-                    "TrackPhysics": ""
-                }
-            },
-            "1V5": {
-                "net": "1V5",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -24817,6 +24223,18 @@
             },
             "AUDIO_VRA2": {
                 "net": "AUDIO_VRA2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "USB_D-": {
+                "net": "USB_D-",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "USB_D+": {
+                "net": "USB_D+",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -24853,6 +24271,78 @@
             },
             "OSC24_OUT": {
                 "net": "OSC24_OUT",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DBG_TX": {
+                "net": "DBG_TX",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DBG_RX": {
+                "net": "DBG_RX",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D0_P": {
+                "net": "D0_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D0_N": {
+                "net": "D0_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D1_P": {
+                "net": "D1_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D1_N": {
+                "net": "D1_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CLK_P": {
+                "net": "CLK_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CLK_N": {
+                "net": "CLK_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D2_P": {
+                "net": "D2_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D2_N": {
+                "net": "D2_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D3_P": {
+                "net": "D3_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "D3_N": {
+                "net": "D3_N",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -25151,8 +24641,140 @@
                     "TrackPhysics": ""
                 }
             },
-            "VDD_CPUFB": {
-                "net": "VDD_CPUFB",
+            "CSI_HSYNC": {
+                "net": "CSI_HSYNC",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_VSYNC": {
+                "net": "CSI_VSYNC",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_PCLK": {
+                "net": "CSI_PCLK",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D0": {
+                "net": "CSI_D0",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D1": {
+                "net": "CSI_D1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D2": {
+                "net": "CSI_D2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D3": {
+                "net": "CSI_D3",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D4": {
+                "net": "CSI_D4",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D5": {
+                "net": "CSI_D5",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D6": {
+                "net": "CSI_D6",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "CSI_D7": {
+                "net": "CSI_D7",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXCTL": {
+                "net": "RGMII_RXCTL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXD0": {
+                "net": "RGMII_RXD0",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXD1": {
+                "net": "RGMII_RXD1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXD0": {
+                "net": "RGMII_TXD0",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXD1": {
+                "net": "RGMII_TXD1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXD2": {
+                "net": "RGMII_TXD2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXD2": {
+                "net": "RGMII_RXD2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXD3": {
+                "net": "RGMII_RXD3",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_RXC": {
+                "net": "RGMII_RXC",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXCTL": {
+                "net": "RGMII_TXCTL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_MDC": {
+                "net": "RGMII_MDC",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_MDIO": {
+                "net": "RGMII_MDIO",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -25163,14 +24785,38 @@
                     "TrackPhysics": ""
                 }
             },
-            "VDD_CPU": {
-                "net": "VDD_CPU",
+            "USB_HOST_DM": {
+                "net": "USB_HOST_DM",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "VDD_SYS": {
-                "net": "VDD_SYS",
+            "USB_HOST_DP": {
+                "net": "USB_HOST_DP",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXC": {
+                "net": "RGMII_TXC",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RGMII_TXD3": {
+                "net": "RGMII_TXD3",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2C_SCL": {
+                "net": "I2C_SCL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "I2C_SDA": {
+                "net": "I2C_SDA",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -25199,20 +24845,32 @@
                     "TrackPhysics": ""
                 }
             },
-            "PWR_TX": {
-                "net": "PWR_TX",
+            "LT_SCL": {
+                "net": "LT_SCL",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "PWR_RX": {
-                "net": "PWR_RX",
+            "LT_SDA": {
+                "net": "LT_SDA",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "DVFS_PWM": {
-                "net": "DVFS_PWM",
+            "LT_I2S_SD": {
+                "net": "LT_I2S_SD",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LT_I2S_WS": {
+                "net": "LT_I2S_WS",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LT_I2S_BCLK": {
+                "net": "LT_I2S_BCLK",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -25259,14 +24917,80 @@
                     "TrackPhysics": ""
                 }
             },
-            "SGM_VDDP_EN": {
-                "net": "SGM_VDDP_EN",
+            "DISP_TE": {
+                "net": "DISP_TE",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "T113_ADC": {
-                "net": "T113_ADC",
+            "TOUCH_RST": {
+                "net": "TOUCH_RST",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DISP_ERR": {
+                "net": "DISP_ERR",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "TOUCH_IT": {
+                "net": "TOUCH_IT",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DISP_RST": {
+                "net": "DISP_RST",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "PWR": {
+                "net": "PWR",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "RST": {
+                "net": "RST",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "PWR_LED": {
+                "net": "PWR_LED",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "DMIC_CLK": {
+                "net": "DMIC_CLK",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "PHY_RESET_N": {
+                "net": "PHY_RESET_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LT_RESET_N": {
+                "net": "LT_RESET_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "PHY_INT_N": {
+                "net": "PHY_INT_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LT_GPIO15": {
+                "net": "LT_GPIO15",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
@@ -25289,176 +25013,452 @@
                     "TrackPhysics": ""
                 }
             },
-            "SGM_CTRL": {
-                "net": "SGM_CTRL",
+            "DMIC_D1": {
+                "net": "DMIC_D1",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "UPDATE_HOLD": {
-                "net": "UPDATE_HOLD",
+            "DMIC_D0": {
+                "net": "DMIC_D0",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N32": {
-                "net": "$1N32",
+            "$2N50": {
+                "net": "$2N50",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N33": {
-                "net": "$1N33",
+            "$2N53": {
+                "net": "$2N53",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N36": {
-                "net": "$1N36",
+            "$2N60": {
+                "net": "$2N60",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N37": {
-                "net": "$1N37",
+            "$2N61": {
+                "net": "$2N61",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N38": {
-                "net": "$1N38",
+            "$2N62": {
+                "net": "$2N62",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N39": {
-                "net": "$1N39",
+            "$2N63": {
+                "net": "$2N63",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N49": {
-                "net": "$1N49",
+            "$2N321": {
+                "net": "$2N321",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "VDD_EN": {
-                "net": "VDD_EN",
+            "$2N323": {
+                "net": "$2N323",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N184": {
-                "net": "$1N184",
+            "$2N325": {
+                "net": "$2N325",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N185": {
-                "net": "$1N185",
+            "$2N327": {
+                "net": "$2N327",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N354": {
-                "net": "$1N354",
+            "$2N329": {
+                "net": "$2N329",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N355": {
-                "net": "$1N355",
+            "$2N331": {
+                "net": "$2N331",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N356": {
-                "net": "$1N356",
+            "PHY_RXD0": {
+                "net": "PHY_RXD0",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N357": {
-                "net": "$1N357",
+            "PHY_RXD1": {
+                "net": "PHY_RXD1",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N360": {
-                "net": "$1N360",
+            "PHY_RXD2": {
+                "net": "PHY_RXD2",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N361": {
-                "net": "$1N361",
+            "PHY_RXD3": {
+                "net": "PHY_RXD3",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "EN_MAIN": {
-                "net": "EN_MAIN",
+            "PHY_RXCTL": {
+                "net": "PHY_RXCTL",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N374": {
-                "net": "$1N374",
+            "PHY_RXC": {
+                "net": "PHY_RXC",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N385": {
-                "net": "$1N385",
+            "PHY_LED0": {
+                "net": "PHY_LED0",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N401": {
-                "net": "$1N401",
+            "PHY_LED1": {
+                "net": "PHY_LED1",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N412": {
-                "net": "$1N412",
+            "PHY_RSET": {
+                "net": "PHY_RSET",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N419": {
-                "net": "$1N419",
+            "$2N355": {
+                "net": "$2N355",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N433": {
-                "net": "$1N433",
+            "PHY_1V0": {
+                "net": "PHY_1V0",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N436": {
-                "net": "$1N436",
+            "ETH_MDI0_P": {
+                "net": "ETH_MDI0_P",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N437": {
-                "net": "$1N437",
+            "ETH_MDI0_N": {
+                "net": "ETH_MDI0_N",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N441": {
-                "net": "$1N441",
+            "ETH_MDI1_P": {
+                "net": "ETH_MDI1_P",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }
             },
-            "$1N442": {
-                "net": "$1N442",
+            "ETH_MDI1_N": {
+                "net": "ETH_MDI1_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ETH_MDI2_P": {
+                "net": "ETH_MDI2_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ETH_MDI2_N": {
+                "net": "ETH_MDI2_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ETH_MDI3_P": {
+                "net": "ETH_MDI3_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ETH_MDI3_N": {
+                "net": "ETH_MDI3_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ETH_CT": {
+                "net": "ETH_CT",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LED_G_A": {
+                "net": "LED_G_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LED_Y_A": {
+                "net": "LED_Y_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_5V_IN": {
+                "net": "HDMI_5V_IN",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_SCL": {
+                "net": "HDMI_SCL",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_SDA": {
+                "net": "HDMI_SDA",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D2_P": {
+                "net": "HDMI_D2_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D2_N": {
+                "net": "HDMI_D2_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D0_P": {
+                "net": "HDMI_D0_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D0_N": {
+                "net": "HDMI_D0_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_HPD": {
+                "net": "HDMI_HPD",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D1_P": {
+                "net": "HDMI_D1_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_D1_N": {
+                "net": "HDMI_D1_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_CLK_P": {
+                "net": "HDMI_CLK_P",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_CLK_N": {
+                "net": "HDMI_CLK_N",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N887": {
+                "net": "$2N887",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N888": {
+                "net": "$2N888",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "HDMI_5V_DET": {
+                "net": "HDMI_5V_DET",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_PWR_2": {
+                "net": "MB_PWR_2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_PWR_1": {
+                "net": "MB_PWR_1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_RST_2": {
+                "net": "MB_RST_2",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_RST_1": {
+                "net": "MB_RST_1",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_PWR_LED-": {
+                "net": "MB_PWR_LED-",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_PWR_LED+": {
+                "net": "MB_PWR_LED+",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_HDD_LED+": {
+                "net": "MB_HDD_LED+",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "MB_HDD_LED-": {
+                "net": "MB_HDD_LED-",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1024": {
+                "net": "$2N1024",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1048": {
+                "net": "$2N1048",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1049": {
+                "net": "$2N1049",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1061": {
+                "net": "$2N1061",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1065": {
+                "net": "$2N1065",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1138": {
+                "net": "$2N1138",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1140": {
+                "net": "$2N1140",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1142": {
+                "net": "$2N1142",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1150": {
+                "net": "$2N1150",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1151": {
+                "net": "$2N1151",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1152": {
+                "net": "$2N1152",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1153": {
+                "net": "$2N1153",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1154": {
+                "net": "$2N1154",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1155": {
+                "net": "$2N1155",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1158": {
+                "net": "$2N1158",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "$2N1159": {
+                "net": "$2N1159",
                 "ruleMap": {
                     "TrackPhysics": ""
                 }

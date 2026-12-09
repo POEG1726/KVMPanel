@@ -183,7 +183,7 @@ python3 "$project/software/os/linux/qemu-smoke.py" --diagnostics \
 
 ## 单独验证本板网口
 
-2026-11-24 Core 网表确认 X4 是跨接 U17.36 `XTAL_IN` 和 U17.37 `XTAL_OUT` 的 25 MHz 无源晶体。PG11 已改作 `UPDATE_HOLD`。`3V3_MAIN` 为 PHY 主电源及 RGMII I/O，芯片开关稳压器通过 L100 产生 `PHY_1V0`。 [Core 正式网表](../hardware/exports/2026-11-24/Netlist_Core_2026-11-24.enet) · [无源晶体参考原理图](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Industrial-DevKit_V12_PLUS.pdf#page=4)
+2026-12-09 Core 网表确认 X3 是跨接 U8.36 `XTAL_IN` 和 U8.37 `XTAL_OUT` 的 25 MHz 无源晶体（2026-11-24 版位号为 X4、U17）。PG11 已改作 `UPDATE_HOLD`。`3V3_MAIN` 为 PHY 主电源及 RGMII I/O，芯片开关稳压器通过 L7 产生 `PHY_1V0`。 [Core 网表](../hardware/exports/2026-12-09/Netlist_Core_2026-12-09.enet) · [无源晶体参考原理图](https://dl.100ask.net/Hardware/MPU/T113i-Industrial/T113-i_Industrial-DevKit_V12_PLUS.pdf#page=4)
 
 - **开机和复位**。按 Rev. 1.7 核对 `3V3_MAIN` 的上升时间，常规范围为 0.5–100 ms。PC1 拉低 `PHYRSTB` 至少 10 ms，释放后留 200 ms 给 `PHY_1V0` 上升、72 ms 内部稳定时间和 Note 6 所述的保留窗口，再访问地址 1 的 MDIO。 [Realtek Rev. 1.7 §7.17、§9.3](https://www.ic-golden.com/wp-content/uploads/2024/08/rtl8211fi-cg-datasheet.pdf)
 - **关机和重上电**。连续断电重开时，确认 `3V3_MAIN` 和 `PHY_1V0` 都降到 0 V，断电间隔超过 100 ms。首次上板核对上电、重启和断电波形，以及 PHY 起振、MDIO 和 PC7 低电平中断。 [Realtek Rev. 1.7 §9.3](https://www.ic-golden.com/wp-content/uploads/2024/08/rtl8211fi-cg-datasheet.pdf)
