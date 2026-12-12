@@ -78,7 +78,7 @@ TOP_PROTRUSIONS_EDA = [
     (51.51, 54.61, 32.24, 35.34), (51.51, 54.61, 43.67, 46.77),    # RJ45 posts
     (57.74, 58.19, 32.65, 35.64), (57.74, 58.19, 43.37, 46.36),    # RJ45 LED pins
     (49.41, 50.61, 31.48, 31.63), (49.41, 50.61, 47.37, 47.52),    # RJ45 shield legs
-    (30.41, 30.71, 96.12, 97.57), (43.21, 43.51, 96.12, 97.57),    # USB-A legs
+    (31.30, 32.00, 96.74, 98.74), (44.20, 44.90, 96.74, 98.74),    # USB-A shield leg slots
     (52.25, 54.25, 9.50, 10.00), (52.25, 54.25, 24.00, 24.50),     # HDMI legs
     (58.73, 59.69, 9.50, 10.00), (58.73, 59.69, 24.00, 24.50),
     (1.84, 12.64, 3.82, 7.00), (15.94, 26.74, 3.82, 7.00),         # F_Panel H3, H2 solder tails
@@ -130,7 +130,10 @@ PORTS_TOP = {
     'USBC2': ((-62.47, -53.53, -3.26, -0.10), 1.5),
     'TF': ((-97.90, -83.15, -2.05, 0.00), 0.6),
 }
-PORT_USBA = ((30.41, 43.51, -5.70, 0.00), 1.5)
+# 2026-12-12 board: USB-A is the through-hole USB-A-TH_10.0QHHTZB6.3 (shell 13.2 x 5.7, 0.9 off
+# the board's back, face 0.36 past the board edge); its signal tails are SMD, only the shield legs
+# come through, 0.41 above the top copper in the model.
+PORT_USBA = ((31.50, 44.70, -6.60, -0.90), 1.5)
 
 # ---------------------------------------------------------------- aux board
 # Key board: the strip panelled in the main PCB2 (EDA x -17.54..-2.54, y 0..70 mm),
