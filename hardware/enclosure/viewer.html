@@ -41,6 +41,11 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .prow .chip{width:100%}
 .prow output{font-size:13px;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
 button:disabled{opacity:.4;cursor:default}
+.crow{display:grid;grid-template-columns:minmax(0,1fr) 52px 72px;align-items:center;gap:10px;margin-bottom:6px;font-size:14px}
+.crow input[type=color]{width:52px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:transparent;cursor:pointer}
+.crow code{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.swatches{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.swatches button{min-height:28px;width:28px;padding:0;border-radius:6px}
 .note{color:var(--mute);font-size:13px;margin-top:22px;line-height:1.5}
 @media(max-width:760px){body{grid-template-columns:minmax(0,1fr);overflow:auto;height:auto}#stage{height:62vh}aside{height:auto;border-left:0;border-top:1px solid var(--line)}}
 </style>
@@ -49,7 +54,7 @@ button:disabled{opacity:.4;cursor:default}
 <div id="stage"><div id="load">正在加载模型…</div><div id="pick"></div></div>
 <aside>
   <h1>KVMPanel 外壳装配</h1>
-  <p class="sub">外形 147.9 × 75.3 × 21.5 mm · 拖动旋转，右键或双指平移，滚轮缩放，点部件看名称</p>
+  <p class="sub">外壳 151.3 × 73.7 × 21.2 mm · 拖动旋转，右键或双指平移，滚轮缩放，点部件看名称</p>
 
   <h2>拆分 <span class="val" id="exv">0%</span></h2>
   <input type="range" id="ex" min="0" max="100" value="0" aria-label="爆炸距离">
@@ -59,6 +64,12 @@ button:disabled{opacity:.4;cursor:default}
   <div id="parts"></div>
   <div class="row" style="margin-top:8px"><button id="hideSel" disabled>隐藏所选零件</button><button id="showAll">全部显示</button></div>
   <p class="sub" id="hiddenInfo" style="margin:6px 0 0">点模型里的零件选中它，再点“隐藏所选零件”或按 H 键。</p>
+
+  <h2>打印件颜色</h2>
+  <p class="sub" style="margin:0 0 8px">选中一行再点下面的色块，或点色块框用取色器。配色存在本机浏览器里。</p>
+  <div id="paint"></div>
+  <div class="swatches" id="swatches" aria-label="常用耗材颜色"></div>
+  <div class="row"><button id="paintReset">恢复默认配色</button></div>
 
   <h2>剖切</h2>
   <div class="row" id="cutAxis"></div>
@@ -138,7 +149,7 @@ function build(gltf){
   meshes.forEach(o => groups[o.userData.grp].add(o));
   const box = new THREE.Box3(); meshes.forEach(o => box.expandByObject(o));
   window.__box = box;
-  setView('iso'); applyExplode(); applyCut();
+  setView('iso'); applyExplode(); applyCut(); applyPaint();
   load.remove();
 }
 async function fetchModel(){
@@ -196,6 +207,50 @@ function setOpacity(k, v){
   });
 }
 document.querySelectorAll('#parts input[type=range]').forEach(i => i.addEventListener('input', () => setOpacity(i.dataset.op, i.value / 100)));
+
+// printed-part colours: one row per filament region, kept in localStorage
+const PAINT = [
+  {k:'shell', n:'后壳', c:'#f1f1ee', hit:(g, l) => g === 'shell'},
+  {k:'bezel', n:'前框', c:'#f1f1ee', hit:(g, l) => g === 'bezel'},
+  {k:'rim', n:'副板盖边条', c:'#f1f1ee', hit:(g, l) => l === 'cover_rim'},
+  {k:'panel', n:'副板盖面板', c:'#3a3d42', hit:(g, l) => g === 'cover' && l !== 'cover_rim'},
+  {k:'caps', n:'按键帽', c:'#e5702a', hit:(g, l) => g === 'caps'},
+  {k:'spacer', n:'隔板', c:'#7fb3d9', hit:(g, l) => g === 'spacer'},
+];
+const SWATCHES = ['#f1f1ee','#d9d6cf','#a9aeb4','#6b6f75','#3a3d42','#1c1c1e','#e5702a','#d23c2f','#f2c230','#2f7d4f','#2e6fd1','#7fb3d9','#8a5cc7','#f29bb6'];
+const PAINT_KEY = 'kvmpanel-enclosure-colours';
+let paint = {}; try { paint = JSON.parse(localStorage.getItem(PAINT_KEY)) || {}; } catch {}
+let paintSel = 'shell';
+const paintEl = document.getElementById('paint');
+paintEl.innerHTML = PAINT.map(p =>
+  `<label class="crow"><span><input type="radio" name="paintSel" value="${p.k}"${p.k === paintSel ? ' checked' : ''}> ${p.n}</span>` +
+  `<input type="color" data-paint="${p.k}" aria-label="${p.n}颜色"><code id="pc-${p.k}"></code></label>`).join('');
+document.getElementById('swatches').innerHTML = SWATCHES.map(c =>
+  `<button style="background:${c}" data-sw="${c}" title="${c}" aria-label="颜色 ${c}"></button>`).join('');
+function colourOf(k){ return paint[k] || PAINT.find(p => p.k === k).c; }
+function applyPaint(){
+  for (const p of PAINT) {
+    const c = colourOf(p.k);
+    paintEl.querySelector(`[data-paint="${p.k}"]`).value = c;
+    document.getElementById('pc-' + p.k).textContent = c;
+  }
+  meshes.forEach(o => {
+    const {grp, label} = o.userData, p = PAINT.find(x => x.hit(grp, label));
+    if (p) o.material.color.set(colourOf(p.k));
+  });
+  const chip = {shell:'shell', bezel:'bezel', cover:'panel', caps:'caps', spacer:'spacer'};
+  for (const [g, k] of Object.entries(chip)) {
+    const i = document.querySelector(`#parts input[data-k="${g}"]`)?.nextElementSibling; if (i) i.style.background = colourOf(k);
+  }
+  localStorage.setItem(PAINT_KEY, JSON.stringify(paint));
+}
+function setPaint(k, c){ paint[k] = c; applyPaint(); }
+paintEl.querySelectorAll('input[type=color]').forEach(i => i.addEventListener('input', () => {
+  paintSel = i.dataset.paint; paintEl.querySelector(`input[value="${paintSel}"]`).checked = true; setPaint(paintSel, i.value); }));
+paintEl.querySelectorAll('input[type=radio]').forEach(i => i.addEventListener('change', () => { paintSel = i.value; }));
+document.querySelectorAll('#swatches button').forEach(b => b.onclick = () => setPaint(paintSel, b.dataset.sw));
+document.getElementById('paintReset').onclick = () => { paint = {}; applyPaint(); };
+applyPaint();
 
 // hide single parts
 const hideSel = document.getElementById('hideSel'), hiddenInfo = document.getElementById('hiddenInfo');

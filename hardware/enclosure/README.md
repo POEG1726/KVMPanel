@@ -7,7 +7,7 @@ KVMPanel 的 3D 打印外壳，第一版草案。用 build123d 0.14 建模，按
 | `enclosure.py` | 全部几何参数、打印件和板子摆放 |
 | `build.py` | 构建入口：STL、碰撞检查、装配 STEP、3D 预览 |
 | `export_viewer.py` | 预览用网格和 GLB |
-| `viewer.html` | 交互预览：爆炸、剖切、隐藏和透明度 |
+| `viewer.html` | 交互预览：爆炸、剖切、隐藏、透明度和打印件换色 |
 
 ## 构建
 
