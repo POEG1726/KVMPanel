@@ -155,10 +155,9 @@ def printed_meshes(shell, spacer, bezel, cover, caps):
     items = [('shell|shell', mesh(shell, 0.05)), ('spacer|spacer', mesh(spacer, 0.05)),
              ('bezel|bezel', mesh(bezel, 0.05))]
     # the cover splits at the seam so the rim left of it can take the frame colour
-    sx = E.X_SPLIT + E.SEAM['rim'] + E.SEAM['w'] / 2
-    left = E.bx(E.X_SPLIT - 1, sx, -100, 100, -50, 50)
-    items.append(('cover|cover_rim', mesh(cover & left, 0.05)))
-    items.append(('cover|cover', mesh(cover - left, 0.05)))
+    rim, panel = E.aux_cover_split(cover)
+    items.append(('cover|cover_rim', mesh(rim, 0.05)))
+    items.append(('cover|cover', mesh(panel, 0.05)))
     items += [(f'caps|cap{i + 1}', mesh(c, 0.05)) for i, c in enumerate(caps)]
     return items
 

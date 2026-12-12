@@ -436,6 +436,12 @@ def aux_cover():
     return c
 
 
+def aux_cover_split(c):
+    """The cover cut mid-seam: the rim next to the screen (frame colour) and the button panel."""
+    left = bx(X_SPLIT - 1, X_SPLIT + SEAM['rim'] + SEAM['w'] / 2, OUT['y0'] - 1, OUT['y1'] + 1, -50, 50)
+    return c & left, c - left
+
+
 def screw(x, y):
     """M3 x SCREW_L pan head as fitted (bought part, assembly and viewer only).
     The shank overlaps the cover's Ø2.6 pilot on purpose: that is the thread."""

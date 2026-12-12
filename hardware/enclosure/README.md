@@ -21,7 +21,7 @@ KVMPanel 的 3D 打印外壳，第一版草案。用 build123d 0.14 建模，按
 python hardware/enclosure/build.py --step build/enclosure/src/PCB2_3D.step
 ```
 
-输出在 `build/enclosure/`：各打印件的 STL，以及 `viewer/` 下的 3D 预览。加 `--assembly` 另出装配体 STEP，约多 25 s；加 `--fast` 跳过碰撞检查。本地预览可以运行 `python -m http.server -d build/enclosure/viewer`。
+输出在 `build/enclosure/`：各打印件的 STL，副板盖另有分好两种耗材的 `aux_cover.3mf`，以及 `viewer/` 下的 3D 预览。加 `--assembly` 另出装配体 STEP，约多 25 s；加 `--fast` 跳过碰撞检查。本地预览可以运行 `python -m http.server -d build/enclosure/viewer`。
 
 板子模型、板上零件包围盒和预览网格都缓存在 `build/enclosure/cache/`，只在 STEP 文件或摆放代码变化时重建。碰撞结果按每个零件的形状缓存，零件没变就不重查。没改动时完整构建约 3 s；改一个零件约 10 s，主要是 16 个进程重查它的碰撞；换了 STEP 文件约 40 s。
 
@@ -36,7 +36,8 @@ python hardware/enclosure/build.py --step build/enclosure/src/PCB2_3D.step
 | `rear_shell.stl` | 背面贴床 | 接口隔板、支柱、RJ45 托架、MIPI 压块、散热孔、U3 散热片座、参考麦克风声道 |
 | `spacer.stl` | 平放 | 0.8 mm 隔板，垫在主板和屏幕之间，定位柱穿过 |
 | `bezel.stl` | 正面贴床 | 屏幕前框，从右侧滑进三边槽 |
-| `aux_cover.stl` | 正面贴床 | 副板盖；AMS 双色，分隔缝左侧 1.6 mm 边条为白色，与前框和后壳同色 |
+| `aux_cover.3mf` | 正面贴床 | 副板盖，AMS 双色：分隔缝中线左侧的边条（rim）用 1 号耗材，白色，与前框和后壳同色；按键面板（panel）用 2 号耗材，深灰 |
+| `aux_cover.stl` | 正面贴床 | 同一个副板盖的单色版 |
 | `button_cap_x5.stl` | 帽沿贴床 | 方圆形按键帽，打 5 个 |
 
 外购和辅料：
@@ -46,6 +47,8 @@ python hardware/enclosure/build.py --step build/enclosure/src/PCB2_3D.step
 - MIPI 压块上垫一片约 1 mm 的泡棉。
 - U3 散热片：22 × 22 × 10 mm 交叉开槽铝散热片 1 个，不带风扇。导热垫 22 × 22 × 0.5 mm 1 片，导热系数 3 W/m·K 左右，压缩后按 0.4 mm 计。
 - 两条 2×5 2.54 mm 杜邦母座线（前面板 H3、H2）和一条 2×2 2.0 mm 母座线（JAF2）。母座约 12.8 × 5.2 × 14 mm 和 4.2 × 4.2 × 10 mm，要能穿过底面出线口。
+
+`aux_cover.3mf` 在 Bambu Studio 里打开是一个对象、两个零件，零件上已经标好 1、2 号耗材，把 AMS 槽位对应好就能切片。文件不写 Bambu 的 Application 标记，Bambu Studio 按普通 3MF 读入，零件和耗材号照样保留；写了标记却没有工程配置时，它的命令行会崩溃。2026-12-12 用 Bambu Studio 2.8.2.61 命令行按 A1 0.4、0.20mm Standard、两份 Generic PETG 切片：换料 13 次，边条 0.44 g，面板 2.96 g，预计约 26 min（不含冲刷料）。
 
 ## 装配
 
