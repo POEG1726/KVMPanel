@@ -436,9 +436,36 @@ def aux_cover():
     return c
 
 
+# Two-filament cover: the rim colour runs to the seam's far wall, so the seam floor is rim
+# colour and every face keeps its colour. Under the 0.6 mm face skin the rim filament reaches
+# into the panel as a spine and staggered fingers, two 0.2 mm layers per band, each band
+# shifted half a pitch: the rim is held by interlock, not by the PLA/PETG bond (a mid-seam cut
+# joined them by one layer). Fingers overlap band to band so the rim filament stays one body;
+# they keep EDGE from the cover's ends and MIC_KEEP round the mic bores, so no face shows them.
+INTERLOCK = dict(spine=0.6, finger=2.6, pitch=3.0, w=2.0, band=0.4, edge=1.0, mic_keep=0.6)
+
+
 def aux_cover_split(c):
-    """The cover cut mid-seam: the rim next to the screen (frame colour) and the button panel."""
-    left = bx(X_SPLIT - 1, X_SPLIT + SEAM['rim'] + SEAM['w'] / 2, OUT['y0'] - 1, OUT['y1'] + 1, -50, 50)
+    """The cover in its two filaments: the rim next to the screen (frame colour) with its hidden
+    interlock, and the button panel."""
+    il = INTERLOCK
+    sx = X_SPLIT + SEAM['rim'] + SEAM['w']             # seam's far wall
+    z_lo, z_hi = Z_SCR1, Z_TOP - SEAM['d']              # under the face skin
+    y0, y1 = OUT['y0'] + il['edge'], OUT['y1'] - il['edge']
+    x1 = sx + il['spine']
+    teeth = [bx(sx - 0.01, x1, y0, y1, z_lo, z_hi)]
+    k, zt = 0, z_hi
+    while zt - il['band'] > z_lo - 1e-6:
+        y = y0 + (il['pitch'] / 2 if k % 2 else 0.0)
+        while y < y1 - 0.5:
+            teeth.append(bx(x1 - 0.01, x1 + il['finger'], y, min(y + il['w'], y1),
+                            zt - il['band'], zt))
+            y += il['pitch']
+        k, zt = k + 1, zt - il['band']
+    inner = teeth[0].fuse(*teeth[1:])
+    for px, py in MIC_PORTS:
+        inner -= cyl(px, py, z_lo - 1, z_hi + 1, MIC_BORE_R + il['mic_keep'])
+    left = bx(X_SPLIT - 1, sx, OUT['y0'] - 1, OUT['y1'] + 1, -50, 50) + inner
     return c & left, c - left
 
 
