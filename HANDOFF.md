@@ -2,6 +2,17 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 副屏 E2 设计稿、原型实现与封面提速
+
+核对日期 2026-12-12。
+
+- 设计稿 `build/dashboard-design/pages.html` 定稿到可实现（不提交），实现说明 `build/dashboard-design/IMPLEMENT.md`，参考截图在同目录 `shots/`。这一轮按用户意见改过：Load 和 VRAM、应用列表不带占用条；MCP 提示放进 Dock；Media 曲名换行不截断、右侧 Recently played（副屏自己记）；图例标记画出来并居中；Dock 页签与 Dock 同心圆角；Slot 卡片 Context 放大，多于 4 个 slot 时按活动排序、超过 4 个活动切紧凑模式；离线页用电源灯、HDMI、USB、上位机四步显示开机进度，因为按下电源键灯就亮，BIOS 训练可能很久。
+- 封面和应用列表：用户选了提速方案。原链路是停等的 HID 报告，板子每 8 ms 读一次，约 5.5 KB/s，256 px 封面放不下。后端代理在 `.worktrees/panel-backend`（`feat/companion-cover`）改 kvmd 为 poll 等待（f_hid 的 SET_REPORT 支持 POLLIN）、请求上限 48 KiB（回复仍 16 KiB）、上位机输出 256 px / 24 KiB 的 JPEG、应用 24 行、主线 LVGL 开 TJPGD。kvmd 的 poll 改动由我起草，未编译。
+- 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
+- 外壳渲染已提交：`hardware/enclosure/render.py`，图在 `hardware/enclosure/renders/`，README 顶部用了主视角图。
+- 剩余：三个代理完成后逐个审查、重跑构建和测试、对照截图，分别提交；后端的实板吞吐要等实板实测。
+- 接手入口：`build/dashboard-design/IMPLEMENT.md`、三个工作树的 `git status`。
+
 ## STC8 与 T113 系统心跳（固件 1.4）
 
 核对日期 2026-12-09。
@@ -42,14 +53,3 @@
 - 已验证（本机，无板）：`dotnet test KVMPanel.Host.slnx` 307 项通过；默认和 `-p:KVMPanelBclkControl=true` 两种构建 0 警告；AOT 发布 Host 8.5 MB、App 8.7 MB（发布目录 `build/host`，不提交）；`--once` 与旧 exe 对照 333 项指标 id、标签、顺序一致、无 BOM；`build/pipe_probe.ps1` 收到 6 个回复和 status 事件；App 连 Host 显示实时数据；第二次启动 72 ms 退出；`app.quit` 正常退出；无崩溃事件。
 - 剩余：实板 USB（卡片发布、板端 RPC、宿主登录、Download/COMM 升级）；真实 BCLK 写入（默认不编译，已停用）；需管理员的传感器；真实 Basalt 上的本地 LLM 启动和加载。
 - 接手入口：[上位机说明](software/app/host/README.md)（构建、发布、运行、管道协议）；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
-
-## Dashboard 本地 LLM 卡片（AI 页）
-
-核对日期 2026-12-08。
-
-- 链路（2026-12-08 起上位机换成 C# 版，本地 LLM 在 `software/app/host/src/KVMPanel.Host.Core/Services/LocalLlm.cs`，逻辑照搬；下面的 C 文件和函数名是旧版的）：旧 `local_llm.c`（WinHTTP 每秒读 Basalt `/health`，在线时再读 `/metrics`、`/slots`；`local_llm_build` 是纯函数，加载计时在 `poll_worker`）→ `companion_cards.c` 每次发布带 `data.llm` → kvmd `src/companion/cards.rs`（6 秒超时，schema `Companion.llm`）→ 副屏 `lvgl/llm_view.c`。按钮：副屏 `llm_control`（start/load）→ kvmd `queue_llm` → `dashboard.publish` 回复 `llm_action` → 上位机 `local_llm_action`（start 跑注册表 `HKCU\Software\KVMPanel\Telemetry` 的 `BasaltStart`，由设置窗口「Basalt 启动命令」写入；load 发 `POST /v1/load`，带设置窗口「默认模型」存的 `BasaltModel`）→ `llm_ack`。上位机在线时读 `/v1/models` 记模型列表；Start 后由 `follow_start` 在 Basalt 不再加载时补发默认模型的加载（Basalt 非 lazy 时会先自动加载配置里的第一个模型）。卡片 `next_model` 是将拉起的模型。Mock 初始离线，点启动后变 generating。
-- 副屏 AI 页只做横屏，字体是 `lvgl/fonts` 里的 Geist（字表很窄，换文案前看 [字体说明](software/app/dashboard/lvgl/fonts/README.md)）。加载完成弹窗由副屏在状态从 `loading` 变为在线时触发，耗时取 `load_s`；之前见过 `asleep` 时标题换成「MODEL AWAKE」，从 `asleep` 直接变为在线时不显示耗时（Basalt 唤醒也报 loading，但常短于 1 秒轮询）。Basalt 没有卸载进度，没做。
-- 已验证（C 旧版；C# 版只跑了 `LocalLlmTests` 单元测试，Basalt 实测待重做）：`pc-telemetry\test.cmd`（含 `local_llm_test.exe`）、`build.cmd`；`local_llm_test.exe --live` 本机实测 generating、idle（含 4 个 slot 和专家），`KVMPANEL_LLM_URL=http://127.0.0.1:1` 得 offline，`--action start` 用临时注册表命令验证了离线启动（已删掉该值）；默认模型用 `build/fake_basalt.py`（不提交，WSL 里跑 `python3 fake_basalt.py 日志 端口 [boot]`，Windows 上的 Python 在本机不能监听端口）配 `local_llm_test.exe --action load|start [秒数]` 验证了请求体和启动后补换；WSL kvmd 全量（仅既有 `mcp::image` 失败）；Mock 98 项；副屏原生、ARM 构建无警告。截图夹具在 `build/dashboard-shot`（不提交，`shot` 的参数 `wait:毫秒 输出.ppm` 推进虚拟时钟截动画帧）。
-- 注意：kvmd 的 schema 不允许多余字段，上位机和板端要一起更新。
-- 剩余：真实 Basalt 多模型（配两个模型后点 Load/Start，看是否换到默认模型）；实板 USB 联调；面板上看字号和动画流畅度；真实 Basalt 上点启动、加载并看弹窗；Basalt 真实 unloaded/loading/asleep 时的返回只用夹具对过（唤醒弹窗也只用夹具看过，真实 idle-sleep 唤醒待看），卸载模型时用 `local_llm_test.exe --live` 核对。
-- 接手入口：[上位机卡片](software/app/host/README.md#usb-dashboard-卡片)、[协议](software/app/api/host-agent.md)、[副屏](software/app/dashboard/README.md)。
