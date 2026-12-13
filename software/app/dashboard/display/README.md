@@ -18,7 +18,7 @@ T113 的显示引擎（DE2）在扫描输出时逐行做图层混合，不占 CP
 
 ## 板上后端（disp2）
 
-- 缓冲区从 `/dev/dma_heap/system` 分配。页是零散的，DE 在 IOMMU 后面，会映成一段连续地址。CPU 写之前和写完后各做一次 `DMA_BUF_IOCTL_SYNC`。
+- 缓冲区从 `/dev/dma_heap/system` 分配（Buildroot 工具链的内核头文件早于 5.6，没有 `linux/dma-heap.h`，`disp2.c` 这时用自带的同款定义）。页是零散的，DE 在 IOMMU 后面，会映成一段连续地址。CPU 写之前和写完后各做一次 `DMA_BUF_IOCTL_SYNC`。
 - 用 `/dev/disp` 的 `DISP_LAYER_SET_CONFIG2` 按 dma-buf fd 提交，只提交换了缓冲的层。只有背景在动时，8 MiB 的前景不会每帧重新映射。
 - 背景层 crop 为 `(1, 1, PW/8, PH/8)`（32.32 定点），screen_win 是全屏，由缩放器放大 8 倍。
 - 前景用 UI 通道 0 层，就是 fbdev 给 `/dev/fb0` 用的那一层，kdisp 运行时会替换控制台帧缓冲。
@@ -55,7 +55,7 @@ cmake -S . -B build-arm -G Ninja -DCMAKE_TOOLCHAIN_FILE=<armhf 工具链> -DKD_D
 ## 还没做
 
 - **前端适配**：
-  - LVGL 的刷新回调直接画进 `kd_canvas()` 并报告变化区域；
-  - Qt 用 `QQuickRenderControl` 渲染到包着 `kd_canvas()` 的 `QImage`。
+  - LVGL：E2 原型（`feat/panel-lvgl-e2` 的 `prototypes/lvgl/x11_out.c`）已接上，DIRECT 模式直接画进 `kd_canvas()`，每个刷新区域报一次变化，截图与原来自己合成的画面一致（数据抖动除外）；主线 LVGL 还走 fbdev；
+  - Qt：用 `QQuickRenderControl` 渲染到包着 `kd_canvas()` 的 `QImage`，还没做。
 - **G2D**：RGB 拷贝、旋转和混合要等内核那边定下接口，见软件进度。默认开放的 V4L2 前端只能处理 NV12。
 - **空闲图层**：剩下 6 层（每通道 3 层）暂时不用。

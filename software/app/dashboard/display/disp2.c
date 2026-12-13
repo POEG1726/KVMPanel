@@ -19,7 +19,18 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/dma-buf.h>
+#if __has_include(<linux/dma-heap.h>)
 #include <linux/dma-heap.h>
+#else /* toolchains with pre-5.6 kernel headers (Buildroot's); the uAPI is fixed */
+#include <linux/types.h>
+struct dma_heap_allocation_data {
+    __u64 len;
+    __u32 fd;
+    __u32 fd_flags;
+    __u64 heap_flags;
+};
+#define DMA_HEAP_IOCTL_ALLOC _IOWR('H', 0x0, struct dma_heap_allocation_data)
+#endif
 #include <linux/fb.h>
 #include <stdio.h>
 #include <stdlib.h>
