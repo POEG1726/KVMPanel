@@ -8,7 +8,7 @@ namespace KVMPanel.App.Views;
 /// <summary>Basalt: the start command and the default model (main.c browse_basalt and fill_models).</summary>
 public sealed partial class BasaltView : SettingsPage
 {
-    private const string Default = "（Basalt 自己的默认模型）";
+    private const string Default = "(Basalt's own default)";
     private readonly TextBox _command = new() { MaxLength = 2047, MinWidth = 300, HorizontalAlignment = HorizontalAlignment.Stretch, FontFamily = new("Cascadia Mono, Consolas"), FontSize = 13 };
     private readonly ComboBox _model = Combo([], 300);
     private string[] _models = [];
@@ -16,7 +16,7 @@ public sealed partial class BasaltView : SettingsPage
 
     public BasaltView(Session session) : base(session)
     {
-        var start = Section("启动命令", "\uE768");
+        var start = Section("Start command", "\uE768");
         _command.GotFocus += (s, _) => Look.HideClearButton((TextBox)s);
         _command.LostFocus += async (_, _) => await SaveCommandAsync();
         _command.KeyDown += async (_, e) =>
@@ -25,18 +25,18 @@ public sealed partial class BasaltView : SettingsPage
             e.Handled = true;
             await SaveCommandAsync();
         };
-        var browse = Action("浏览…", BrowseAsync);
+        var browse = Action("Browse…", BrowseAsync);
         var line = new Grid { ColumnSpacing = 8 };
         line.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         Grid.SetColumn(browse, 1);
         line.Children.Add(_command);
         line.Children.Add(browse);
-        start.Children.Add(Line("Basalt 启动命令", "BodyText"));
+        start.Children.Add(Line("Basalt start command", "BodyText"));
         start.Children.Add(line);
-        start.Children.Add(Line("副屏离线时一键启动并加载默认模型；命令留空则不显示按钮", "SubText"));
+        start.Children.Add(Line("Lets the panel start Basalt and load the default model while it is offline. Leave empty to hide the button.", "SubText"));
 
-        var model = Section("默认模型", "\uE99A");
+        var model = Section("Default model", "\uE99A");
         // Basalt's list is read again whenever the list is about to open.
         _model.PointerEntered += async (_, _) => await ReloadModelsAsync();
         _model.DropDownOpened += async (_, _) => await ReloadModelsAsync();
@@ -46,7 +46,7 @@ public sealed partial class BasaltView : SettingsPage
             var chosen = _model.SelectedIndex == 0 ? "" : (string)_model.SelectedItem;
             await SaveAsync(s => s with { BasaltModel = chosen });
         };
-        model.Children.Add(Row("默认模型", _model));
+        model.Children.Add(Row("Default model", _model));
     }
 
     private Task SaveCommandAsync() => SaveAsync(s => s with { BasaltStart = _command.Text });
@@ -55,7 +55,7 @@ public sealed partial class BasaltView : SettingsPage
     private async Task BrowseAsync()
     {
         var owner = WinRT.Interop.WindowNative.GetWindowHandle(App.Window);
-        var path = FilePicker.Open(owner, [("启动脚本 (*.ps1;*.cmd;*.bat;*.exe)", "*.ps1;*.cmd;*.bat;*.exe"), ("所有文件", "*.*")], null, "", out _);
+        var path = FilePicker.Open(owner, [("Start scripts (*.ps1;*.cmd;*.bat;*.exe)", "*.ps1;*.cmd;*.bat;*.exe"), ("All files", "*.*")], null, "", out _);
         if (path is null) return;
         _command.Text = HostRules.StartCommandFor(path);
         await SaveCommandAsync();

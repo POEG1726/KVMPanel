@@ -1,4 +1,7 @@
 //! PC-initiated transactions over the existing vendor HID reports.
+//!
+//! The vendor HID exists only on the USB cable of the PC the board is plugged into, and only while
+//! `usb.companion` is applied, so these calls carry no account token. The HTTP API keeps its login.
 
 mod cards;
 
@@ -54,8 +57,8 @@ enum Stage {
 }
 
 enum AfterReply {
-    ApplyUsb(String),
-    StartUpdate { session: String, ticket: String },
+    ApplyUsb,
+    StartUpdate { ticket: String },
 }
 
 impl Companion {
@@ -226,12 +229,8 @@ impl Companion {
                 tokio::task::spawn_blocking(move || {
                     // The final reply is acknowledged before changing the USB device.
                     let result = match action {
-                        AfterReply::ApplyUsb(session) => app
-                            .require_usb(&session, "usb")
-                            .and_then(|_| app.apply_companion_usb()),
-                        AfterReply::StartUpdate { session, ticket } => app
-                            .require_usb(&session, "updates")
-                            .and_then(|_| app.start_update_usb(Some(&ticket))),
+                        AfterReply::ApplyUsb => app.apply_companion_usb(),
+                        AfterReply::StartUpdate { ticket } => app.start_update_usb(Some(&ticket)),
                     };
                     if let Err(error) = result {
                         eprintln!("kvmd: USB companion action failed: {}", error.code);
@@ -304,19 +303,10 @@ async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<AfterReply>) {
         Ok(v) => v,
         Err(_) => return (Err(ApiError::new(400, "invalid_json")), None),
     };
-    let token = v["token"].as_str().unwrap_or("");
     let mut after_reply = None;
     let reply = match v["method"].as_str() {
         Some("ping") => Ok(json!({"protocol":1})),
-        Some("auth.login") => {
-            app.usb_login(json!({"username":v["username"],"password":v["password"]}))
-                .await
-        }
-        Some("auth.password") => {
-            app.usb_password(token, json!({"old":v["old"],"new":v["new"]}))
-                .await
-        }
-        Some("config.get") => app.require_usb(token, "").map(|_| config(app)),
+        Some("config.get") => Ok(config(app)),
         Some("dashboard.publish") => app
             .companion
             .cards
@@ -325,26 +315,25 @@ async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<AfterReply>) {
             .publish(&v, Instant::now()),
         Some("config.patch") => {
             let app = app.clone();
-            let token = token.to_owned();
-            tokio::task::spawn_blocking(move || patch(&app, &token, &v["patch"]))
+            tokio::task::spawn_blocking(move || patch(&app, &v["patch"]))
                 .await
                 .unwrap_or_else(|_| Err(ApiError::new(500, "internal")))
         }
-        Some("usb.apply") => app.require_usb(token, "usb").and_then(|_| {
+        Some("usb.apply") => {
             if app.config()["usb"]["companion"] != true {
-                return Err(ApiError::new(409, "usb_companion_required"));
+                Err(ApiError::new(409, "usb_companion_required"))
+            } else {
+                after_reply = Some(AfterReply::ApplyUsb);
+                Ok(json!({"accepted":true}))
             }
-            after_reply = Some(AfterReply::ApplyUsb(token.to_owned()));
-            Ok(json!({"accepted":true}))
-        }),
-        Some("update.bulk") => app.require_usb(token, "updates").and_then(|_| {
-            app.check_update_usb()?;
+        }
+        Some("update.bulk") => app.check_update_usb().map(|()| {
+            // The WinUSB maintenance device accepts only this one-time ticket.
             let ticket = uuid::Uuid::new_v4().simple().to_string();
             after_reply = Some(AfterReply::StartUpdate {
-                session: token.to_owned(),
                 ticket: ticket.clone(),
             });
-            Ok(json!({"accepted":true,"ticket":ticket}))
+            json!({"accepted":true,"ticket":ticket})
         }),
         _ => Err(ApiError::new(400, "unknown_method")),
     };
@@ -371,8 +360,7 @@ fn config(app: &App) -> Value {
     json!({"config":config,"applied_usb":app.applied_usb(),"microphone_report":microphone,"budget":budget})
 }
 
-fn patch(app: &App, token: &str, patch: &Value) -> Reply {
-    let user = app.require_usb(token, "")?;
+fn patch(app: &App, patch: &Value) -> Reply {
     let Some(fields) = patch.as_object() else {
         return Err(ApiError::new(400, "invalid_config"));
     };
@@ -387,7 +375,7 @@ fn patch(app: &App, token: &str, patch: &Value) -> Reply {
     if patch["usb"]["companion"] == false {
         return Err(ApiError::new(409, "usb_companion_required"));
     }
-    app.patch_config(patch, Some(&user))?;
+    app.patch_config(patch, None)?;
     Ok(config(app))
 }
 
@@ -436,40 +424,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn config_is_authenticated_and_apply_waits_for_the_last_ack() {
+    async fn config_needs_no_login_over_usb_and_apply_waits_for_the_last_ack() {
         let dir = tempfile::tempdir().unwrap();
         let app = App::new(dir.path(), true).unwrap();
-        let (denied, _) = exchange(&app, 1, json!({"method":"config.get"}), true).await;
-        assert_eq!(denied["error"], "unauthenticated");
-        let (auth, _) = exchange(
+        // The factory account still has its default password: USB calls do not depend on accounts.
+        let (config, _) = exchange(&app, 1, json!({"method":"config.get"}), true).await;
+        assert_eq!(config["ok"], true, "{config}");
+        assert_eq!(config["data"]["applied_usb"]["companion"], true);
+        let (login, _) = exchange(
             &app,
             2,
-            json!({
-                "method":"auth.login","username":"admin","password":"admin"
-            }),
+            json!({"method":"auth.login","username":"admin","password":"admin"}),
             true,
         )
         .await;
-        assert_eq!(auth["data"]["must_change_password"], true);
-        let token = &auth["data"]["token"];
-        let (denied, _) =
-            exchange(&app, 3, json!({"method":"config.get","token":token}), true).await;
-        assert_eq!(denied["error"], "password_change_required");
-        let (password, _) = exchange(
-            &app,
-            4,
-            json!({
-                "method":"auth.password","token":token,"old":"admin","new":"local-hid-test-password"
-            }),
-            true,
-        )
-        .await;
-        assert_eq!(password["ok"], true);
+        assert_eq!(login["error"], "unknown_method");
         let (patch, _) = exchange(
             &app,
-            5,
+            3,
             json!({
-                "method":"config.patch","token":token,
+                "method":"config.patch","token":"stale-token-from-an-old-host",
                 "patch":{"usb":{"telemetry":false,"mouse_abs":false},"panel":{"brightness":40}}
             }),
             true,
@@ -480,19 +454,24 @@ mod tests {
         assert_eq!(patch["data"]["applied_usb"]["telemetry"], true);
         let (refused, _) = exchange(
             &app,
-            6,
-            json!({
-                "method":"config.patch","token":token,"patch":{"usb":{"companion":false}}
-            }),
+            4,
+            json!({"method":"config.patch","patch":{"usb":{"companion":false}}}),
             true,
         )
         .await;
         assert_eq!(refused["error"], "usb_companion_required");
-        let (accepted, total) =
-            exchange(&app, 7, json!({"method":"usb.apply","token":token}), false).await;
+        let (refused, _) = exchange(
+            &app,
+            5,
+            json!({"method":"config.patch","patch":{"web":{"title":"x"}}}),
+            true,
+        )
+        .await;
+        assert_eq!(refused["error"], "unsupported_config_section");
+        let (accepted, total) = exchange(&app, 6, json!({"method":"usb.apply"}), false).await;
         assert_eq!(accepted["data"]["accepted"], true);
         assert_eq!(app.applied_usb()["telemetry"], true);
-        input(&app, &format!("@7:{total}"), &[]);
+        input(&app, &format!("@6:{total}"), &[]);
         tokio::time::timeout(Duration::from_secs(2), async {
             while app.applied_usb()["telemetry"] == true {
                 tokio::time::sleep(Duration::from_millis(2)).await;
@@ -505,30 +484,26 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_enrollment_requires_password_change_and_last_hid_ack() {
+    async fn requests_are_ignored_while_the_companion_function_is_not_applied() {
         let dir = tempfile::tempdir().unwrap();
         let app = App::new(dir.path(), true).unwrap();
-        let (anonymous, _) = exchange(&app, 1, json!({"method":"update.bulk"}), true).await;
-        assert_eq!(anonymous["error"], "unauthenticated");
-        let login = app
-            .usb_login(json!({"username":"admin","password":"admin"}))
-            .await
+        app.patch_config(&json!({"usb":{"companion":false}}), None)
             .unwrap();
-        let session = login["token"].as_str().unwrap();
-        let request = json!({"method":"update.bulk","token":session});
-        let (denied, _) = exchange(&app, 2, request.clone(), true).await;
-        assert_eq!(denied["error"], "password_change_required");
-        app.usb_password(
-            session,
-            json!({"old":"admin","new":"local-updater-test-password"}),
-        )
-        .await
-        .unwrap();
+        app.apply_usb().unwrap();
+        assert_eq!(app.applied_usb()["companion"], false);
+        input(&app, ">1:1/1:", br#"{"method":"config.get"}"#);
+        assert!(app.companion.wire.lock().unwrap().link.is_none());
+        assert!(app.mcp.host.reserve_wire().is_some());
+    }
+
+    #[tokio::test]
+    async fn update_enrollment_needs_no_login_and_waits_for_the_last_hid_ack() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
         let mut events = app.events.subscribe();
-        let (enrolled, total) = exchange(&app, 3, request, false).await;
-        assert_eq!(enrolled["data"]["accepted"], true);
+        let (enrolled, total) = exchange(&app, 1, json!({"method":"update.bulk"}), false).await;
+        assert_eq!(enrolled["data"]["accepted"], true, "{enrolled}");
         let ticket = enrolled["data"]["ticket"].as_str().unwrap();
-        assert_ne!(ticket, session);
         assert_eq!(ticket.len(), 32);
         assert!(ticket
             .bytes()
@@ -537,7 +512,7 @@ mod tests {
             events.try_recv(),
             Err(tokio::sync::broadcast::error::TryRecvError::Empty)
         ));
-        input(&app, &format!("@3:{total}"), &[]);
+        input(&app, &format!("@1:{total}"), &[]);
         assert_eq!(
             tokio::time::timeout(Duration::from_secs(2), events.recv())
                 .await
@@ -705,20 +680,8 @@ mod tests {
     async fn microphone_section_is_patchable_validated_and_reported() {
         let dir = tempfile::tempdir().unwrap();
         let app = App::new(dir.path(), true).unwrap();
-        let login = app
-            .usb_login(json!({"username":"admin","password":"admin"}))
-            .await
-            .unwrap();
-        let token = login["token"].as_str().unwrap();
-        app.usb_password(
-            token,
-            json!({"old":"admin","new":"local-mic-test-password"}),
-        )
-        .await
-        .unwrap();
         let reply = patch(
             &app,
-            token,
             &json!({"microphone":{"denoise_strength":70,"layout":"key3_ref"}}),
         )
         .unwrap();
@@ -732,7 +695,7 @@ mod tests {
                    "postfilter_supported":null,"postfilter_active":null})
         );
         assert!(reply.get("microphone_status").is_none());
-        let reply = patch(&app, token, &json!({"microphone":{"postfilter":"gtcrn"}})).unwrap();
+        let reply = patch(&app, &json!({"microphone":{"postfilter":"gtcrn"}})).unwrap();
         assert_eq!(reply["config"]["microphone"]["postfilter"], "gtcrn");
         assert_eq!(reply["config"]["microphone"]["denoise_strength"], 70);
         for bad in [
@@ -742,7 +705,7 @@ mod tests {
             json!({"microphone":{"postfilter":"rnnoise"}}),
             json!({"microphone":{"postfilter":1}}),
         ] {
-            assert_eq!(patch(&app, token, &bad).unwrap_err().code, "invalid_config");
+            assert_eq!(patch(&app, &bad).unwrap_err().code, "invalid_config");
         }
         assert_eq!(app.config()["microphone"]["denoise_strength"], 70);
         assert_eq!(app.config()["microphone"]["postfilter"], "gtcrn");

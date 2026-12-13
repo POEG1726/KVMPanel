@@ -80,7 +80,6 @@ internal static class UsbUpdate
 {
     public const int BulkPacket = 512, BulkChunk = 256 * 1024, BulkAttempts = 3, BulkDiscoveryMs = 55000,
         BulkFrameMs = 30000, BulkAppInstallMs = 120000, BulkSystemInstallMs = 30 * 60 * 1000, BulkRestoreMs = 75000;
-    public const int PasswordChars = 256, UserChars = 64;
 
     private static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
@@ -104,10 +103,10 @@ internal static class UsbUpdate
     }
 
     internal static bool FailWindows(UpdateResult failure, string message, int error) =>
-        Fail(failure, I($"{message}（Windows {(uint)error}）。"));
+        Fail(failure, I($"{message} (Windows {(uint)error})."));
 
     internal static bool FailCancelled(UpdateResult failure) =>
-        Fail(failure, failure.Uncertain ? "已停止等待板端回复。" : "已取消 USB 升级。");
+        Fail(failure, failure.Uncertain ? "Stopped waiting for the board's reply." : "USB update cancelled.");
 
     /// <summary>Transfer one complete padded record. A partial record never triggers retransmission.</summary>
     private static bool PacketIo(BulkLink link, bool sending, Span<byte> packet, int timeout, UpdateResult result)
@@ -118,11 +117,11 @@ internal static class UsbUpdate
         if (error == ERROR_OPERATION_ABORTED && Cancelled(link.Cancel))
             return FailCancelled(result);
         if (error == ERROR_TIMEOUT || error == ERROR_SEM_TIMEOUT)
-            return Fail(result, "等待 USB 升级回复超时。");
+            return Fail(result, "Timed out waiting for the USB update reply.");
         if (error != ERROR_SUCCESS)
-            return FailWindows(result, "USB 升级接口断开或读写失败", error);
+            return FailWindows(result, "USB update interface disconnected or I/O failed", error);
         if (done != packet.Length)
-            return Fail(result, "USB 升级收到不完整的数据记录。");
+            return Fail(result, "USB update received an incomplete record.");
         return true;
     }
 
@@ -130,7 +129,7 @@ internal static class UsbUpdate
     {
         var packet = new byte[BulkPacket];
         if (text.Length + 1 > packet.Length)
-            return Fail(result, "USB 升级请求过长。");
+            return Fail(result, "USB update request too long.");
         text.CopyTo(packet);
         packet[text.Length] = (byte)'\n';
         bool sent = PacketIo(link, true, packet, BulkFrameMs, result);
@@ -140,18 +139,18 @@ internal static class UsbUpdate
 
     private static readonly (string Code, string Message)[] Errors =
     [
-        ("auth", "板端拒绝升级凭证，请重新登录后重试。"),
-        ("speed", "板端检测到连接未工作在 USB 2.0 High-Speed。"),
-        ("header", "板端拒绝升级请求格式。"),
-        ("size", "升级包超出板端允许的大小。"),
-        ("busy", "板端正处理另一项升级。"),
-        ("storage", "板端无法存储升级包，请检查剩余空间。"),
-        ("receive", "板端未能接收完整升级包。"),
-        ("checksum", "板端校验升级包失败。"),
-        ("package", "板端拒绝升级包内容。"),
-        ("install", "板端安装失败，请查看板端日志。"),
-        ("timeout", "板端等待 USB 数据超时。"),
-        ("cancelled", "板端已取消升级。"),
+        ("auth", "The board rejected the update ticket. Try again."),
+        ("speed", "The board reports the link is not running at USB 2.0 High-Speed."),
+        ("header", "The board rejected the update request format."),
+        ("size", "The package exceeds the size the board allows."),
+        ("busy", "The board is handling another update."),
+        ("storage", "The board cannot store the package. Check free space."),
+        ("receive", "The board did not receive the whole package."),
+        ("checksum", "The board failed to verify the package."),
+        ("package", "The board rejected the package contents."),
+        ("install", "Installation failed on the board. Check the board log."),
+        ("timeout", "The board timed out waiting for USB data."),
+        ("cancelled", "The board cancelled the update."),
     ];
 
     /// <summary>Read a printable control line terminated by LF and padded to one high-speed packet.</summary>
@@ -163,13 +162,13 @@ internal static class UsbUpdate
             return false;
         int end = Array.IndexOf(packet, (byte)'\n');
         if (end <= 0)
-            return Fail(result, "USB 升级回复缺少结束符。");
+            return Fail(result, "USB update reply has no terminator.");
         for (int i = 0; i < end; ++i)
             if (packet[i] < 0x20 || packet[i] > 0x7e)
-                return Fail(result, "USB 升级回复格式有误。");
+                return Fail(result, "USB update reply is malformed.");
         for (int i = end + 1; i < packet.Length; ++i)
             if (packet[i] != 0)
-                return Fail(result, "USB 升级回复填充有误。");
+                return Fail(result, "USB update reply has bad padding.");
         line = Encoding.ASCII.GetString(packet, 0, end);
         if (!line.StartsWith("ERR ", StringComparison.Ordinal))
             return true;
@@ -179,7 +178,7 @@ internal static class UsbUpdate
         foreach (var (code, message) in Errors)
             if (line[4..] == code)
                 return Fail(result, message);
-        return Fail(result, "板端拒绝升级，请查看板端日志。");
+        return Fail(result, "The board refused the update. Check the board log.");
     }
 
     /// <summary>Present the one-use enrollment ticket only on the matched maintenance interface.</summary>
@@ -190,7 +189,7 @@ internal static class UsbUpdate
             length = ticket.Length;
         ticket = ticket[..length];
         if (length != UpdateAccess.TicketBytes - 1 || !IsLowerHex(ticket))
-            return Fail(result, "板端返回了无效的 USB 升级凭证。");
+            return Fail(result, "The board returned an invalid USB update ticket.");
         var request = new byte[6 + length];
         "HELLO "u8.CopyTo(request);
         ticket.CopyTo(request.AsSpan(6));
@@ -198,7 +197,7 @@ internal static class UsbUpdate
         CryptographicOperations.ZeroMemory(request);
         if (!sent || !ExpectLine(link, out var reply, BulkFrameMs, result))
             return false;
-        return reply == "KVMPANEL-BULK 1 READY" || Fail(result, "板端 USB 升级协议版本不匹配。");
+        return reply == "KVMPANEL-BULK 1 READY" || Fail(result, "USB update protocol version mismatch with the board.");
     }
 
     internal static bool IsLowerHex(ReadOnlySpan<byte> text)
@@ -256,10 +255,10 @@ internal static class UsbUpdate
     {
         (string State, string Label)[] statuses =
         [
-            ("current", "版本一致"), ("outdated", "系统预期版本较新"),
-            ("device_newer", "板端固件较新"), ("read_failed", "无法读取板端版本"),
-            ("no_bundled_firmware", "当前系统未提供 STC 版本信息"),
-            ("invalid_bundle", "当前系统 STC 版本信息或固件校验失败"),
+            ("current", "versions match"), ("outdated", "system expects a newer version"),
+            ("device_newer", "board firmware is newer"), ("read_failed", "cannot read the board version"),
+            ("no_bundled_firmware", "this system provides no STC version"),
+            ("invalid_bundle", "STC version info or firmware check failed"),
         ];
         var fields = new string[4];
         if (ScanStc(line, fields) != 3)
@@ -270,7 +269,7 @@ internal static class UsbUpdate
                 continue;
             if (fields[1] == "-" && fields[2] == "-")
                 return I($"STC · {label}");
-            return I($"STC · {label}（系统镜像 {StcVersionText(fields[1])}，板端 {StcVersionText(fields[2])}）");
+            return I($"STC · {label} (system image {StcVersionText(fields[1])}, board {StcVersionText(fields[2])})");
         }
         return current;
     }
@@ -296,10 +295,10 @@ internal static class UsbUpdate
             if (reply == acknowledgment)
                 return true;
             if (reply != retransmit)
-                return Fail(result, "板端回复的累计字节数有误，已停止发送。");
+                return Fail(result, "The board reported a wrong byte count; sending stopped.");
             result.Uncertain = false;
         }
-        return Fail(result, "连续三次分块校验失败，已停止发送。");
+        return Fail(result, "Three chunk checks failed in a row; sending stopped.");
     }
 
     /// <summary>Send the package in 256 KiB records and wait for a board-confirmed result.</summary>
@@ -311,7 +310,7 @@ internal static class UsbUpdate
             !ExpectLine(link, out var reply, BulkAppInstallMs, result))
             return false;
         if (reply != "SEND 262144")
-            return Fail(result, "板端分块大小或升级协议不匹配。");
+            return Fail(result, "Chunk size or update protocol mismatch with the board.");
 
         progress(UpdateStage.Upload, 0);
         int shown = 0;
@@ -325,14 +324,14 @@ internal static class UsbUpdate
             }
             catch (IOException error)
             {
-                return FailWindows(result, "无法读取升级包", error.HResult & 0xffff);
+                return FailWindows(result, "Cannot read the package", error.HResult & 0xffff);
             }
             catch (UnauthorizedAccessException error)
             {
-                return FailWindows(result, "无法读取升级包", error.HResult & 0xffff);
+                return FailWindows(result, "Cannot read the package", error.HResult & 0xffff);
             }
             if (count != size)
-                return Fail(result, "升级包在发送时长度发生变化。");
+                return Fail(result, "The package changed size while sending.");
             if (!SendBlock(link, frame, size, offset, offset + size == file.Size, result))
                 return false;
             offset += size;
@@ -348,7 +347,7 @@ internal static class UsbUpdate
         if (!ExpectLine(link, out reply, BulkAppInstallMs, result))
             return false;
         if (reply != "INSTALLING")
-            return Fail(result, "板端未确认升级包已校验。");
+            return Fail(result, "The board did not confirm the package was verified.");
         progress(UpdateStage.Install, 100);
         int installTimeout = file.Type == UpdatePackage.App ? BulkAppInstallMs : BulkSystemInstallMs;
         if (!ExpectLine(link, out reply, installTimeout, result))
@@ -360,7 +359,7 @@ internal static class UsbUpdate
                 return false;
         }
         if (reply != "OK")
-            return Fail(result, "板端返回未知安装结果。");
+            return Fail(result, "The board returned an unknown install result.");
         link.Terminal = true;
         result.Uncertain = false;
         return true;
@@ -373,14 +372,14 @@ internal static class UsbUpdate
     {
         file.Type = Package(path);
         if (file.Type == UpdatePackage.Unknown)
-            return Fail(failure, "请选择应用升级包（.tar）或系统升级包（.kvs）。");
+            return Fail(failure, "Choose an app package (.tar) or a system package (.kvs).");
         try
         {
             file.File = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.SequentialScan);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return FailWindows(failure, "无法打开升级包", Win32Error(error));
+            return FailWindows(failure, "Cannot open the package", Win32Error(error));
         }
         long size;
         try
@@ -389,11 +388,11 @@ internal static class UsbUpdate
         }
         catch (IOException error)
         {
-            return FailWindows(failure, "无法读取升级包大小", Win32Error(error));
+            return FailWindows(failure, "Cannot read the package size", Win32Error(error));
         }
         long limit = (file.Type == UpdatePackage.App ? 256L : 1536L) * 1024 * 1024;
         if (size <= 0 || size > limit)
-            return Fail(failure, "升级包为空或超出允许大小（应用 256 MiB，系统 1536 MiB）。");
+            return Fail(failure, "The package is empty or too large (app 256 MiB, system 1536 MiB).");
         file.Size = size;
         return true;
     }
@@ -419,10 +418,10 @@ internal static class UsbUpdate
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                return FailWindows(failure, "无法读取升级包", Win32Error(error));
+                return FailWindows(failure, "Cannot read the package", Win32Error(error));
             }
             if (count != sizeToRead)
-                return Fail(failure, "无法计算完整升级包的 SHA-256。");
+                return Fail(failure, "Cannot compute the SHA-256 of the whole package.");
             hash.AppendData(bytes, 0, count);
             offset += count;
             int percent = (int)(offset * 100 / file.Size);

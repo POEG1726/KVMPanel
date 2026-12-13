@@ -1,17 +1,13 @@
-// Board replies and their Chinese status lines; port of companion_ui_receive and the USB summary in read_settings
-// (pc-telemetry companion_ui.c).
+// Board replies and their status lines; port of companion_ui_receive and the USB summary in read_settings
+// (pc-telemetry companion_ui.c). The board trusts its USB host, so there is no login state.
 
 using System.Text.Json.Nodes;
 
 namespace KVMPanel.Host.Contracts.Board;
 
-/// <summary>What an error reply does to the login state.</summary>
+/// <summary>What an error reply means for the page.</summary>
 public enum BoardErrorKind
 {
-    /// <summary>First login: the factory password must be changed before anything else.</summary>
-    PasswordChange,
-    /// <summary>The session is gone; the form is cleared and the login card shown again.</summary>
-    SignedOut,
     /// <summary>No board with two-way HID.</summary>
     Disconnected,
     Other,
@@ -19,25 +15,25 @@ public enum BoardErrorKind
 
 public static class BoardMessages
 {
-    public const string Intro = "通过 USB 登录板端账号以读取设置。";
-    public const string Busy = "正在通过 USB 与 KVMPanel 通讯…";
-    public const string Saved = "已保存到 KVMPanel。";
-    public const string Reconnected = "KVMPanel 已重连。";
-    public const string Read = "已读取 KVMPanel 配置。";
-    public const string Incomplete = "KVMPanel 返回的配置不完整。";
-    public const string NeedLogin = "请输入板端用户名和密码。";
-    public const string NeedPasswords = "请输入原密码和新密码。";
-    public const string Reenumerating = "正在重新枚举，等待 KVMPanel 重连…";
+    public const string Intro = "Board settings are read over USB.";
+    public const string Busy = "Talking to KVMPanel over USB…";
+    public const string Saved = "Saved to KVMPanel.";
+    public const string Reconnected = "KVMPanel reconnected.";
+    public const string Read = "KVMPanel settings read.";
+    public const string Incomplete = "KVMPanel returned incomplete settings.";
+    public const string Reenumerating = "USB is re-enumerating. Waiting for KVMPanel to reconnect…";
+    /// <summary>An old kvmd still asks for an account over USB.</summary>
+    public const string OldBoard = "This board still asks for a login over USB. Update the KVMPanel software, for example from the web UI.";
 
     /// <summary>The status line and state change for a board error string (null when the reply had none).</summary>
     public static (BoardErrorKind Kind, string Message) ForError(string? error) => error switch
     {
-        "password_change_required" => (BoardErrorKind.PasswordChange, "首次登录需修改出厂密码。请输入原密码和下方的新密码。"),
-        "unauthenticated" or "unauthorized" or "auth_required" or "session_expired" => (BoardErrorKind.SignedOut, "请重新登录 KVMPanel。"),
-        "usb_disconnected" => (BoardErrorKind.Disconnected, "未连接到支持双向 HID 的 KVMPanel。"),
+        "password_change_required" or "unauthenticated" or "unauthorized" or "auth_required" or "session_expired"
+            => (BoardErrorKind.Other, OldBoard),
+        "usb_disconnected" => (BoardErrorKind.Disconnected, "No KVMPanel with two-way HID connected."),
         // The old window showed the error string itself when it fit its 120-character buffer.
         { Length: > 0 and < 120 } => (BoardErrorKind.Other, error),
-        _ => (BoardErrorKind.Other, "USB 请求未完成，请刷新后重试。"),
+        _ => (BoardErrorKind.Other, "The USB request did not finish. Refresh and try again."),
     };
 
     /// <summary>The USB card's summary: applied vs requested, endpoint budget and the functions now enabled.</summary>
@@ -46,15 +42,14 @@ public static class BoardMessages
         var config = BoardJson.Item(data, "config");
         var usb = BoardJson.Item(config, "usb");
         var applied = BoardJson.Item(data, "applied_usb");
-        var enabled = "当前启用：";
-        foreach (var (key, name) in BoardChoices.UsbOptions)
-            if (BoardJson.IsTrue(BoardJson.Item(applied, key))) enabled += " " + name;
-        var state = !BoardJson.IsObject(applied) ? "USB 生效状态未知。"
-            : BoardJson.Equal(usb, applied) ? "USB 设置已生效。"
-            : "USB 设置待应用。应用后 USB 会重新枚举。";
+        var names = BoardChoices.UsbOptions.Where(o => BoardJson.IsTrue(BoardJson.Item(applied, o.Key))).Select(o => o.Name);
+        var enabled = "Enabled now: " + (names.Any() ? string.Join(", ", names) : "none");
+        var state = !BoardJson.IsObject(applied) ? "USB state unknown."
+            : BoardJson.Equal(usb, applied) ? "USB settings are in effect."
+            : "USB settings are pending. Applying them re-enumerates USB.";
         var budget = BoardJson.Item(data, "budget");
         return BoardJson.IsObject(budget)
-            ? $"{state}  IN {BoardJson.Int(BoardJson.Item(budget, "in"))}/5，OUT {BoardJson.Int(BoardJson.Item(budget, "out"))}/5\n{enabled}"
+            ? $"{state}  IN {BoardJson.Int(BoardJson.Item(budget, "in"))}/5, OUT {BoardJson.Int(BoardJson.Item(budget, "out"))}/5\n{enabled}"
             : $"{state}\n{enabled}";
     }
 

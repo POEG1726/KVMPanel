@@ -15,7 +15,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(SettingsStore.Defaults, new SettingsStore(path).Current);
 
     [Fact]
-    public void OutOfRangeValuesFallBackAndGroupsAreMasked()
+    public void OutOfRangeValuesFallBackGroupsAreMaskedAndAnOldCaptureMonitorIsIgnored()
     {
         using (var key = Registry.CurrentUser.CreateSubKey(path))
         {
@@ -28,7 +28,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(1000, loaded.IntervalMs);
         Assert.Equal(0xFFu, loaded.Groups);
         Assert.True(loaded.AllowClipboard);
-        Assert.Equal(@"\?\DISPLAY#X", loaded.CaptureMonitor);
+        Assert.Equal(SettingsStore.Defaults with { Groups = 0xFF, AllowClipboard = true }, loaded);
+        // Saving leaves the value of older versions alone.
+        new SettingsStore(path).Save(loaded);
+        using var stored = Registry.CurrentUser.OpenSubKey(path)!;
+        Assert.Equal(@"\?\DISPLAY#X", stored.GetValue("CaptureMonitor"));
     }
 
     [Fact]
@@ -37,7 +41,7 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(path);
         HostSettings? seen = null;
         store.Changed += s => seen = s;
-        var saved = store.Save(new HostSettings(500, 5, true, "mon", "cmd /c \"x.cmd\"", "Model B"));
+        var saved = store.Save(new HostSettings(500, 5, true, "cmd /c \"x.cmd\"", "Model B"));
         Assert.Equal(2u, store.Generation);
         Assert.Equal(saved, seen);
         Assert.Equal(saved, new SettingsStore(path).Current);
@@ -48,7 +52,7 @@ public sealed class SettingsStoreTests : IDisposable
     {
         var store = new SettingsStore(path);
         var error = Assert.Throws<SettingsException>(() => store.Save(SettingsStore.Defaults with { IntervalMs = 60001 }));
-        Assert.Equal("采样间隔请输入 250–60000 毫秒。", error.Message);
+        Assert.Equal("Enter a sampling interval of 250–60000 ms.", error.Message);
         Assert.Equal(1u, store.Generation);
     }
 

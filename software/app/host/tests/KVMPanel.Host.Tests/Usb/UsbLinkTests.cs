@@ -104,7 +104,7 @@ public sealed class UsbLinkTests : IDisposable
         board.BeforeReply = _ => board.Push("?9:clipboard");
         var (result, _) = Rpc("{\"method\":\"ping\"}");
         Assert.Equal(UsbResult.Ok, result);
-        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, "", HostBclk.None), cancel));
+        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, HostBclk.None), cancel));
         Assert.Equal(["{\"ok\":false,\"error\":\"host_feature_disabled\"}"], board.Snapshot(board.AgentReplies));
         Assert.Contains("<9:1/1:{\"ok\":false,\"error\":\"host_feature_disabled\"}", board.Snapshot(board.Reports));
     }
@@ -113,12 +113,12 @@ public sealed class UsbLinkTests : IDisposable
     public void AgentRepliesAreFragmentedAndAcked()
     {
         board.Push("?3:clipboard");
-        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, "", HostBclk.None), cancel));
+        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, HostBclk.None), cancel));
         Assert.Equal(["{\"ok\":false,\"error\":\"host_feature_disabled\"}"], board.Snapshot(board.AgentReplies));
         Assert.Equal(["<3:1/1:{\"ok\":false,\"error\":\"host_feature_disabled\"}"], board.Snapshot(board.Reports));
 
         board.Push("?4:info");
-        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, "target", HostBclk.None), cancel));
+        Assert.Equal(UsbResult.Ok, link.ServiceAgent(new AgentSettings(false, HostBclk.None), cancel));
         var info = board.Snapshot(board.AgentReplies)[1];
         Assert.StartsWith("{\"ok\":true,\"data\":{\"foreground\":", info);
         Assert.True(board.Snapshot(board.Reports).Count(r => r.StartsWith("<4:", StringComparison.Ordinal)) > 1);

@@ -33,7 +33,7 @@ public class BoardPatchTests
     {
         var (result, error) = BoardPatch.Build(Unchanged(), Current, MicSettings.Read(Current));
         Assert.Null(result);
-        Assert.Equal("设置没有变化。", error);
+        Assert.Equal("No settings changed.", error);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class BoardPatchTests
     {
         var (result, error) = BoardPatch.Build(Unchanged() with { Brightness = brightness, SleepMinutes = sleep }, Current, MicSettings.Read(Current));
         Assert.Null(result);
-        Assert.Equal("亮度为 0–100%，息屏时间为 0–120 分钟。", error);
+        Assert.Equal("Brightness is 0–100% and screen-off time 0–120 minutes.", error);
     }
 
     [Theory]
@@ -91,7 +91,7 @@ public class BoardPatchTests
     {
         var (result, error) = BoardPatch.Build(Unchanged() with { Thresholds = thresholds, HiddenMetrics = hidden }, Current, MicSettings.Read(Current));
         Assert.Null(result);
-        Assert.Equal("检查页面顺序、启动页面以及阈值对象和隐藏指标数组。", error);
+        Assert.Equal("Check the page order, the start page, the thresholds object and the hidden metrics array.", error);
     }
 
     [Theory]

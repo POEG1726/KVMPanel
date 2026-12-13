@@ -8,22 +8,15 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 namespace KVMPanel.App.Views;
 
 /// <summary>
-/// KVMPanel: the board's settings over board.call (the old "KVMPanel USB 设置" window, companion_ui.c). The host holds
-/// the login token; this page only sends the board methods and their fields.
+/// KVMPanel: the board's settings over board.call (the old "KVMPanel USB 设置" window, companion_ui.c). The board
+/// trusts its USB host, so the page reads the settings as soon as it is shown; there is no login.
 /// </summary>
 public sealed partial class BoardView : PageView
 {
-    private enum Job { Login, Password, Get, Save, Apply, Verify }
+    private enum Job { Get, Save, Apply, Verify }
 
     private const int ReconnectWaitMs = 1400 + 12000 + 2000;     // the old verify window plus the host's own polling
 
-    // Login
-    private readonly Border _loginCard;
-    private readonly TextBox _user = new() { Width = 220, MaxLength = 64 };
-    private readonly PasswordBox _password = new() { Width = 220, MaxLength = 256 };
-    private readonly PasswordBox _newPassword = new() { Width = 220, MaxLength = 256 };
-    private readonly Grid _newPasswordRow;
-    private readonly Button _loginButton, _passwordButton;
     // Settings
     private readonly StackPanel _settings = new() { Spacing = 12 };
     private readonly ComboBox _orientation = Combo(BoardChoices.OrientationLabels, 160);
@@ -41,88 +34,74 @@ public sealed partial class BoardView : PageView
     private readonly CheckBox[] _usb = new CheckBox[BoardChoices.UsbOptions.Length];
     private readonly ComboBox _netMode = Combo(BoardChoices.NetModeLabels, 140);
     private readonly TextBlock _usbState = Line("", "BodyText");
-    private readonly Button _applyButton, _saveButton, _refreshButton, _logoutButton;
+    private readonly Button _applyButton, _saveButton, _refreshButton;
     private readonly ToggleSwitch _micDirectional = Toggle(), _micAuto = Toggle();
     private readonly Slider _micStrength = new() { Minimum = 0, Maximum = 100, StepFrequency = MicSettings.StrengthStep, SnapsTo = SliderSnapsTo.StepValues, Width = 200 };
     private readonly TextBlock _micValue = Line("", "BodyText");
     private readonly ComboBox _micLayout = Combo(BoardChoices.LayoutLabels, 220), _micPostfilter = Combo(BoardChoices.PostfilterLabels, 220);
-    private readonly TextBlock _micRaw = Line("板端仅支持原始音频", "SubText"), _micNoGtcrn = Line("板端固件不含 GTCRN", "SubText");
+    private readonly TextBlock _micRaw = Line("Board supports raw audio only", "SubText"), _micNoGtcrn = Line("Board firmware has no GTCRN", "SubText");
     // Status line under both states
     private readonly TextBlock _status = Line(BoardMessages.Intro, "BodyText");
 
-    private JsonNode? _current;            // config last read from the board; null = not signed in
+    private JsonNode? _current;            // config last read from the board; null = not read yet
     private MicSettings _micBefore = MicSettings.Defaults;
     private MicReport _micReport;
-    private bool _busy, _needsPassword;
+    private bool _busy;
     private int _reconnectedBefore = -1;
     private CancellationTokenSource? _reconnectWait;
 
     public BoardView(Session session) : base(session)
     {
         // Status and session actions, always on top.
-        var (statusCard, statusBody) = Card("KVMPanel 板端", "\uE7F4");
+        var (statusCard, statusBody) = Card("KVMPanel board", "\uE7F4");
         statusBody.Children.Add(_status);
-        _refreshButton = Action("刷新", () => RunAsync(Job.Get, "config.get"));
-        _logoutButton = Action("退出登录", LogoutAsync);
-        statusBody.Children.Add(Buttons(_refreshButton, _logoutButton));
+        _refreshButton = Action("Refresh", () => RunAsync(Job.Get, "config.get"));
+        statusBody.Children.Add(Buttons(_refreshButton));
         Stack.Children.Add(statusCard);
-
-        // Login card
-        (_loginCard, var login) = Card("登录", "\uE77B");
-        _user.GotFocus += (s, _) => Look.HideClearButton((TextBox)s);
-        login.Children.Add(Row("用户名", _user));
-        login.Children.Add(Row("密码", _password));
-        _newPasswordRow = Row("新密码", _newPassword);
-        login.Children.Add(_newPasswordRow);
-        _loginButton = Action("登录", LoginAsync, accent: true);
-        _passwordButton = Action("修改出厂密码", ChangePasswordAsync, accent: true);
-        login.Children.Add(Buttons(_loginButton, _passwordButton));
-        _password.KeyDown += async (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter && !_needsPassword) await LoginAsync(); };
-        Stack.Children.Add(_loginCard);
         Stack.Children.Add(_settings);
 
         // Display
-        var (display, displayBody) = Card("显示", "\uE7F8");
-        displayBody.Children.Add(Row("方向", _orientation));
+        var (display, displayBody) = Card("Display", "\uE7F8");
+        displayBody.Children.Add(Row("Orientation", _orientation));
         _brightness.ValueChanged += (_, _) => _brightnessValue.Text = $"{_brightness.Value:0}%";
         var brightness = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         _brightnessValue.Width = 44;
         brightness.Children.Add(_brightness);
         brightness.Children.Add(_brightnessValue);
-        displayBody.Children.Add(Row("亮度", brightness));
+        displayBody.Children.Add(Row("Brightness", brightness));
         _sleep.GotFocus += Look.HideClearButton;
-        displayBody.Children.Add(Row("离线息屏（分，0 为关闭）", _sleep));
-        displayBody.Children.Add(Row("语言", _language));
+        displayBody.Children.Add(Row("Sleep when PC is offline (min, 0 = off)", _sleep));
+        displayBody.Children.Add(Row("Language", _language));
         _settings.Children.Add(display);
 
         // Case keys: the up + down chord shortcuts
-        var (keys, keysBody) = Card("机箱按键", "\uE765");
-        keysBody.Children.Add(Row("上下同按", _chordTap));
-        keysBody.Children.Add(Row("上下同按 2 秒", _chordHold));
+        var (keys, keysBody) = Card("Case keys", "\uE765");
+        keysBody.Children.Add(Row("Up + down", _chordTap));
+        keysBody.Children.Add(Row("Up + down, hold 2 s", _chordHold));
         _settings.Children.Add(keys);
 
         // Pages
-        var (pages, pagesBody) = Card("页面", "\uE8A9");
-        pagesBody.Children.Add(Line("勾选要显示的页面并排列顺序。主页固定在首位，设置页固定在末尾。", "SubText"));
+        var (pages, pagesBody) = Card("Pages", "\uE8A9");
+        pagesBody.Children.Add(Line("Tick the pages to show and set their order. Home stays first and Settings last.", "SubText"));
         pagesBody.Children.Add(_pageList);
-        pagesBody.Children.Add(Row("启动页面", _start));
+        pagesBody.Children.Add(Row("Start page", _start));
         _settings.Children.Add(pages);
 
         // Advanced
-        var (advanced, advancedBody) = Card("高级", "\uE9E9");
-        advancedBody.Children.Add(Line("告警阈值 JSON（对象，删除的项会清除板端阈值）", "BodyText"));
+        var (advanced, advancedBody) = Card("Advanced", "\uE9E9");
+        advancedBody.Children.Add(Line("Alert thresholds JSON (object; removed entries clear them on the board)", "BodyText"));
         advancedBody.Children.Add(_thresholds);
-        advancedBody.Children.Add(Line("隐藏指标 JSON（数组）", "BodyText"));
+        advancedBody.Children.Add(Line("Hidden metrics JSON (array)", "BodyText"));
         advancedBody.Children.Add(_hidden);
         _settings.Children.Add(advanced);
 
         // Remote KVM
-        var (remote, remoteBody) = Card("远程 KVM", "\uE703");
-        remoteBody.Children.Add(Row("启用远程 KVM", _remote));
+        var (remote, remoteBody) = Card("Remote KVM", "\uE703");
+        remoteBody.Children.Add(Row("Enable remote KVM", _remote));
         _settings.Children.Add(remote);
 
         // USB functions
-        var (usb, usbBody) = Card("USB 功能", "\uECF0");
+        var (usb, usbBody) = Card("USB functions", "\uECF0");
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 2 };
         for (var c = 0; c < 3; ++c) grid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
         for (var r = 0; r < 3; ++r) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -134,20 +113,20 @@ public sealed partial class BoardView : PageView
             grid.Children.Add(box);
         }
         usbBody.Children.Add(grid);
-        usbBody.Children.Add(Row("网络模式", _netMode));
+        usbBody.Children.Add(Row("Network mode", _netMode));
         _usbState.Foreground = Look.Get("FSub");
         usbBody.Children.Add(_usbState);
-        _applyButton = Action("应用 USB", ApplyUsbAsync);
+        _applyButton = Action("Apply USB", ApplyUsbAsync);
         usbBody.Children.Add(Buttons(_applyButton));
         _settings.Children.Add(usb);
 
         // Microphone array
-        var (mic, micBody) = Card("麦克风阵列", "\uE720");
+        var (mic, micBody) = Card("Microphone array", "\uE720");
         micBody.Children.Add(_micRaw);
         _micDirectional.Toggled += (_, _) => EnableAudioControls();
         _micAuto.Toggled += (_, _) => EnableAudioControls();
-        micBody.Children.Add(Row("启用指向性", _micDirectional));
-        micBody.Children.Add(Row("自适应降噪", _micAuto));
+        micBody.Children.Add(Row("Directional", _micDirectional));
+        micBody.Children.Add(Row("Adaptive noise reduction", _micAuto));
         _micStrength.ValueChanged += (_, e) =>
         {
             var snapped = MicSettings.Snap((int)Math.Round(e.NewValue));
@@ -158,16 +137,16 @@ public sealed partial class BoardView : PageView
         _micValue.Width = 56;
         strength.Children.Add(_micStrength);
         strength.Children.Add(_micValue);
-        micBody.Children.Add(Row("降噪强度", strength));
-        micBody.Children.Add(Row("麦克风配置", _micLayout));
-        micBody.Children.Add(Row("后滤波", _micPostfilter));
+        micBody.Children.Add(Row("Noise reduction strength", strength));
+        micBody.Children.Add(Row("Microphone layout", _micLayout));
+        micBody.Children.Add(Row("Post-filter", _micPostfilter));
         micBody.Children.Add(_micNoGtcrn);
         _settings.Children.Add(mic);
 
         // Save
-        _saveButton = Action("保存设置", SaveAsync, accent: true);
-        var (save, saveBody) = Card("保存", "\uE74E");
-        saveBody.Children.Add(Line("只提交改动过的字段，其他客户端的修改会保留。", "SubText"));
+        _saveButton = Action("Save settings", SaveAsync, accent: true);
+        var (save, saveBody) = Card("Save", "\uE74E");
+        saveBody.Children.Add(Line("Only changed fields are sent; changes made elsewhere are kept.", "SubText"));
         saveBody.Children.Add(Buttons(_saveButton));
         _settings.Children.Add(save);
 
@@ -181,75 +160,21 @@ public sealed partial class BoardView : PageView
         return box;
     }
 
-    public bool SignedIn => _current is not null;
-
+    /// <summary>The settings come straight from the board over USB, so they are read whenever the page opens unread.</summary>
     public override void Shown()
     {
-        // The host may hold a session from before this window opened.
-        if (_current is null && !_busy && !_needsPassword && Session.Status?.Board.LoggedIn == true)
+        if (_current is null && !_busy)
             _ = RunAsync(Job.Get, "config.get");
-    }
-
-    public override void Hidden()
-    {
-        _password.Password = "";
-        _newPassword.Password = "";
     }
 
     /// <summary>enable_controls: what can be pressed in the current state.</summary>
     private void Update()
     {
-        var ready = _current is not null && !_busy && !_needsPassword;
-        _loginCard.Visibility = Visible(_current is null);
+        var ready = _current is not null && !_busy;
         _settings.Visibility = Visible(_current is not null);
-        _loginButton.IsEnabled = !_busy && !_needsPassword;
-        _loginButton.Visibility = Visible(!_needsPassword);
-        _newPasswordRow.Visibility = _passwordButton.Visibility = Visible(_needsPassword);
-        _passwordButton.IsEnabled = _needsPassword && !_busy;
-        _refreshButton.IsEnabled = _saveButton.IsEnabled = _applyButton.IsEnabled = ready;
-        _refreshButton.Visibility = _logoutButton.Visibility = Visible(_current is not null);
-        _logoutButton.IsEnabled = !_busy;
+        _refreshButton.IsEnabled = !_busy;
+        _saveButton.IsEnabled = _applyButton.IsEnabled = ready;
         EnableAudioControls();
-    }
-
-    private async Task LoginAsync()
-    {
-        if (_busy || _needsPassword) return;
-        var user = _user.Text;
-        var password = _password.Password;
-        _password.Password = "";
-        if (user.Length == 0 || password.Length == 0)
-        {
-            _status.Text = BoardMessages.NeedLogin;
-            return;
-        }
-        await RunAsync(Job.Login, "auth.login", new JsonObject { ["username"] = user, ["password"] = password });
-    }
-
-    /// <summary>A one-shot change of the factory password from this page.</summary>
-    private async Task ChangePasswordAsync()
-    {
-        if (_busy) return;
-        var old = _password.Password;
-        var next = _newPassword.Password;
-        _password.Password = "";
-        _newPassword.Password = "";
-        if (old.Length == 0 || next.Length == 0)
-        {
-            _status.Text = BoardMessages.NeedPasswords;
-            return;
-        }
-        await RunAsync(Job.Password, "auth.password", new JsonObject { ["old"] = old, ["new"] = next });
-    }
-
-    private async Task LogoutAsync()
-    {
-        try { await Session.CallAsync(Host.Contracts.PipeProtocol.Methods.BoardLogout); }
-        catch (HostException ex) { _status.Text = ex.Message; return; }
-        _current = null;
-        _needsPassword = false;
-        _status.Text = BoardMessages.Intro;
-        Update();
     }
 
     private async Task SaveAsync()
@@ -281,20 +206,11 @@ public sealed partial class BoardView : PageView
         try
         {
             reply = BoardReply.Parse(await Session.BoardAsync(method, parameters));
-            // A login or password change the host answered with only the session: read the config as the old worker did.
-            if (reply.Ok && job is (Job.Login or Job.Password) && !BoardJson.IsObject(BoardJson.Item(reply.Data, "config")))
-                reply = BoardJson.IsTrue(BoardJson.Item(reply.Data, "must_change_password"))
-                    ? BoardReply.Failure("password_change_required")
-                    : BoardReply.Parse(await Session.BoardAsync("config.get"));
         }
         catch (HostException ex)
         {
             Receive(job, BoardReply.Failure(ex.Code), ex.Message);
             return;
-        }
-        finally
-        {
-            parameters?.Clear();      // drop the password strings with the request
         }
         Receive(job, reply, null);
     }
@@ -304,7 +220,6 @@ public sealed partial class BoardView : PageView
         _busy = false;
         if (reply.Ok)
         {
-            _needsPassword = false;
             if (job == Job.Apply)
             {
                 _busy = true;
@@ -321,19 +236,6 @@ public sealed partial class BoardView : PageView
         {
             var (kind, message) = BoardMessages.ForError(reply.Error);
             if (kind == BoardErrorKind.Other && !string.IsNullOrEmpty(hostMessage)) message = hostMessage;
-            switch (kind)
-            {
-                case BoardErrorKind.PasswordChange:
-                    _needsPassword = true;
-                    break;
-                case BoardErrorKind.SignedOut:
-                    _needsPassword = false;
-                    _current = null;
-                    break;
-                case BoardErrorKind.Disconnected:
-                    _needsPassword = false;
-                    break;
-            }
             _status.Text = message;
         }
         Update();
@@ -428,11 +330,11 @@ public sealed partial class BoardView : PageView
             var page = _pageOrder[i];
             var index = i;
             var label = BoardChoices.PageLabels[BoardChoices.IndexOf(BoardChoices.Pages, page)];
-            var box = new CheckBox { Content = $"{label}（{page}）", IsChecked = _pageShown.Contains(page), IsEnabled = page != "home", FontSize = 13, MinWidth = 0 };
+            var box = new CheckBox { Content = $"{label} ({page})", IsChecked = _pageShown.Contains(page), IsEnabled = page != "home", FontSize = 13, MinWidth = 0 };
             box.Checked += (_, _) => _pageShown.Add(page);
             box.Unchecked += (_, _) => _pageShown.Remove(page);
-            var up = MoveButton("\uE70E", "上移", index > 1, () => Move(index, -1));
-            var down = MoveButton("\uE70D", "下移", index > 0 && index < _pageOrder.Count - 1, () => Move(index, 1));
+            var up = MoveButton("\uE70E", "Move up", index > 1, () => Move(index, -1));
+            var down = MoveButton("\uE70D", "Move down", index > 0 && index < _pageOrder.Count - 1, () => Move(index, 1));
             var row = new Grid { ColumnSpacing = 4, MinHeight = 32 };
             row.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -477,7 +379,7 @@ public sealed partial class BoardView : PageView
     /// <summary>Grey the microphone controls the board cannot use for the selected audio path.</summary>
     private void EnableAudioControls()
     {
-        var ready = _current is not null && !_busy && !_needsPassword;
+        var ready = _current is not null && !_busy;
         var (slider, autoBox, postfilter) = MicSettings.ControlsEnabled(_micDirectional.IsOn, _micAuto.IsOn, _micReport.GtcrnMissing);
         _micStrength.IsEnabled = slider && ready;
         _micAuto.IsEnabled = autoBox && ready;
@@ -490,17 +392,16 @@ public sealed partial class BoardView : PageView
     /// <summary>For --shots: apply USB on the demo host and wait for its reconnect.</summary>
     internal async Task DemoApplyUsbAsync()
     {
-        _usb[6].IsChecked = true;                 // USB 串口
+        _usb[6].IsChecked = true;                 // USB serial
         await SaveAsync();
         await ApplyUsbAsync();
         for (var i = 0; i < 50 && _busy; ++i) await Task.Delay(100);
     }
 
-    /// <summary>For --shots: sign in to the demo host.</summary>
-    internal Task DemoLoginAsync()
+    /// <summary>For --shots: wait until the demo board's settings are shown.</summary>
+    internal async Task DemoReadAsync()
     {
-        _user.Text = "admin";
-        _password.Password = "demo";
-        return LoginAsync();
+        if (_current is null && !_busy) await RunAsync(Job.Get, "config.get");
+        for (var i = 0; i < 50 && _busy; ++i) await Task.Delay(100);
     }
 }

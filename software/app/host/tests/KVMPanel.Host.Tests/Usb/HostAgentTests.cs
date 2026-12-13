@@ -53,17 +53,17 @@ public partial class HostAgentTests
     public void HostAgentFixtures()
     {
         var sources = new FixtureSources();
-        var settings = new AgentSettings(HostAgent.ClipboardDefault, "target", HostBclk.None);
+        var settings = new AgentSettings(HostAgent.ClipboardDefault, HostBclk.None);
 
         var reply = Exchange(sources, "?65535:info", settings, 0, 0)!;
         Assert.Contains("Test \\\"window\\\" 中文", reply);
         Assert.Contains("\"process\":\"test.exe\"", reply);
         Assert.Contains("\"cursor\":{\"x\":0.500000,\"y\":1.000000}", reply);
-        Assert.Contains("\"scale\":1.50,\"primary\":false,\"captured\":true", reply);
+        Assert.Contains("\"scale\":1.50,\"primary\":true,\"captured\":true", reply);
         Assert.Equal("{\"ok\":true,\"data\":{\"foreground\":{\"title\":\"Test \\\"window\\\" 中文\",\"process\":\"test.exe\"}," +
                      "\"cursor\":{\"x\":0.500000,\"y\":1.000000},\"session\":\"unlocked\",\"displays\":[" +
-                     "{\"id\":\"target\",\"name\":\"Second\",\"x\":-101,\"y\":0,\"width\":101,\"height\":101,\"scale\":1.50,\"primary\":false,\"captured\":true}," +
-                     "{\"id\":\"primary\",\"name\":\"First\",\"x\":0,\"y\":0,\"width\":1920,\"height\":1080,\"scale\":1.00,\"primary\":true,\"captured\":false}]}}",
+                     "{\"id\":\"primary\",\"name\":\"Second\",\"x\":-101,\"y\":0,\"width\":101,\"height\":101,\"scale\":1.50,\"primary\":true,\"captured\":true}," +
+                     "{\"id\":\"other\",\"name\":\"First\",\"x\":0,\"y\":0,\"width\":1920,\"height\":1080,\"scale\":1.00,\"primary\":false,\"captured\":false}]}}",
                      reply);
 
         Assert.Equal("{\"ok\":false,\"error\":\"host_feature_disabled\"}", Exchange(sources, "?0:clipboard", settings, 0, 0));
@@ -119,7 +119,7 @@ public partial class HostAgentTests
     [Fact]
     public void BclkIsHiddenWithoutStatus()
     {
-        var settings = new AgentSettings(false, "", HostBclk.None);
+        var settings = new AgentSettings(false, HostBclk.None);
         var sources = new FixtureSources();
         Assert.Equal("{\"ok\":false,\"error\":\"host_feature_disabled\"}", Exchange(sources, "?1:bclk", settings, 0, 0));
         Assert.DoesNotContain("bclk", Exchange(sources, "?2:info", settings, 0, 0));

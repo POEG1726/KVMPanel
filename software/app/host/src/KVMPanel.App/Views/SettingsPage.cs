@@ -20,7 +20,7 @@ public abstract partial class SettingsPage(Session session) : PageView(session)
             Settings = await Session.GetSettingsAsync();
             ClearError();
         }
-        catch (HostException ex) { ShowError(Message(ex, "无法读取当前用户设置。")); }
+        catch (HostException ex) { ShowError(Message(ex, "Could not read the current user's settings.")); }
         await LoadAsync();
         Fill();
     }
@@ -51,7 +51,7 @@ public abstract partial class SettingsPage(Session session) : PageView(session)
             Settings = await Session.SetSettingsAsync(next) ?? next;
             ClearError();
         }
-        catch (HostException ex) { ShowError(Message(ex, "无法保存当前用户设置。")); }
+        catch (HostException ex) { ShowError(Message(ex, "Could not save the current user's settings.")); }
         Fill();
     }
 }

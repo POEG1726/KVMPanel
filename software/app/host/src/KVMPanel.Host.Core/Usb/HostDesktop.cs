@@ -90,9 +90,6 @@ public static unsafe class HostDesktop
         return displays;
     }
 
-    /// <summary>Active monitors with physical coordinates and persistent identifiers.</summary>
-    public static IReadOnlyList<DisplayInfo> Displays() => ReadDisplays().Items;
-
     internal static void ReadDesktop(Desktop snapshot)
     {
         var displays = ReadDisplays();

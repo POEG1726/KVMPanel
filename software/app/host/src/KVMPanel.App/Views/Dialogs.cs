@@ -44,9 +44,9 @@ public static class Dialogs
 
     /// <summary>Yes/No with No as the default, like the old MB_YESNO | MB_DEFBUTTON2 prompts.</summary>
     public static async Task<bool> ConfirmAsync(XamlRoot root, string title, string text, string action) =>
-        await Create(root, title, Text(text), action, "否").OpenAsync() == ContentDialogResult.Primary;
+        await Create(root, title, Text(text), action, "No").OpenAsync() == ContentDialogResult.Primary;
 
     /// <summary>A warning with only OK, like the old MessageBox(MB_OK | MB_ICONWARNING).</summary>
     public static Task<ContentDialogResult> AlertAsync(XamlRoot root, string title, string text) =>
-        Create(root, title, Text(text), null, "确定").OpenAsync();
+        Create(root, title, Text(text), null, "OK").OpenAsync();
 }

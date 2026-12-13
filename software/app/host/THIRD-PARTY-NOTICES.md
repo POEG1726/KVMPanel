@@ -16,7 +16,7 @@ KVMPanel.App 的界面样式和部分辅助代码改编自 Fantec（本地源码
 - `MainWindow.xaml`、`MainWindow.xaml.cs`
 - `Services/Look.cs`、`Services/Theming.cs`、`Services/Motion.cs`、`Services/Wheel.cs`
 - `Services/HostClient.cs`、`Services/Session.cs`
-- `Controls/FormRow.cs`、`Controls/CardGrid.cs`
+- `Controls/FormRow.cs`
 - `Views/Dialogs.cs`、`Views/PageView.cs`、`Views/AboutView.cs`
 
 后台的改编文件（相对 `src/`）：

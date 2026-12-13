@@ -168,7 +168,7 @@ public sealed class HostClient(string pipeName = PipeProtocol.PipeName) : IHostC
         }
     }
 
-    private static HostException Disconnected() => new(PipeProtocol.Errors.Unavailable, "后台未运行。");
+    private static HostException Disconnected() => new(PipeProtocol.Errors.Unavailable, "Host is not running.");
 
     public async Task<JsonElement?> CallAsync(string method, JsonElement? parameters, CancellationToken ct = default)
     {

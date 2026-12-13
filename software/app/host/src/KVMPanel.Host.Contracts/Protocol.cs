@@ -15,12 +15,11 @@ public static class PipeProtocol
     {
         public const string SettingsGet = "settings.get";
         public const string SettingsSet = "settings.set";
-        public const string DisplaysList = "displays.list";
         public const string LlmModels = "llm.models";
         /// <summary>Starts or loads Basalt as the panel's buttons do: params <see cref="LlmActionParams"/>.</summary>
         public const string LlmAction = "llm.action";
+        /// <summary>Board JSON-RPC over the companion HID (config.get, config.patch, usb.apply); USB needs no board login.</summary>
         public const string BoardCall = "board.call";
-        public const string BoardLogout = "board.logout";
         public const string UpdateStart = "update.start";
         public const string UpdateCancel = "update.cancel";
         public const string BclkGet = "bclk.get";
@@ -56,7 +55,7 @@ public sealed record HostSettings(
     int IntervalMs,          // IntervalMs, 250-60000
     uint Groups,             // Groups, bits as KVMPanel.Host.Core.Telemetry.Groups (0-255)
     bool AllowClipboard,     // AllowClipboard
-    string CaptureMonitor,   // CaptureMonitor, display device id, "" = primary (automatic)
+    // The old CaptureMonitor value is no longer read: KVM always captures the primary display.
     string BasaltStart,      // BasaltStart, command line, "" = no start button
     string BasaltModel);     // BasaltModel, "" = Basalt's own default
 
@@ -66,7 +65,7 @@ public sealed record LlmActionParams(string Action); // "start" | "load"
 
 public sealed record BoardCallParams(string Method, JsonElement? Params = null);
 
-public sealed record UpdateStartParams(string Path, string Username, string Password);
+public sealed record UpdateStartParams(string Path);
 
 public sealed record Status(
     UsbStatus Usb,
@@ -88,7 +87,7 @@ public sealed record LlmStatus(string State, string? Model, string? NextModel, b
 /// <summary>One quota window as the panel card shows it. Times are Unix seconds.</summary>
 public sealed record QuotaWindow(string Provider, string Label, double? UsedPercent, long? ResetAt, long? ObservedAt);
 
-public sealed record BoardStatus(bool LoggedIn, bool NeedsPasswordChange, bool Reconnecting, int Reconnected);
+public sealed record BoardStatus(bool Reconnecting, int Reconnected);
 
 /// <summary>stage: idle | digest | authorize | connect | upload | verify | install | restore | done | failed | cancelled.</summary>
 public sealed record UpdateProgress(bool Running, string Stage, int Percent, string Message, string? Stc,
@@ -124,7 +123,6 @@ public sealed record BclkActionParams(string Action, uint? Target = null);
 [JsonSerializable(typeof(PipeResponse))]
 [JsonSerializable(typeof(PipeEvent))]
 [JsonSerializable(typeof(HostSettings))]
-[JsonSerializable(typeof(DisplayInfo[]))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(LlmActionParams))]
 [JsonSerializable(typeof(BoardCallParams))]

@@ -9,7 +9,7 @@ namespace KVMPanel.Host.Core.Usb;
 internal enum HostSession { Locked, Unlocked, SecureDesktop, Screensaver }
 
 /// <summary>The C HostSettings: what the agent's replies depend on.</summary>
-internal sealed record AgentSettings(bool Clipboard, string Monitor, HostBclk Bclk);
+internal sealed record AgentSettings(bool Clipboard, HostBclk Bclk);
 
 /// <summary>One desktop snapshot for the info reply.</summary>
 internal sealed class Desktop
@@ -154,17 +154,15 @@ internal sealed class HostAgent(IAgentSources sources)
 
     private static string I(FormattableString text) => text.ToString(CultureInfo.InvariantCulture);
 
-    private static int CaptureDisplay(List<DisplayInfo> displays, string configured)
+    /// <summary>The board has one HDMI input; KVM maps coordinates onto the primary display.</summary>
+    internal static int CaptureDisplay(List<DisplayInfo> displays)
     {
-        int primary = 0;
         for (int i = 0; i < displays.Count; ++i)
         {
-            if (configured.Length > 0 && string.Equals(displays[i].Id, configured, StringComparison.OrdinalIgnoreCase))
-                return i;
             if (displays[i].Primary)
-                primary = i;
+                return i;
         }
-        return primary;
+        return 0;
     }
 
     private static void DisplayJson(AgentJson output, DisplayInfo display, bool captured)
@@ -240,7 +238,7 @@ internal sealed class HostAgent(IAgentSources sources)
         var desktop = new Desktop();
         Sources.Desktop(desktop);
         var session = Sources.Session();
-        int capture = CaptureDisplay(desktop.Displays, settings.Monitor);
+        int capture = CaptureDisplay(desktop.Displays);
         bool truncated = desktop.Truncated || desktop.DisplaysTruncated;
         output.Append("{\"ok\":true,\"data\":{\"foreground\":");
         if (desktop.Foreground && session == HostSession.Unlocked)

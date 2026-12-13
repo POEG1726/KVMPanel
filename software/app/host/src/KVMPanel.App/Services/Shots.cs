@@ -7,7 +7,7 @@ using Windows.Storage.Streams;
 namespace KVMPanel.App.Services;
 
 /// <summary>
-/// "--demo --shots dir": visits every page (KVMPanel signed out and signed in) and saves each as PNG, then exits.
+/// "--demo --shots dir": visits every page (KVMPanel before and after USB apply) and saves each as PNG, then exits.
 /// Each page is saved as the window shows it and, when it scrolls, as its whole content.
 /// </summary>
 internal static class Shots
@@ -29,10 +29,9 @@ internal static class Shots
                 var name = $"{number++:00}-{page.Key}";
                 if (page.Key == "board")
                 {
-                    await SaveAsync(window, page, folder, name + "-signed-out");
-                    await window.Board.DemoLoginAsync();
-                    await Task.Delay(900);
-                    await SaveAsync(window, page, folder, name + "-signed-in");
+                    await window.Board.DemoReadAsync();
+                    await Task.Delay(600);
+                    await SaveAsync(window, page, folder, name);
                     await window.Board.DemoApplyUsbAsync();
                     await Task.Delay(300);
                     name += "-usb-applied";

@@ -73,5 +73,5 @@ public readonly record struct MicReport(int? EffectiveStrength, bool RawOnly, bo
 
     /// <summary>The level next to the slider: the board's own level while auto denoise runs, otherwise the slider's.</summary>
     public string StrengthText(bool denoiseAuto, int slider) =>
-        EffectiveStrength is { } effective && denoiseAuto ? $"自动 {effective}" : slider.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        EffectiveStrength is { } effective && denoiseAuto ? $"Auto {effective}" : slider.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

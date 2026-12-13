@@ -168,7 +168,7 @@ public sealed class PipeServer : IDisposable
         }
         catch (JsonException)
         {
-            reply = new PipeResponse(request.Id, false, null, PipeProtocol.Errors.BadParams, "请求参数无效。");
+            reply = new PipeResponse(request.Id, false, null, PipeProtocol.Errors.BadParams, "Invalid request parameters.");
         }
         catch (Exception ex)
         {

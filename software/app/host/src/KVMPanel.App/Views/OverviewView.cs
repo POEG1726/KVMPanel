@@ -1,4 +1,3 @@
-using KVMPanel.App.Controls;
 using KVMPanel.App.Services;
 using KVMPanel.Host.Contracts;
 using Microsoft.UI.Xaml;
@@ -6,10 +5,10 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace KVMPanel.App.Views;
 
-/// <summary>概览: status cards built from the host's once-a-second "status" event.</summary>
+/// <summary>概览: status cards built from the host's once-a-second "status" event, one full-width card per row.</summary>
 public sealed partial class OverviewView : PageView
 {
-    private readonly CardGrid _grid = new() { MinItemWidth = 300 };
+    private readonly StackPanel _cards = new() { Spacing = 12 };
     private readonly TextBlock _usb = Line(), _agent = Line(), _session = Line();
     private readonly TextBlock _metrics = Line(), _hotspot = Line(), _junction = Line(), _admin = Line("", "SubText");
     private readonly TextBlock _llmState = Line(), _llmModel = Line(), _llmNext = Line("", "SubText");
@@ -17,44 +16,43 @@ public sealed partial class OverviewView : PageView
     private readonly StackPanel _quota = new() { Spacing = 10 };
     private readonly TextBlock _bclkClock = Line(), _bclkMode = Line();
     private readonly Border _bclkCard;
-    private readonly TextBlock _waiting = Line("后台未运行，暂无状态。", "SubText");
+    private readonly TextBlock _waiting = Line("Host not running; no status yet.", "SubText");
     private string _quotaKey = "";
 
-    public OverviewView(Session session) : base(session, maxWidth: 1100)
+    public OverviewView(Session session) : base(session)
     {
-        Stack.HorizontalAlignment = HorizontalAlignment.Stretch;
         Stack.Children.Add(_waiting);
-        Stack.Children.Add(_grid);
+        Stack.Children.Add(_cards);
 
-        var (link, linkBody) = Card("KVMPanel 连接", "\uE7F4", 0);
+        var (link, linkBody) = Card("KVMPanel connection", "\uE7F4");
         linkBody.Children.Add(_usb);
         linkBody.Children.Add(_agent);
         linkBody.Children.Add(_session);
-        _grid.Children.Add(link);
+        _cards.Children.Add(link);
 
-        var (sampling, samplingBody) = Card("采样", "\uE9D9", 0);
+        var (sampling, samplingBody) = Card("Sampling", "\uE9D9");
         samplingBody.Children.Add(_metrics);
         samplingBody.Children.Add(_hotspot);
         samplingBody.Children.Add(_junction);
         samplingBody.Children.Add(_admin);
-        _grid.Children.Add(sampling);
+        _cards.Children.Add(sampling);
 
-        var (basalt, basaltBody) = Card("Basalt", "\uE99A", 0);
+        var (basalt, basaltBody) = Card("Basalt", "\uE99A");
         basaltBody.Children.Add(_llmState);
         basaltBody.Children.Add(_llmModel);
         basaltBody.Children.Add(_llmNext);
         _llmButton = Action("", RunLlmActionAsync, accent: true);
         basaltBody.Children.Add(Buttons(_llmButton));
-        _grid.Children.Add(basalt);
+        _cards.Children.Add(basalt);
 
-        var (quota, quotaBody) = Card("AI 用量", "\uE9F9", 0);
+        var (quota, quotaBody) = Card("AI usage", "\uE9F9");
         quotaBody.Children.Add(_quota);
-        _grid.Children.Add(quota);
+        _cards.Children.Add(quota);
 
-        (_bclkCard, var bclkBody) = Card("BCLK", "\uE945", 0);
+        (_bclkCard, var bclkBody) = Card("BCLK", "\uE945");
         bclkBody.Children.Add(_bclkClock);
         bclkBody.Children.Add(_bclkMode);
-        _grid.Children.Add(_bclkCard);
+        _cards.Children.Add(_bclkCard);
 
         session.StatusChanged += Refresh;
         session.ConnectionChanged += Refresh;
@@ -73,18 +71,18 @@ public sealed partial class OverviewView : PageView
         if (LlmAction is not { } action) return;
         _llmButton.IsEnabled = false;
         try { await Session.LlmActionAsync(action); }
-        catch (HostException ex) { Session.Fail(ex.Message.Length > 0 ? ex.Message : "Basalt 操作未完成。"); }
+        catch (HostException ex) { Session.Fail(ex.Message.Length > 0 ? ex.Message : "The Basalt action did not finish."); }
     }
 
     private static string LlmStateText(LlmStatus llm) => llm.State switch
     {
-        "offline" => "离线",
-        "unloaded" => "未加载模型",
-        "loading" => llm.LoadPercent is { } p ? $"正在加载 {p:0}%" : "正在加载",
-        "asleep" => "休眠",
-        "idle" => "空闲",
-        "reading" => "正在读取",
-        "generating" or "decoding" => "正在生成",
+        "offline" => "Offline",
+        "unloaded" => "No model loaded",
+        "loading" => llm.LoadPercent is { } p ? $"Loading {p:0}%" : "Loading",
+        "asleep" => "Asleep",
+        "idle" => "Idle",
+        "reading" => "Reading",
+        "generating" or "decoding" => "Generating",
         var other => other,
     };
 
@@ -92,36 +90,35 @@ public sealed partial class OverviewView : PageView
     {
         if (at is not { } when) return "";
         var left = DateTimeOffset.FromUnixTimeSeconds(when) - DateTimeOffset.UtcNow;
-        if (left <= TimeSpan.Zero) return "已重置";
+        if (left <= TimeSpan.Zero) return "Reset";
         var minutes = (int)Math.Ceiling(left.TotalMinutes);
-        return minutes >= 1440 ? $"{Math.Round(minutes / 1440.0)} 天后重置" : minutes >= 60 ? $"{Math.Round(minutes / 60.0)} 小时后重置" : $"{minutes} 分钟后重置";
+        return minutes >= 1440 ? $"Resets in {Math.Round(minutes / 1440.0)} d" : minutes >= 60 ? $"Resets in {Math.Round(minutes / 60.0)} h" : $"Resets in {minutes} min";
     }
 
     private void Refresh()
     {
         var s = Session.Status;
         _waiting.Visibility = Visible(s is null);
-        _grid.Visibility = Visible(s is not null);
+        _cards.Visibility = Visible(s is not null);
         if (s is null) return;
 
-        _usb.Text = "USB  " + (s.Usb.Connected ? "已连接" : "未连接");
-        _agent.Text = "主机代理  " + (!s.Usb.Connected ? "—" : s.Usb.Peer ? "板端已响应" : "等待板端响应");
-        _session.Text = "板端会话  " + (s.Board.Reconnecting ? "正在等待 USB 重连…"
-            : s.Board.NeedsPasswordChange ? "需修改出厂密码"
-            : s.Board.LoggedIn ? "已登录" : "未登录");
+        _usb.Text = "USB  " + (s.Usb.Connected ? "Connected" : "Not connected");
+        _agent.Text = "Board link  " + (!s.Usb.Connected ? "—" : s.Usb.Peer ? "Board answered" : "Waiting for the board");
+        _session.Text = "USB settings  Waiting for USB to reconnect…";
+        _session.Visibility = Visible(s.Board.Reconnecting);
 
-        _metrics.Text = $"采集 {s.Sampling.Metrics} 项，可用 {s.Sampling.Available} 项";
-        _hotspot.Text = "核心热点  " + (s.Sampling.Hotspots > 0 ? "有读数" : s.Sampling.HotspotAccessDenied ? "需管理员权限" : "无可用读数");
-        _junction.Text = "显存结温  " + (s.Sampling.Junctions > 0 ? "有读数" : "无可用读数");
-        _admin.Text = s.Sampling.RyzenAccessDenied ? "Ryzen 传感器需以管理员身份运行后台。" : "";
+        _metrics.Text = $"{s.Sampling.Metrics} metrics sampled, {s.Sampling.Available} available";
+        _hotspot.Text = "GPU hotspot  " + (s.Sampling.Hotspots > 0 ? "Reading" : s.Sampling.HotspotAccessDenied ? "Needs administrator rights" : "No reading");
+        _junction.Text = "GPU memory junction  " + (s.Sampling.Junctions > 0 ? "Reading" : "No reading");
+        _admin.Text = s.Sampling.RyzenAccessDenied ? "Run the host as administrator for the Ryzen sensors." : "";
         _admin.Visibility = Visible(s.Sampling.RyzenAccessDenied);
 
-        _llmState.Text = "状态  " + LlmStateText(s.Llm);
-        _llmModel.Text = "模型  " + (s.Llm.Model ?? "—");
-        _llmNext.Text = s.Llm.NextModel is { } next ? $"将加载  {next}" : "";
+        _llmState.Text = "State  " + LlmStateText(s.Llm);
+        _llmModel.Text = "Model  " + (s.Llm.Model ?? "—");
+        _llmNext.Text = s.Llm.NextModel is { } next ? $"Will load  {next}" : "";
         _llmNext.Visibility = Visible(s.Llm.NextModel is not null);
         var action = LlmAction;
-        _llmButton.Content = action == "start" ? "启动 Basalt" : "加载模型";
+        _llmButton.Content = action == "start" ? "Start Basalt" : "Load model";
         _llmButton.Visibility = Visible(action is not null);
         _llmButton.IsEnabled = true;
 
@@ -130,15 +127,15 @@ public sealed partial class OverviewView : PageView
         {
             _quotaKey = key;
             _quota.Children.Clear();
-            if (s.Quota.Count == 0) _quota.Children.Add(Line("暂无用量数据。", "SubText"));
+            if (s.Quota.Count == 0) _quota.Children.Add(Line("No usage data yet.", "SubText"));
             foreach (var _ in s.Quota) _quota.Children.Add(QuotaRow());
         }
         for (var i = 0; i < s.Quota.Count; ++i) Fill((Grid)_quota.Children[i], s.Quota[i]);
 
         _bclkCard.Visibility = Visible(s.Bclk.Compiled);
         _bclkClock.Text = "CPU BCLK  " + (s.Bclk.SitimeMhz is { } mhz ? $"{mhz:0.000} MHz" : "—");
-        _bclkMode.Text = !s.Bclk.Supported ? "本机不支持（仅 MSI MS-7E92）"
-            : (s.Bclk.Automatic ? "自动模式运行中" : s.Bclk.Armed ? "本次运行允许调节" : "调节未授权") +
+        _bclkMode.Text = !s.Bclk.Supported ? "Not supported on this PC (MSI MS-7E92 only)"
+            : (s.Bclk.Automatic ? "Automatic mode running" : s.Bclk.Armed ? "Adjustment allowed for this run" : "Adjustment not allowed") +
               (s.Bclk.State is { Length: > 0 } state && state != "idle" ? $"  ·  {state}" : "");
     }
 

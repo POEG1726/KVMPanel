@@ -149,7 +149,7 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
         get
         {
             var current = settings.Current;
-            return new HostLinkSettings(current.IntervalMs, current.AllowClipboard, current.CaptureMonitor, settings.Generation);
+            return new HostLinkSettings(current.IntervalMs, current.AllowClipboard, settings.Generation);
         }
     }
 
@@ -241,8 +241,8 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
     public string Tip()
     {
         if (samplerFailed)
-            return "KVMPanel 遥测 · 采集器初始化失败";
-        return $"KVMPanel 遥测 · {sampling.Available} 项 · USB {(usb.Connected ? "已连接" : "未连接")}";
+            return "KVMPanel telemetry · sampler failed to start";
+        return $"KVMPanel telemetry · {sampling.Available} metrics · USB {(usb.Connected ? "connected" : "not connected")}";
     }
 
 #if KVMPANEL_BCLK_CONTROL
@@ -253,8 +253,8 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
     {
         var view = bclk.View();
         var canSet = view.Armed && !view.Busy;
-        return [new(BclkSettingsItem, "BCLK 设置"), new(BclkUpItem, "BCLK +", canSet), new(BclkDownItem, "BCLK −", canSet),
-                new(BclkBaseItem, "BCLK 回到 100 MHz", canSet), new(BclkStopItem, "BCLK 急停")];
+        return [new(BclkSettingsItem, "BCLK settings"), new(BclkUpItem, "BCLK +", canSet), new(BclkDownItem, "BCLK −", canSet),
+                new(BclkBaseItem, "BCLK back to 100 MHz", canSet), new(BclkStopItem, "BCLK emergency stop")];
     }
 
     public void Command(int id)
@@ -297,15 +297,13 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
                 try { return JsonSerializer.SerializeToElement(settings.Save(wanted), Json.HostSettings); }
                 catch (SettingsException ex) { throw new PipeException(PipeProtocol.Errors.Failed, ex.Message); }
             }
-            case PipeProtocol.Methods.DisplaysList:
-                return JsonSerializer.SerializeToElement(Displays(), Json.DisplayInfoArray);
             case PipeProtocol.Methods.LlmModels:
                 return JsonSerializer.SerializeToElement(await Task.Run(llm.Models, ct).ConfigureAwait(false), Json.StringArray);
             case PipeProtocol.Methods.LlmAction:
             {
                 var action = Parse(parameters, Json.LlmActionParams).Action;
                 if (action is not ("start" or "load"))
-                    throw new PipeException(PipeProtocol.Errors.BadParams, "请求参数无效。");
+                    throw new PipeException(PipeProtocol.Errors.BadParams, "Invalid request parameters.");
                 llm.Action(action);
                 return null;
             }
@@ -317,15 +315,12 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
                 using var document = JsonDocument.Parse(reply.ToJsonString());
                 return document.RootElement.Clone();
             }
-            case PipeProtocol.Methods.BoardLogout:
-                usb.BoardLogout();
-                return null;
             case PipeProtocol.Methods.UpdateStart:
             {
                 var start = Parse(parameters, Json.UpdateStartParams);
                 if (usb.Update.Running)
-                    throw new PipeException(PipeProtocol.Errors.Busy, "升级正在进行。");
-                usb.StartUpdate(start.Path, start.Username, start.Password);
+                    throw new PipeException(PipeProtocol.Errors.Busy, "An update is already running.");
+                usb.StartUpdate(start.Path);
                 return null;
             }
             case PipeProtocol.Methods.UpdateCancel:
@@ -339,14 +334,14 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
                 Tray.Quit();
                 return null;
             default:
-                throw new PipeException(PipeProtocol.Errors.UnknownMethod, "未知请求。");
+                throw new PipeException(PipeProtocol.Errors.UnknownMethod, "Unknown request.");
         }
     }
 
     private static T Parse<T>(JsonElement? parameters, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
         parameters is { } element && element.Deserialize(type) is { } value
             ? value
-            : throw new PipeException(PipeProtocol.Errors.BadParams, "请求参数无效。");
+            : throw new PipeException(PipeProtocol.Errors.BadParams, "Invalid request parameters.");
 
 #if KVMPANEL_BCLK_CONTROL
     private JsonElement? Bclk(string method, JsonElement? parameters)
@@ -378,7 +373,7 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
                         error = null;
                         break;
                     default:
-                        throw new PipeException(PipeProtocol.Errors.BadParams, "请求参数无效。");
+                        throw new PipeException(PipeProtocol.Errors.BadParams, "Invalid request parameters.");
                 }
                 break;
             }
@@ -390,8 +385,7 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
     }
 #else
     private static JsonElement? Bclk(string method, JsonElement? parameters) =>
-        throw new PipeException(PipeProtocol.Errors.Unavailable, "这个版本没有编入 BCLK 控制。");
+        throw new PipeException(PipeProtocol.Errors.Unavailable, "This build has no BCLK control.");
 #endif
 
-    private static DisplayInfo[] Displays() => [.. HostDesktop.Displays()];
 }
