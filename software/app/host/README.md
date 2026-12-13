@@ -162,14 +162,15 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
   - 原来已有状态栏命令时，把同一份输入再传给原命令，保留原显示。
   - 额度到期或取不到时显示缺值。 [Claude Code status line](https://code.claude.com/docs/en/statusline#display-rate-limit-usage)
 - **应用资源**：
-  - 每秒按可执行文件归组，最多挑 12 个应用，覆盖各项排行。
+  - 每秒按可执行文件归组，最多挑 24 个应用，覆盖各项排行。
   - CPU 用整机百分比，内存用私有驻留字节，GPU 在可用时用进程 GPU Engine 计数器。
   - I/O 是 Windows 进程读写总量的变化率，可能包含网络和设备 I/O。
   - 缺测保留空值；实际为零照常显示。
 - **本地 LLM**：见下文「本地 LLM 卡片」。
 - **媒体**：
   - Windows 系统媒体会话提供标题、艺术家、进度、封面和播放控制。
-  - 封面为小型 PNG，只在曲目或封面变化、以及重新连接时传输。 [Windows 媒体会话](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession)
+  - 封面重新编码为长边不超过 256 的 baseline JPEG，最大 24 KiB，只在曲目或封面变化、以及重新连接时传输。超出时依次缩小长边、降低质量，不放大小图。
+  - 带封面的 `dashboard.publish` 可超过 16 KiB，请求上限 48 KiB，等待时间放宽到 10 秒。发布失败后同一曲目不再重发封面，避免旧版 `kvmd` 每秒都做一次长时间的失败传输。 [Dashboard 数据](../api/host-agent.md#dashboard-数据) · [Windows 媒体会话](https://learn.microsoft.com/en-us/uwp/api/windows.media.control.globalsystemmediatransportcontrolssession)
 
 **验证状态**：
 - C 版的夹具已移植为 xUnit 测试，覆盖：

@@ -20,7 +20,7 @@ public sealed class CompanionCardsTests : IDisposable
         link = new UsbLink(board, new HostAgent(new FixtureSources()), clock.Now, () => false);
         board.Handler = _ => replies.Count > 0 ? replies.Dequeue() : new JsonObject { ["ok"] = true, ["data"] = new JsonObject() };
         var apps = new JsonArray();
-        for (int i = 0; i < 14; ++i)
+        for (int i = 0; i < 26; ++i)
             apps.Add(new JsonObject { ["name"] = $"app{i}", ["cpu"] = i * 0.5 });
         context.ApplicationsValue = apps;
         context.QuotaValue = new JsonArray(new JsonObject { ["provider"] = "codex", ["used"] = 12.5 });
@@ -59,7 +59,7 @@ public sealed class CompanionCardsTests : IDisposable
     {
         replies.Enqueue(Actions(7, 3));
         Assert.Equal("{\"data\":{\"media\":{\"id\":\"t1\",\"title\":\"Song\",\"cover\":\"AAAA\"}," +
-                     "\"quotas\":[{\"provider\":\"codex\",\"used\":12.5}],\"applications\":" + Apps(12) +
+                     "\"quotas\":[{\"provider\":\"codex\",\"used\":12.5}],\"applications\":" + Apps(24) +
                      ",\"llm\":" + Llm + "},\"method\":\"dashboard.publish\"}", Tick());
         Assert.Equal(["toggle"], context.MediaActions);
         Assert.Equal(["start"], context.LlmActions);
@@ -71,7 +71,7 @@ public sealed class CompanionCardsTests : IDisposable
         // The board repeats the same ids until it sees the ACK: they are not run again.
         clock.Advance(1000);
         replies.Enqueue(Actions(7, 3));
-        Assert.Equal("{\"data\":{\"applications\":" + Apps(12) + ",\"llm\":" + Llm +
+        Assert.Equal("{\"data\":{\"applications\":" + Apps(24) + ",\"llm\":" + Llm +
                      "},\"method\":\"dashboard.publish\",\"media_ack\":7,\"llm_ack\":3}", Tick());
         Assert.Single(context.MediaActions);
         Assert.Single(context.LlmActions);
@@ -116,7 +116,7 @@ public sealed class CompanionCardsTests : IDisposable
                 ["llm_action"] = "load", ["llm_action_id"] = 1.5,
             },
         });
-        Assert.Equal("{\"data\":{\"media\":null,\"quotas\":null,\"applications\":" + Apps(12) + ",\"llm\":" + Llm +
+        Assert.Equal("{\"data\":{\"media\":null,\"quotas\":null,\"applications\":" + Apps(24) + ",\"llm\":" + Llm +
                      "},\"method\":\"dashboard.publish\"}", Tick());
         Assert.Empty(context.MediaActions);
         Assert.Empty(context.LlmActions);
@@ -135,7 +135,42 @@ public sealed class CompanionCardsTests : IDisposable
     [Fact]
     public void OversizedCoverIsDropped()
     {
-        context.MediaValue = new JsonObject { ["id"] = "t1", ["cover"] = new string('A', 5465) };
+        context.MediaValue = new JsonObject { ["id"] = "t1", ["cover"] = new string('A', 32769) };
         Assert.Contains("\"media\":{\"id\":\"t1\"}", Tick());
+    }
+
+    [Fact]
+    public void A256PixelCoverAnd24ApplicationsGoInOnePublishOver16KiB()
+    {
+        var cover = new string('A', 32768);
+        var apps = new JsonArray();
+        for (int i = 0; i < 24; ++i)
+            apps.Add(new JsonObject { ["name"] = new string('n', 90) + i, ["cpu_pct"] = 1.5, ["memory_bytes"] = 123456789 });
+        context.ApplicationsValue = apps;
+        context.MediaValue = new JsonObject { ["id"] = "t1", ["cover"] = cover };
+        var message = Tick();
+        int size = System.Text.Encoding.UTF8.GetByteCount(message);
+        Assert.InRange(size, UsbLink.ReplyLimit + 1, UsbLink.RequestLimit);
+        Assert.Contains($"\"cover\":\"{cover}\"", message);
+        Assert.Equal(24, ((JsonArray)JsonNode.Parse(message)!["data"]!["applications"]!).Count);
+    }
+
+    [Fact]
+    public void ACoverThatFailedIsNotResentForTheSameTrack()
+    {
+        context.MediaValue = new JsonObject { ["id"] = "t1", ["cover"] = new string('A', 8000) };
+        replies.Enqueue(new JsonObject { ["ok"] = false, ["error"] = "invalid_body" });
+        Assert.Contains("\"cover\":", Tick());
+
+        // The same track goes out without its cover, and the board keeps showing the text.
+        clock.Advance(1000);
+        Assert.Contains("\"media\":{\"id\":\"t1\"}", Tick());
+        clock.Advance(5000);
+        Assert.DoesNotContain("\"cover\":", Tick());
+
+        // A new track tries its own cover again.
+        clock.Advance(1000);
+        context.MediaValue = new JsonObject { ["id"] = "t2", ["cover"] = "AAAA" };
+        Assert.Contains("\"media\":{\"id\":\"t2\",\"cover\":\"AAAA\"}", Tick());
     }
 }

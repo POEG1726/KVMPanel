@@ -224,6 +224,23 @@ impl Hardware for Board {
     fn telemetry(&self) -> io::Result<Option<Vec<u8>>> {
         self.hid.lock().unwrap().telemetry()
     }
+    fn telemetry_wait(&self, timeout: std::time::Duration) -> io::Result<Option<Vec<u8>>> {
+        let start = std::time::Instant::now();
+        let raw = (|| {
+            // Wait on a duplicate handle so keyboard and mouse writes are not held up by the HID lock.
+            let handle = self.hid.lock().unwrap().telemetry_handle()?;
+            if let Some(handle) = &handle {
+                super::hid::wait_readable(handle, timeout)?;
+            }
+            self.telemetry()
+        })();
+        // A disabled or unbound port polls readable but reads nothing (or fails); errors and empty
+        // reads never loop faster than the old fixed cadence.
+        if !matches!(raw, Ok(Some(_))) {
+            std::thread::sleep(timeout.saturating_sub(start.elapsed()));
+        }
+        raw
+    }
     fn edid(&self, data: &[u8]) -> io::Result<()> {
         let mut video = self.video.lock().unwrap();
         video.stop();

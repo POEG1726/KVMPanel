@@ -25,7 +25,7 @@
 
 板上的 vendor HID 同时承载遥测与管理。`usb.telemetry` 控制板端接收硬件指标，`usb.companion` 控制新上位机功能，默认开启。启用任一功能时复用绝对鼠标的 HID。没有绝对鼠标时两项共用一个独立的 IN 端点。Windows 设置窗口用 HID 与 `kvmd` 通讯，远程 KVM 的 HTTP 监听关闭后仍可使用。
 
-新事务由 Windows 发起，报告大小保持 64 字节。各片以 1 为起始序号，正文是 UTF-8 JSON 字节，允许跨字符拆分。请求和回复各限 16 KiB。两种方向的事务按顺序占用同一条 HID 通道。
+新事务由 Windows 发起，报告大小保持 64 字节。各片以 1 为起始序号，正文是 UTF-8 JSON 字节，允许跨字符拆分。请求最多 49,152 字节（48 KiB），板端丢弃超限的片且不回 ACK，总片数超过 1,118 的片一律忽略。回复最多 16 KiB，超出时板端改回 `reply_too_large`。板端整条事务最多 12 秒。上位机等待普通请求 6 秒，超过 16 KiB 的请求等待 10 秒。两种方向的事务按顺序占用同一条 HID 通道。
 
 | 方向 | 报告 | 前缀与内容 |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ USB 升级使用同一 HID 登录会话申请 `update.bulk`，要求账号拥有
 
 ### Dashboard 数据
 
-`dashboard.publish` 的 `data` 可包含 `quotas`、`applications`、`media`、`llm`。省略的字段保留至各自超时，显式 `null` 清除。配额时间是 Unix 秒，应用列表最多 12 行。媒体用 `id` 区分当前曲目，同曲目省略 `cover` 时复用上一张图。封面是小于等于 96×96 的 PNG，解码前用 base64，原始数据最大 4 KiB。板端通过本地 panel socket 的 `companion` 消息提供快照。
+`dashboard.publish` 的 `data` 可包含 `quotas`、`applications`、`media`、`llm`。省略的字段保留至各自超时，显式 `null` 清除。配额时间是 Unix 秒，应用列表最多 24 行。媒体用 `id` 区分当前曲目，同曲目省略 `cover` 时复用上一张图。封面是 base64 编码的 baseline JPEG 或 PNG，最大 256×256，原始数据最大 24 KiB（base64 后 32,768 字符）。副屏用 TJpgDec 解 JPEG，只接受 SOF0、8 位、灰度或 YCbCr（4:4:4、4:2:2、4:2:0），progressive 等其他格式和超过 256 像素的图不显示。Windows 上位机把缩略图按长边 256、224、192、160、128、96 依次尝试，每档先用质量 0.85、再用 0.6 编码成 baseline JPEG，取第一个不超过 24 KiB 的结果，不放大小图，透明部分按黑色处理。带封面的发布失败后（例如旧版 `kvmd` 不收超过 16 KiB 的请求），同一曲目不再重发封面，换曲目或重新连接后再试。板端通过本地 panel socket 的 `companion` 消息提供快照。
 
 `llm` 是本机 Basalt 推理服务的状态，每秒随应用列表发送，6 秒无更新即清空。`state` 为 `offline`（服务没响应）、`unloaded`（服务在线、没加载模型）、`loading`（带 `load_percent`）、`asleep`，或模型在线时 Basalt 自己的 `idle`、`reading`、`generating` 等。只在模型在线时给出 `decode_tok_s`、`prefill_tok_s`、首字延迟、槽位、排队、上下文、最近 60 秒的 `decode_history` 和历史最快的 `best_decode_tok_s`；只有一个槽在生成时另给阶段文字 `phase`（可打印 ASCII，最多 32 字符）。`*_live` 为假表示数值来自最近一次请求。`slots` 是 Basalt `/slots` 的前 4 项：`id`、`state`（`idle`、`reading`、`decoding`）、`tok_s`（解码中为实时值，否则为该 slot 最近一次请求，`tok_s_live` 区分）、`ctx_used` 和 `n_ctx`；模型不在线时为空数组。`load_s` 是上位机看到的最近一次加载耗时（秒，从第一次看到加载中算起，精度约 1 秒），没看到过加载时为 null，副屏在状态从 `loading` 变为在线时据此弹出提示。`experts` 是专家驻留：`vram`、`peer`、`cpu`、`ssd` 是各层占比（百分比，没有该层时为 null），`held`、`total` 是在显存里的专家数和专家总数；`cells` 每个专家一个字符，值为 `0`–`3` 的层号（显存、副卡、CPU 内存、SSD），近期被路由且在 CPU 内存或 SSD 时再加 4；`heat` 每个专家一个 `0`–`9` 的近期热度。两串最多 1024 个字符，顺序与 Basalt `/metrics` 的专家顺序一致。`can_start` 表示上位机配了启动命令。`next_model` 是「Start Basalt」或「Load model」会拉起的模型（上位机设置的默认模型，未设置或 Basalt 不认识时为 Basalt 自己显示的模型；可打印 ASCII，最多 128 字符），都不知道时为 null。副屏按钮发 panel 消息 `llm_control`（`start` 只在 `offline` 且 `can_start` 时、`load` 只在 `unloaded` 时被 kvmd 接受），kvmd 排队后在 `dashboard.publish` 回复里给 `llm_action`、`llm_action_id`，上位机执行一次并在下一份请求顶层带 `llm_ack`，规则和媒体命令相同。字段约束见 [panel.schema.json](schema/panel.schema.json) 的 `Companion.llm` 和 `LlmControl`。旧版板端不认 `llm`，会拒收整份卡片，上位机和板端需一起更新。
 

@@ -580,12 +580,42 @@ impl Hid {
         self.send(name, packet)
     }
     pub fn telemetry(&self) -> io::Result<Option<Vec<u8>>> {
-        for name in ["merged", "absolute", "telemetry"] {
-            if let Some(file) = self.ports.get(name) {
-                return read(file);
+        match self.telemetry_file() {
+            Some(file) => read(file),
+            None => Ok(None),
+        }
+    }
+    fn telemetry_file(&self) -> Option<&File> {
+        ["merged", "absolute", "telemetry"]
+            .into_iter()
+            .find_map(|name| self.ports.get(name))
+    }
+    /// A second handle on the vendor port, so a reader can wait on it without holding the HID lock.
+    pub fn telemetry_handle(&self) -> io::Result<Option<File>> {
+        self.telemetry_file().map(File::try_clone).transpose()
+    }
+}
+
+/// Block until the port has a report or `timeout` passes. f_hid reports a stored SET_REPORT as POLLIN.
+pub(crate) fn wait_readable(file: &File, timeout: Duration) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    let mut fd = libc::pollfd {
+        fd: file.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    let ms = timeout.as_millis().min(i32::MAX as u128) as i32;
+    match unsafe { libc::poll(&mut fd, 1, ms) } {
+        -1 => {
+            let error = io::Error::last_os_error();
+            if error.kind() == io::ErrorKind::Interrupted {
+                Ok(false)
+            } else {
+                Err(error)
             }
         }
-        Ok(None)
+        0 => Ok(false),
+        _ => Ok(true),
     }
 }
 fn type_stroke(
@@ -645,6 +675,32 @@ mod tests {
             fs::read(dir.path().join("relative")).unwrap(),
             [1, 0, 0, 0, 3, 3, 0, 0, 2, 0, 0, 0]
         );
+    }
+
+    #[test]
+    fn telemetry_waits_on_a_duplicate_handle_until_a_report_arrives() {
+        use std::os::{fd::OwnedFd, unix::net::UnixStream};
+        let (port, mut host) = UnixStream::pair().unwrap();
+        port.set_nonblocking(true).unwrap();
+        let mut hid = Hid::default();
+        hid.ports
+            .insert("telemetry", File::from(OwnedFd::from(port)));
+        let handle = hid.telemetry_handle().unwrap().unwrap();
+        let start = Instant::now();
+        assert!(!wait_readable(&handle, Duration::from_millis(20)).unwrap());
+        assert!(start.elapsed() >= Duration::from_millis(15));
+        assert_eq!(hid.telemetry().unwrap(), None);
+        let writer = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(10));
+            host.write_all(&[3, b'x']).unwrap();
+            host
+        });
+        let start = Instant::now();
+        assert!(wait_readable(&handle, Duration::from_secs(2)).unwrap());
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert_eq!(hid.telemetry().unwrap(), Some(vec![3, b'x']));
+        drop(writer.join().unwrap());
+        assert!(Hid::default().telemetry_handle().unwrap().is_none());
     }
 
     #[test]

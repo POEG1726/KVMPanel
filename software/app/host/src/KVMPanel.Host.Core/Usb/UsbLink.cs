@@ -15,6 +15,9 @@ internal sealed class UsbLink(IHidDevice device, HostAgent agent, Func<long> now
     private const int ReportSize = HostAgent.ReportSize, ReportId = 3, ReportGapMs = 22,
                       CompanionInputId = 4, CompanionFragmentSize = 44;
     public const int ReplyLimit = HostAgent.ReplyLimit;
+    /// <summary>Largest companion request kvmd accepts (a dashboard.publish with a 256 px cover); replies stay
+    /// within <see cref="ReplyLimit"/>.</summary>
+    public const int RequestLimit = 49152;
 
     private readonly byte[] pendingHost = new byte[ReportSize];
     private ushort companionSeq;
@@ -256,7 +259,7 @@ internal sealed class UsbLink(IHidDevice device, HostAgent agent, Func<long> now
             request = request[..end];
         replyLength = 0;
         int length = request.Length;
-        if (Input == null || length == 0 || length > ReplyLimit || Signaled(interrupt))
+        if (Input == null || length == 0 || length > RequestLimit || Signaled(interrupt))
             return UsbResult.Interrupted;
         long limit = now() + timeout;
         uint seq = ++companionSeq;

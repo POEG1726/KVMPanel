@@ -87,10 +87,12 @@ public class ApplicationsTests
     {
         Application App(string name, double cpu, double memory, double io, double gpu) => new(name, [cpu, memory, io, gpu]);
         var groups = new List<Application>();
-        for (int i = 0; i < 20; ++i)
+        for (int i = 0; i < 30; ++i)
             groups.Add(App($"p{i}", i, 1000 - i, i == 7 ? 1e6 : double.NaN, i == 3 ? 50 : double.NaN));
         var rows = SelectRows(groups);
-        Assert.Equal(["p19", "p0", "p7", "p3", "p18", "p1", "p17", "p2", "p16", "p4", "p15", "p5"], rows.Select(r => r.Name));
+        Assert.Equal(["p29", "p0", "p7", "p3", "p28", "p1", "p27", "p2", "p26", "p4", "p25", "p5",
+                      "p24", "p6", "p23", "p8", "p22", "p9", "p21", "p10", "p20", "p11", "p19", "p12"],
+                     rows.Select(r => r.Name));
         Assert.Empty(SelectRows([App("none", double.NaN, double.NaN, double.NaN, double.NaN)]));
         Assert.Single(SelectRows([App("tie", 0, -2, double.NaN, double.NaN)]));
     }
