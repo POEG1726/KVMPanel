@@ -8,6 +8,29 @@ KVMPanel 的 3D 打印外壳，第一版草案。用 build123d 0.14 建模，按
 | `build.py` | 构建入口：STL、碰撞检查、装配 STEP、3D 预览 |
 | `export_viewer.py` | 预览用网格和 GLB |
 | `viewer.html` | 交互预览：爆炸、剖切、隐藏、透明度和打印件换色 |
+| `render.py` | Blender 渲染脚本：读预览 GLB，出 `renders/` 下的四张图 |
+
+<a id="renders"></a>
+
+## 渲染图
+
+![主视角](renders/hero.jpg)
+
+| 正面 | 背面和接口 | 爆炸图 |
+| --- | --- | --- |
+| ![正面](renders/front.jpg) | ![背面](renders/back.jpg) | ![爆炸图](renders/exploded.jpg) |
+
+屏幕上是副屏设计稿（Home、AI、Media 页）的截图，不是实机画面。
+
+先跑一次 `build.py --step ...` 生成 `build/enclosure/viewer/model.glb`，再用 Blender 5.3 渲染：
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup -P hardware/enclosure/render.py -- --samples 256 --size 2400x1500
+```
+
+输出 PNG 在 `build/render/out/`，缩到 1800 × 1125 的 JPG 再放进 `renders/`。屏幕截图默认取 `build/dashboard-design/shots/`（不提交），可以用 `--screens` 换目录。Cycles 默认用 OptiX 跑 GPU，`--cpu` 改用全部 CPU 核心。2026-12-12 在 RTX 5090 上四张 256 采样共约 14 s。
+
+材质按 GLB 节点组分：后壳、前框、隔板和副板盖边条用白色 PETG，副板盖面板和按键帽用深灰，主板和副板是绿色阻焊，接口类零件按名字识别成镍色金属。屏幕画面贴在前框开口里，开口大小用射线从屏幕中心向四边测出（约 121.6 × 68.6 mm），16:9 截图按开口比例对中裁切。
 
 ## 构建
 
