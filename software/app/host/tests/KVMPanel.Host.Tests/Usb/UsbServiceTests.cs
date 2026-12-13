@@ -49,7 +49,7 @@ public sealed class UsbServiceTests : IDisposable
             OpenedAt = location;
             seen = true;
             if (Bulk == null)
-                UsbUpdate.Fail(result, "未找到该 KVMPanel 的 WinUSB 升级接口。请检查 Download/COMM 数据连接。");
+                UsbUpdate.Fail(result, "WinUSB update interface of this KVMPanel not found. Check the Download/COMM data connection.");
             return Bulk;
         }
 
@@ -61,7 +61,6 @@ public sealed class UsbServiceTests : IDisposable
     {
         board.Handler = request => CJson.StringItem(request, "method") switch
         {
-            "auth.login" => new JsonObject { ["ok"] = true, ["data"] = new JsonObject { ["token"] = "s1", ["must_change_password"] = false } },
             "config.get" => new JsonObject { ["ok"] = true, ["data"] = new JsonObject { ["config"] = new JsonObject() } },
             "update.bulk" => new JsonObject { ["ok"] = true, ["data"] = new JsonObject { ["accepted"] = true, ["ticket"] = Ticket } },
             _ => new JsonObject { ["ok"] = true, ["data"] = new JsonObject() },
@@ -93,14 +92,12 @@ public sealed class UsbServiceTests : IDisposable
     {
         using var service = Create();
         service.Start();
-        var result = await service.BoardCallAsync("auth.login",
-            new JsonObject { ["username"] = "admin", ["password"] = "pw" }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
+        var result = await service.BoardCallAsync("config.get", null, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(15));
         Assert.Equal("{\"ok\":true,\"data\":{\"config\":{}}}", CJson.PrintString(result));
-        Assert.True(service.Board.LoggedIn);
         WaitFor(() => service.Connected && service.Peer);
         var requests = board.Snapshot(board.Requests);
-        Assert.Contains("{\"method\":\"auth.login\",\"username\":\"admin\",\"password\":\"pw\"}", requests);
-        Assert.Contains("{\"method\":\"config.get\",\"token\":\"s1\"}", requests);
+        Assert.Contains("{\"method\":\"config.get\"}", requests);
+        Assert.DoesNotContain(requests, r => r.Contains("token", StringComparison.Ordinal));
         var reports = board.Snapshot(board.Reports);
         Assert.Contains(reports, r => r.StartsWith('!') && r.EndsWith(":1000", StringComparison.Ordinal));
         Assert.Contains("^caps=info,eject", reports);
@@ -116,7 +113,7 @@ public sealed class UsbServiceTests : IDisposable
         WaitFor(() => board.Snapshot(board.Reports).Contains(":cpu=CPU"));
 
         // A settings change restarts the session with the new interval and capabilities.
-        context.Settings = new HostLinkSettings(500, true, "", 2);
+        context.Settings = new HostLinkSettings(500, true, 2);
         service.Wake();
         WaitFor(() => board.Snapshot(board.Reports).Contains("^caps=info,clipboard,eject"));
         Assert.Contains(board.Snapshot(board.Reports), r => r.StartsWith('!') && r.EndsWith(":500", StringComparison.Ordinal));
@@ -167,14 +164,14 @@ public sealed class UsbServiceTests : IDisposable
         service.UpdateChanged += progress => stages.Enqueue(progress.Stage);
         service.Start();
         WaitFor(() => service.Connected);
-        service.StartUpdate(package, "admin", "pw");
-        Assert.Throws<InvalidOperationException>(() => service.StartUpdate(package, "admin", "pw"));
+        service.StartUpdate(package);
+        Assert.Throws<InvalidOperationException>(() => service.StartUpdate(package));
         WaitFor(() => !service.Update.Running);
 
         var update = service.Update;
         Assert.Equal("done", update.Stage);
         Assert.Equal(100, update.Percent);
-        Assert.Equal("应用升级完成，板端已确认新版本启动。\r\nKVMPanel 已恢复普通 USB 模式。", update.Message);
+        Assert.Equal("App update done. The board confirmed the new version started.\r\nKVMPanel is back in normal USB mode.", update.Message);
         Assert.False(update.RestorePending);
         Assert.Equal(["digest", "authorize", "connect", "upload", "verify", "install", "restore", "done"],
                      stages.Distinct().ToArray());
@@ -182,8 +179,8 @@ public sealed class UsbServiceTests : IDisposable
         // Enrollment hands the HID link over: it is closed for the PID change.
         Assert.True(board.Disposed);
         var requests = board.Snapshot(board.Requests);
-        Assert.Contains("{\"method\":\"auth.login\",\"username\":\"admin\",\"password\":\"pw\"}", requests);
-        Assert.Contains("{\"method\":\"update.bulk\",\"token\":\"s1\"}", requests);
+        Assert.Contains("{\"method\":\"update.bulk\"}", requests);
+        Assert.DoesNotContain(requests, r => r.Contains("auth.", StringComparison.Ordinal));
 
         var writes = port.Bulk.Writes;
         Assert.Equal(4, writes.Count);
@@ -201,25 +198,21 @@ public sealed class UsbServiceTests : IDisposable
         File.WriteAllBytes(package, new byte[10]);
         using var service = Create(connected: false);
         service.Start();
-        service.StartUpdate(package, "admin", "pw");
+        service.StartUpdate(package);
         WaitFor(() => service.Update.Stage == "authorize");
         service.CancelUpdate();
         WaitFor(() => !service.Update.Running);
         Assert.Equal("cancelled", service.Update.Stage);
-        Assert.Equal("已取消 USB 升级。", service.Update.Message);
+        Assert.Equal("USB update cancelled.", service.Update.Message);
     }
 
     [Fact]
     public void UpdateInputIsCheckedFirst()
     {
         using var service = Create(connected: false);
-        service.StartUpdate("firmware.zip", "admin", "pw");
+        service.StartUpdate("firmware.zip");
         Assert.Equal("failed", service.Update.Stage);
-        Assert.Equal("请选择应用升级包（.tar）或系统升级包（.kvs）。", service.Update.Message);
-        service.StartUpdate("app.tar", "", "pw");
-        Assert.Equal("请输入 KVMPanel 账号和密码。", service.Update.Message);
-        service.StartUpdate("app.tar", "admin", "\ud800");
-        Assert.Equal("请输入 KVMPanel 账号和密码。", service.Update.Message);
+        Assert.Equal("Choose an app package (.tar) or a system package (.kvs).", service.Update.Message);
         Assert.False(service.Update.Running);
     }
 }

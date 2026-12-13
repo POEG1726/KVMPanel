@@ -30,8 +30,9 @@ internal sealed class FixtureSources : IAgentSources
         desktop.Foreground = true;
         desktop.Title = "Test \"window\" 中文";
         desktop.Process = "test.exe";
-        desktop.Displays.Add(new DisplayInfo("primary", "First", 0, 0, 1920, 1080, 100, true));
-        desktop.Displays.Add(new DisplayInfo("target", "Second", -101, 0, 0, 101, 150, false));
+        // KVM maps onto the primary display, here the second, scaled one left of the other.
+        desktop.Displays.Add(new DisplayInfo("other", "First", 0, 0, 1920, 1080, 100, false));
+        desktop.Displays.Add(new DisplayInfo("primary", "Second", -101, 0, 0, 101, 150, true));
         desktop.CursorValid = true;
         desktop.CursorX = -51;
         desktop.CursorY = 100;
@@ -217,7 +218,7 @@ internal sealed class FakeBoard : IHidDevice
 /// <summary>The host shell's side for UsbService and the card publisher.</summary>
 internal sealed class FakeContext : IHostContext
 {
-    public HostLinkSettings Settings { get; set; } = new(1000, false, "", 1);
+    public HostLinkSettings Settings { get; set; } = new(1000, false, 1);
     public AutoResetEvent Ready { get; } = new(false);
     public WaitHandle SampleReady => Ready;
     public JsonNode? QuotaValue { get; set; }

@@ -15,9 +15,9 @@ public sealed record BoardForm(
 
 public static class BoardPatch
 {
-    public const string RangeError = "亮度为 0–100%，息屏时间为 0–120 分钟。";
-    public const string FormError = "检查页面顺序、启动页面以及阈值对象和隐藏指标数组。";
-    public const string Unchanged = "设置没有变化。";
+    public const string RangeError = "Brightness is 0–100% and screen-off time 0–120 minutes.";
+    public const string FormError = "Check the page order, the start page, the thresholds object and the hidden metrics array.";
+    public const string Unchanged = "No settings changed.";
 
     /// <summary>Transfer only edited configuration values so other clients' changes survive a save.</summary>
     public static void RemoveEqual(JsonObject patch, JsonNode? before)

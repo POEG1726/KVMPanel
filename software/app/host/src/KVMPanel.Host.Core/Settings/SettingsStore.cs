@@ -34,9 +34,10 @@ public sealed class SettingsStore
     public event Action<HostSettings>? Changed;
 
     public static HostSettings Defaults { get; } =
-        new(TelemetryLimits.DefaultInterval, (uint)Groups.All, false, "", "", "");
+        new(TelemetryLimits.DefaultInterval, (uint)Groups.All, false, "", "");
 
-    /// <summary>Read the stored values; a missing or out-of-range value falls back to its default.</summary>
+    /// <summary>Read the stored values; a missing or out-of-range value falls back to its default.
+    /// A CaptureMonitor value left by older versions is ignored and kept as it is.</summary>
     public HostSettings Load()
     {
         using var key = Registry.CurrentUser.OpenSubKey(keyPath);
@@ -47,8 +48,7 @@ public sealed class SettingsStore
                        i <= TelemetryLimits.MaxInterval ? i : d.IntervalMs;
         uint groups = key.GetValue("Groups") is int g ? (uint)g & (uint)Groups.All : d.Groups;
         bool clipboard = key.GetValue("AllowClipboard") is int c ? c == 1 : d.AllowClipboard;
-        return new HostSettings(interval, groups, clipboard, String(key, "CaptureMonitor"),
-                                String(key, "BasaltStart"), String(key, "BasaltModel"));
+        return new HostSettings(interval, groups, clipboard, String(key, "BasaltStart"), String(key, "BasaltModel"));
 
         static string String(RegistryKey key, string name) =>
             key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string s &&
@@ -59,11 +59,11 @@ public sealed class SettingsStore
     public static string? Validate(HostSettings settings)
     {
         if (settings.IntervalMs < TelemetryLimits.MinInterval || settings.IntervalMs > TelemetryLimits.MaxInterval)
-            return "采样间隔请输入 250–60000 毫秒。";
+            return "Enter a sampling interval of 250–60000 ms.";
         if (settings.BasaltStart.Length > CommandLimit)
-            return "Basalt 启动命令太长。";
+            return "The Basalt start command is too long.";
         if (settings.BasaltModel.Length > ModelLimit)
-            return "默认模型名称太长。";
+            return "The default model name is too long.";
         return null;
     }
 
@@ -79,13 +79,12 @@ public sealed class SettingsStore
             key.SetValue("IntervalMs", settings.IntervalMs, RegistryValueKind.DWord);
             key.SetValue("Groups", unchecked((int)settings.Groups), RegistryValueKind.DWord);
             key.SetValue("AllowClipboard", settings.AllowClipboard ? 1 : 0, RegistryValueKind.DWord);
-            key.SetValue("CaptureMonitor", settings.CaptureMonitor, RegistryValueKind.String);
             key.SetValue("BasaltStart", settings.BasaltStart, RegistryValueKind.String);
             key.SetValue("BasaltModel", settings.BasaltModel, RegistryValueKind.String);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
         {
-            throw new SettingsException("无法保存当前用户设置。");
+            throw new SettingsException("Could not save the current user's settings.");
         }
         lock (gate)
         {

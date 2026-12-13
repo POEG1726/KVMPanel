@@ -118,7 +118,7 @@ internal sealed unsafe class WinUsbPort : IBulkPort
         if (cancel.WaitOne(0))
             UsbUpdate.FailCancelled(result);
         else
-            UsbUpdate.Fail(result, "未找到该 KVMPanel 的 WinUSB 升级接口。请检查 Download/COMM 数据连接。");
+            UsbUpdate.Fail(result, "WinUSB update interface of this KVMPanel not found. Check the Download/COMM data connection.");
         return null;
     }
 }
@@ -145,12 +145,12 @@ internal sealed unsafe class WinUsbTransfer(WaitHandle cancel) : IBulkTransfer
             return false;
         incompatible = true;
         if (descriptor.bInterfaceClass != 0xff || descriptor.bNumEndpoints != 2)
-            return UsbUpdate.Fail(result, "WinUSB 升级接口的描述符与预期不符。");
+            return UsbUpdate.Fail(result, "Unexpected descriptors on the WinUSB update interface.");
         int inputPacket = 0, outputPacket = 0;
         for (byte i = 0; i < descriptor.bNumEndpoints; ++i)
         {
             if (!WinUsb_QueryPipe(Handle, 0, i, out var pipe) || pipe.PipeType != UsbdPipeTypeBulk)
-                return UsbUpdate.Fail(result, "WinUSB 升级接口没有预期的 Bulk 端点。");
+                return UsbUpdate.Fail(result, "The WinUSB update interface lacks the expected Bulk endpoints.");
             if ((pipe.PipeId & 0x80) != 0)
             {
                 input = pipe.PipeId;
@@ -164,14 +164,14 @@ internal sealed unsafe class WinUsbTransfer(WaitHandle cancel) : IBulkTransfer
         }
         if (speed != HighSpeed || inputPacket != UsbUpdate.BulkPacket || outputPacket != UsbUpdate.BulkPacket)
         {
-            var name = speed == FullSpeed ? "Full-Speed" : speed == HighSpeed ? "High-Speed" : "未知 USB 速度";
+            var name = speed == FullSpeed ? "Full-Speed" : speed == HighSpeed ? "High-Speed" : "unknown USB speed";
             return UsbUpdate.Fail(result,
-                $"当前为 {name}，Bulk IN/OUT 最大包 {inputPacket}/{outputPacket} 字节。升级需要 High-Speed 和 512/512 字节。");
+                $"Link is {name} with Bulk IN/OUT max packets {inputPacket}/{outputPacket} bytes. Updates need High-Speed and 512/512 bytes.");
         }
         // Every OUT record is already packet-aligned and must not gain a zero-length packet.
         byte terminate = 0;
         if (!WinUsb_SetPipePolicy(Handle, output, SHORT_PACKET_TERMINATE, 1, &terminate))
-            return UsbUpdate.FailWindows(result, "无法设置 WinUSB Bulk OUT 策略", LastError);
+            return UsbUpdate.FailWindows(result, "Cannot set the WinUSB Bulk OUT policy", LastError);
         incompatible = false;
         return true;
     }

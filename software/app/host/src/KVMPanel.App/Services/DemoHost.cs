@@ -7,7 +7,7 @@ namespace KVMPanel.App.Services;
 
 /// <summary>
 /// "--demo": an in-process fake host for looking at the window without a board. Fixed status, settings kept in memory,
-/// a fake board with login (factory password "admin" asks for a change), fake update progress and a fake BCLK view.
+/// a fake board (no login, as the board trusts its USB host), fake update progress and a fake BCLK view.
 /// Nothing here touches hardware.
 /// </summary>
 public sealed class DemoHost : IHostClient
@@ -15,9 +15,8 @@ public sealed class DemoHost : IHostClient
     private static ContractsJsonContext Json => ContractsJsonContext.Default;
     private readonly object gate = new();
     private Timer? ticker, updater;
-    private HostSettings settings = new(1000, 0xFF, false, "", "pwsh -NoProfile -ExecutionPolicy Bypass -File \"D:\\Basalt\\basalt-ctl.ps1\" start", "qwen3-8b");
+    private HostSettings settings = new(1000, 0xFF, false, "pwsh -NoProfile -ExecutionPolicy Bypass -File \"D:\\Basalt\\basalt-ctl.ps1\" start", "qwen3-8b");
     private LlmStatus llm = new("unloaded", null, "qwen3-8b", true, null);
-    private bool loggedIn, changed;
     private int reconnected;
     private bool reconnecting;
     private JsonObject config = (JsonObject)JsonNode.Parse(DemoConfig)!;
@@ -64,12 +63,12 @@ public sealed class DemoHost : IHostClient
                 new SamplingStatus(212, 187, 1, 1, false, false),
                 llm,
                 [
-                    new QuotaWindow("codex", "5 小时", 42, now + 2 * 3600, now - 60),
-                    new QuotaWindow("codex", "每周", 18, now + 4 * 86400, now - 60),
-                    new QuotaWindow("claude", "5 小时", 67, now + 3600, now - 120),
-                    new QuotaWindow("claude", "每周", 31, now + 5 * 86400, now - 120),
+                    new QuotaWindow("codex", "5 h", 42, now + 2 * 3600, now - 60),
+                    new QuotaWindow("codex", "Weekly", 18, now + 4 * 86400, now - 60),
+                    new QuotaWindow("claude", "5 h", 67, now + 3600, now - 120),
+                    new QuotaWindow("claude", "Weekly", 31, now + 5 * 86400, now - 120),
                 ],
-                new BoardStatus(loggedIn, false, reconnecting, reconnected),
+                new BoardStatus(reconnecting, reconnected),
                 update,
                 new BclkSummary(bclk.Compiled, bclk.Supported, bclk.Busy ? "busy" : "idle", bclk.Clock.Mhz, bclk.Armed, bclk.Automatic));
         }
@@ -80,7 +79,7 @@ public sealed class DemoHost : IHostClient
     public async Task<JsonElement?> CallAsync(string method, JsonElement? parameters, CancellationToken ct = default)
     {
         await Task.Delay(method == PipeProtocol.Methods.BoardCall ? 250 : 30, ct);
-        if (!IsConnected) throw new HostException(PipeProtocol.Errors.Unavailable, "后台未运行。");
+        if (!IsConnected) throw new HostException(PipeProtocol.Errors.Unavailable, "Host not running.");
         lock (gate)
         {
             switch (method)
@@ -94,12 +93,6 @@ public sealed class DemoHost : IHostClient
                     settings = next;
                     return Session.Element(settings, Json.HostSettings);
                 }
-                case PipeProtocol.Methods.DisplaysList:
-                    return Session.Element<DisplayInfo[]>(
-                    [
-                        new(@"\\?\DISPLAY#AUS27A1#1", "ASUS PA27", 0, 0, 2560, 1440, 125, true),
-                        new(@"\\?\DISPLAY#KVM0001#2", "KVMPanel 副屏", 2560, 0, 3640, 1920, 100, false),
-                    ], Json.DisplayInfoArray);
                 case PipeProtocol.Methods.LlmModels:
                     return Session.Element<string[]>(["qwen3-8b", "qwen3-30b-a3b", "gemma-3-12b"], Json.StringArray);
                 case PipeProtocol.Methods.LlmAction:
@@ -111,19 +104,16 @@ public sealed class DemoHost : IHostClient
                     var args = call.Params is { } p ? JsonNode.Parse(p.GetRawText()) : null;
                     return JsonDocument.Parse(Board(call.Method, args).ToJsonString()).RootElement.Clone();
                 }
-                case PipeProtocol.Methods.BoardLogout:
-                    loggedIn = false;
-                    return null;
                 case PipeProtocol.Methods.UpdateStart:
                 {
-                    if (update.Running) throw new HostException(PipeProtocol.Errors.Busy, "升级正在进行。");
+                    if (update.Running) throw new HostException(PipeProtocol.Errors.Busy, "An update is already running.");
                     updateStep = 0;
                     update = new UpdateProgress(true, "digest", 0, "", null, false, false);
                     updater = new Timer(_ => StepUpdate(), null, 200, 200);
                     return null;
                 }
                 case PipeProtocol.Methods.UpdateCancel:
-                    if (update.Running && updateStep < 40) Finish(update with { Running = false, Stage = "cancelled", Message = "已取消 USB 升级。" });
+                    if (update.Running && updateStep < 40) Finish(update with { Running = false, Stage = "cancelled", Message = "USB update cancelled." });
                     return null;
                 case PipeProtocol.Methods.BclkGet:
                     return Session.Element(bclk, Json.BclkView);
@@ -150,12 +140,12 @@ public sealed class DemoHost : IHostClient
                 case PipeProtocol.Methods.AppQuit:
                     return null;
                 default:
-                    throw new HostException(PipeProtocol.Errors.UnknownMethod, "未知请求。");
+                    throw new HostException(PipeProtocol.Errors.UnknownMethod, "Unknown request.");
             }
         }
     }
 
-    private static HostException Bad() => new(PipeProtocol.Errors.BadParams, "参数无效。");
+    private static HostException Bad() => new(PipeProtocol.Errors.BadParams, "Invalid parameters.");
 
     private static JsonNode Fail(string error) => new JsonObject { ["ok"] = false, ["error"] = error };
 
@@ -173,18 +163,6 @@ public sealed class DemoHost : IHostClient
 
     private JsonNode Board(string method, JsonNode? args)
     {
-        switch (method)
-        {
-            case "auth.login":
-                if (BoardJson.String(BoardJson.Item(args, "password")) is not { Length: > 0 } password) return Fail("invalid_credentials");
-                if (password == "admin" && !changed) return Fail("password_change_required");
-                loggedIn = true;
-                return ConfigReply();
-            case "auth.password":
-                changed = loggedIn = true;
-                return ConfigReply();
-        }
-        if (!loggedIn) return Fail("auth_required");
         switch (method)
         {
             case "config.get":
@@ -239,7 +217,7 @@ public sealed class DemoHost : IHostClient
                 }
                 step -= steps;
             }
-            Finish(update with { Running = false, Stage = "done", Percent = 100, Stc = "板端版本 2026.12.08-demo" });
+            Finish(update with { Running = false, Stage = "done", Percent = 100, Stc = "Board version 2026.12.08-demo" });
         }
     }
 

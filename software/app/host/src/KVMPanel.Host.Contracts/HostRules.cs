@@ -21,7 +21,7 @@ public static class HostRules
     /// <summary>The 8 collection groups in bit order, with the old window's labels.</summary>
     public static readonly string[] GroupNames =
     [
-        "CPU 负载与基本传感器", "内存与 DIMM 温度", "显卡基本指标", "显存结温（Memory Junction）", "每张网络适配器",
-        "磁盘温度与读写", "超频读数（驱动支持的电压、时钟和功耗限制）", "GPU 核心热点（Core Junction / Hot Spot）",
+        "CPU load and basic sensors", "Memory and DIMM temperature", "GPU basic metrics", "GPU memory junction", "Each network adapter",
+        "Disk temperature and I/O", "Overclocking readings (voltages, clocks and power limits the drivers expose)", "GPU core hotspot (Core Junction / Hot Spot)",
     ];
 }

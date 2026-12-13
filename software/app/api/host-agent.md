@@ -13,7 +13,7 @@
 
 完整 JSON 最多 16,384 字节，包括 JSON 结构和转义。回复是一个对象，成功时为 `{"ok":true,"data":{...}}`，失败时为 `{"ok":false,"error":"snake_case"}`。
 
-- `info` 的 `data` 含 `foreground`、`cursor`、`displays`、`session`。`foreground` 为 `{title,process}` 或 `null`，无法读取单个字段时该字段为 `null`。`cursor` 为采集显示器上的 `{x,y}`（0–1），在画面外或不可读取时为 `null`。`displays` 是 `{id,name,x,y,width,height,scale,primary,captured}` 数组，位置和分辨率用物理像素，`scale` 为比例（100% 为 `1.0`），不可用时为 `null`。`session` 取 `unlocked`、`locked`、`secure_desktop` 或 `screensaver`。可选 `truncated:true` 表示过长内容已缩减。
+- `info` 的 `data` 含 `foreground`、`cursor`、`displays`、`session`。`foreground` 为 `{title,process}` 或 `null`，无法读取单个字段时该字段为 `null`。`cursor` 为采集显示器上的 `{x,y}`（0–1），在画面外或不可读取时为 `null`。板端只有一路 HDMI 输入，Windows 固定把主显示器当作采集显示器，不再提供选择。`displays` 是 `{id,name,x,y,width,height,scale,primary,captured}` 数组，`captured` 与 `primary` 指同一台，位置和分辨率用物理像素，`scale` 为比例（100% 为 `1.0`），不可用时为 `null`。`session` 取 `unlocked`、`locked`、`secure_desktop` 或 `screensaver`。可选 `truncated:true` 表示过长内容已缩减。
 - `clipboard` 的 `data` 为 `{text,truncated}`，在有效 UTF-8 边界裁剪到完整 JSON 能装入上限。没有文本时返回 `text:""`。开关关闭或当前程序不在已解锁的活动本地会话时返回 `host_feature_disabled`。
 - `eject` 成功时 `data` 为 `{}`。设备无法唯一确认、权限不足、卷忙或系统拒绝时返回相应失败原因。板端收到失败时保留共享盘归属，再按 MCP 规则处理确认令牌。
 - `bclk` 返回 Windows 缓存的 `state`、`sitime_mhz`、`fch_mhz`、`chip_id`、`eclk1`、`age_ms`、`write_enabled`、`automatic`、`monitoring` 和 `busy`。芯片读数超过 30 秒标为 `stale`，相关读数为 `null`。Direct OC 状态为 `not_divider_mode`，`sitime_mhz` 为 `null`，`write_enabled` 为 `false`。新版 Windows 的 `info.data.bclk` 也附带同一结构，供现有 MCP `host_info` 使用。网页通过需要 `panel` 权限的 `GET /api/host/bclk` 读取缓存。HID 请求和网页刷新均不会触发 Windows 硬件探测。SiTime 调频已停用，默认 Windows 构建不声明 `bclk`，见 [MS-7E92 Rev 2 BCLK](../host/README.md#ms-7e92-rev-2-bclk)。
@@ -34,11 +34,13 @@
 | 板 → PC | Input 4 | `=seq:part/total:` 后接回复 JSON 数据 |
 | PC → 板 | Output 3 | `@seq:part` 确认收到回复片 |
 
-成功回复是 `{"ok":true,"data":{...}}`。失败回复返回 `ok:false`、`error` 和可选 `detail`。Windows 首先用 `ping` 识别协议。`auth.login` 校验板端账号并返回当前 USB 会话令牌，新系统可接着用 `auth.password` 更换初始密码。令牌留在进程内，USB 重新枚举后可继续使用。板端进程重启、账号停用或密码被其它会话修改后重新登录。
+成功回复是 `{"ok":true,"data":{...}}`。失败回复返回 `ok:false`、`error` 和可选 `detail`。Windows 首先用 `ping` 识别协议。
 
-`config.get` 和 `config.patch` 需要令牌，返回完整配置、已应用的 USB 功能、`microphone_report` 及预算。`microphone_report` 为 `{"raw_only":bool,"effective_strength":0..100|null,"postfilter_supported":bool|null,"postfilter_active":"wiener"|"gtcrn"|null}`：`raw_only` 表示指向性已开而 HiFi4 固件只能输出原始混音，`effective_strength` 是固件实际使用的降噪强度，`postfilter_supported` 表示固件含 GTCRN，`postfilter_active` 是固件正在用的后滤波。板端音频桥尚无回复时 `raw_only` 为 `false`，其余为 `null`。这个对象以前叫 `microphone_status`，为避免和网页、副屏的 `microphone_status` 状态字符串混淆改名。上位机可修改 `panel`、`keys`（机箱按键 ▲+▼ 同按的 `chord_tap` 和按住 2 s 的 `chord_hold`）、`usb`、`microphone` 和 `kvm`；`microphone` 的 `denoise_strength` 为 0–100，`layout` 为 `key4` 或 `key3_ref`，`postfilter` 为 `wiener`（默认）或 `gtcrn`。板端复用网页相同的字段与权限验证。`usb.apply` 需要 USB 权限，回复确认包收到后才开始重新枚举。上位机重连后用 `config.get` 核对生效值。从 USB 配置入口应用时保留管理通道。关闭管理通道可从网页或板端设置操作。
+**USB 主机免登录**（2026-12-12 起）：这条 vendor HID 只在接着板子 USB 的那台电脑上出现，且只在 `usb.companion` 已生效时处理，所以板端信任它，`config.get`、`config.patch`、`usb.apply`、`update.bulk` 都不带令牌，也不校验账号。原来的 `auth.login`、`auth.password` 已删除，返回 `unknown_method`；请求里多出的 `token` 字段被忽略。HTTP/网页接口的登录和权限不变。原令牌守护的内容：账号必须改过出厂密码，`config.patch` 按字段分区要求 `panel`/`usb` 权限，`usb.apply` 要求 `usb` 权限，`update.bulk` 要求 `updates` 权限。现在接入这台电脑并能打开该 HID 的本机程序都能改这些设置和发起升级。旧版板端仍要求登录，新上位机遇到 `unauthenticated` 等错误时提示先升级板端软件（例如经网页）。
 
-USB 升级使用同一 HID 登录会话申请 `update.bulk`，要求账号拥有 `updates` 权限。上位机确认含一次性凭据的最后一个响应片后，USB0 才切换到只有一个厂商接口的维护配置。数据传输与最终状态走 WinUSB。 [USB 更新协议](../../os/debian/usb-update.md)
+`config.get` 和 `config.patch` 返回完整配置、已应用的 USB 功能、`microphone_report` 及预算。`microphone_report` 为 `{"raw_only":bool,"effective_strength":0..100|null,"postfilter_supported":bool|null,"postfilter_active":"wiener"|"gtcrn"|null}`：`raw_only` 表示指向性已开而 HiFi4 固件只能输出原始混音，`effective_strength` 是固件实际使用的降噪强度，`postfilter_supported` 表示固件含 GTCRN，`postfilter_active` 是固件正在用的后滤波。板端音频桥尚无回复时 `raw_only` 为 `false`，其余为 `null`。这个对象以前叫 `microphone_status`，为避免和网页、副屏的 `microphone_status` 状态字符串混淆改名。上位机可修改 `panel`、`keys`（机箱按键 ▲+▼ 同按的 `chord_tap` 和按住 2 s 的 `chord_hold`）、`usb`、`microphone` 和 `kvm`；`microphone` 的 `denoise_strength` 为 0–100，`layout` 为 `key4` 或 `key3_ref`，`postfilter` 为 `wiener`（默认）或 `gtcrn`。板端复用网页相同的字段验证，只接受这五个分区，并拒绝关闭 `usb.companion`（`usb_companion_required`）。`usb.apply` 要求已保存的配置保留 `usb.companion`，回复确认包收到后才开始重新枚举。上位机重连后用 `config.get` 核对生效值。从 USB 配置入口应用时保留管理通道。关闭管理通道可从网页或板端设置操作。
+
+USB 升级用同一条 HID 申请 `update.bulk`，不需要登录；板端先检查 USB 直通空闲、虚拟介质和共享盘已收回。回复带 32 位小写十六进制的一次性凭据，WinUSB 维护设备只接受这个凭据。上位机确认含凭据的最后一个响应片后，USB0 才切换到只有一个厂商接口的维护配置。数据传输与最终状态走 WinUSB。 [USB 更新协议](../../os/debian/usb-update.md)
 
 ### Dashboard 数据
 

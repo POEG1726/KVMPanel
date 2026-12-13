@@ -48,14 +48,14 @@ public sealed partial class MainWindow : Window
 
         _session = new Session(client, DispatcherQueue, options.Demo);
         Board = new BoardView(_session);
-        Add("overview", "概览", "\uE80F", new OverviewView(_session));
-        Add("capture", "采集", "\uE9D9", new CaptureView(_session));
+        Add("overview", "Overview", "\uE80F", new OverviewView(_session));
+        Add("capture", "Capture", "\uE9D9", new CaptureView(_session));
         Add("basalt", "Basalt", "\uE99A", new BasaltView(_session));
         Add("board", "KVMPanel", "\uE7F4", Board);
         Updates = new UpdateView(_session);
-        Add("update", "升级", "\uE896", Updates);
+        Add("update", "Update", "\uE896", Updates);
         Add("bclk", "BCLK", "\uE945", new BclkPage(_session));
-        Add("about", "关于", "\uE946", new AboutView(_session));
+        Add("about", "About", "\uE946", new AboutView(_session));
         ShowBclk(false);
 
         _session.ConnectionChanged += OnConnection;
@@ -97,7 +97,7 @@ public sealed partial class MainWindow : Window
         Root.Loaded += (_, _) => Root.XamlRoot.Changed += (_, _) => UpdateTitleBar();   // click regions are in pixels, so redo them after a DPI change
         Dialogs.Shown += () => DispatcherQueue.TryEnqueue(UpdateTitleBar);
         Closed += async (_, _) => await client.DisposeAsync();
-        StatusText.Text = options.Demo ? "演示模式" : "";
+        StatusText.Text = options.Demo ? "Demo mode" : "";
         Select(_pages[0]);
     }
 
@@ -135,7 +135,7 @@ public sealed partial class MainWindow : Window
     private void OnConnection()
     {
         ConnectionBar.IsOpen = !_session.Connected;
-        StatusText.Text = (_session.Demo ? "演示模式" : "") + (_session.Connected ? "" : (_session.Demo ? "  ·  " : "") + "后台未运行");
+        StatusText.Text = (_session.Demo ? "Demo mode" : "") + (_session.Connected ? "" : (_session.Demo ? "  ·  " : "") + "Host not running");
         if (_session.Connected) _current?.View.Shown();       // read the page's data again
         else ShowBclk(false);
     }

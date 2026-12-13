@@ -46,7 +46,7 @@ internal static class Tray
         hwnd = CreateWindowEx(0, WindowClass, "KVMPanel", 0, 0, 0, 0, 0, 0, 0, instance, 0);   // not message-only: it must get TaskbarCreated
         // The exe's own icon (assets/kvmpanel.ico, resource 32512) at the small-icon size; shared, so never destroyed.
         icon = LoadImage(instance, 32512, 1, GetSystemMetrics(49), GetSystemMetrics(50), 0x8000);
-        tip = "KVMPanel 遥测";
+        tip = "KVMPanel telemetry";
         Send(NIM_ADD, tip);
         while (GetMessage(out var message, 0, 0, 0) > 0)
             DispatchMessage(message);
@@ -103,7 +103,7 @@ internal static class Tray
     private static void ShowMenu()
     {
         var menu = CreatePopupMenu();
-        AppendMenu(menu, MF_STRING, OpenCommand, "打开 KVMPanel");
+        AppendMenu(menu, MF_STRING, OpenCommand, "Open KVMPanel");
         var extra = owner.ExtraItems();
         if (extra.Count > 0)
         {
@@ -112,7 +112,7 @@ internal static class Tray
                 AppendMenu(menu, item.Text is null ? MF_SEPARATOR : MF_STRING | (item.Enabled ? 0 : MF_GRAYED), (nuint)item.Id, item.Text);
         }
         AppendMenu(menu, MF_SEPARATOR, 0, null);
-        AppendMenu(menu, MF_STRING, ExitCommand, "退出");
+        AppendMenu(menu, MF_STRING, ExitCommand, "Exit");
 
         GetCursorPos(out var point);
         SetForegroundWindow(hwnd);

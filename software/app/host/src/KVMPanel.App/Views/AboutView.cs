@@ -18,26 +18,26 @@ public sealed partial class AboutView : PageView
         var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         head.Children.Add(new Image { Width = 56, Height = 56, Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "kvmpanel-256.png"))) });
         var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Line($"KVMPanel 上位机 {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}", "TitleText"));
+        text.Children.Add(Line($"KVMPanel Host {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3)}", "TitleText"));
         var build = Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "BuildId")?.Value;
-        var buildText = Line("构建 " + (string.IsNullOrWhiteSpace(build) ? "未知" : build.Trim()), "SubText");
+        var buildText = Line("Build " + (string.IsNullOrWhiteSpace(build) ? "unknown" : build.Trim()), "SubText");
         buildText.IsTextSelectionEnabled = true;
         text.Children.Add(buildText);
         head.Children.Add(text);
         about.Children.Add(head);
-        about.Children.Add(Line("IP KVM 与机箱副屏的 Windows 上位机。窗口只是设置界面，采样、USB 和副屏卡片由后台 KVMPanel.Host 运行。", "SubText"));
-        if (session.Demo) about.Children.Add(Line("当前为演示模式：数据来自内置的假后台，不访问任何硬件。", "SubText"));
-        about.Children.Add(Line("界面样式改编自 Fantec（MIT 许可）。", "SubText"));
+        about.Children.Add(Line("Windows companion for the IP KVM and the case dashboard. This window is only for settings; sampling, USB and the dashboard cards run in the KVMPanel.Host background process.", "SubText"));
+        if (session.Demo) about.Children.Add(Line("Demo mode: data comes from a built-in fake host; no hardware is accessed.", "SubText"));
+        about.Children.Add(Line("UI style adapted from Fantec (MIT license).", "SubText"));
 
-        var host = Section("后台", "\uE7E8");
-        host.Children.Add(Line("退出后台会停止采样、USB 通讯和副屏卡片，直到再次打开本窗口或托盘程序。", "SubText"));
-        host.Children.Add(Buttons(Action("退出后台", QuitAsync)));
+        var host = Section("Background host", "\uE7E8");
+        host.Children.Add(Line("Quitting the host stops sampling, USB communication and the dashboard cards until this window or the tray app is opened again.", "SubText"));
+        host.Children.Add(Buttons(Action("Quit host", QuitAsync)));
     }
 
     private async Task QuitAsync()
     {
-        if (!await Dialogs.ConfirmAsync(XamlRoot, "退出后台", "确定退出 KVMPanel 后台？", "退出")) return;
+        if (!await Dialogs.ConfirmAsync(XamlRoot, "Quit host", "Quit the KVMPanel host?", "Quit")) return;
         try { await Session.CallAsync(PipeProtocol.Methods.AppQuit); }
-        catch (HostException ex) { ShowError(ex.Message.Length > 0 ? ex.Message : "后台未运行。"); }
+        catch (HostException ex) { ShowError(ex.Message.Length > 0 ? ex.Message : "Host is not running."); }
     }
 }

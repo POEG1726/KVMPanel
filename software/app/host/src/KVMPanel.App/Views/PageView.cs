@@ -37,7 +37,7 @@ public abstract partial class PageView : UserControl
     /// <summary>A combo box in the app's look; items are plain strings.</summary>
     protected static ComboBox Combo(IEnumerable<string> items, double width = 220)
     {
-        var combo = new ComboBox { Width = width, FontSize = 13 };
+        var combo = new Controls.ArrowComboBox { Width = width, FontSize = 13 };
         combo.Loaded += Look.HidePill;
         foreach (var item in items) combo.Items.Add(item);
         return combo;

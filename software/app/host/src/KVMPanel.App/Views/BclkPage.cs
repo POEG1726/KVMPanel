@@ -22,40 +22,40 @@ public sealed partial class BclkPage : PageView
 
     public BclkPage(Session session) : base(session)
     {
-        var state = Section("读数", "\uE9D9");
+        var state = Section("Readings", "\uE9D9");
         state.Children.Add(_readings);
-        _monitor = Action("启动只读监视", ToggleMonitorAsync);
+        _monitor = Action("Start read-only monitor", ToggleMonitorAsync);
         state.Children.Add(Buttons(_monitor));
 
-        var target = Section("目标频率", "\uE945");
-        target.Children.Add(Row("允许调节 BCLK", _allow, "仅本次运行有效；保存设置时生效。"));
-        target.Children.Add(Row("目标频率 (MHz)", _target));
-        _set = Action("应用目标频率", SetAsync, accent: true);
+        var target = Section("Target clock", "\uE945");
+        target.Children.Add(Row("Allow BCLK adjustment", _allow, "This run only; takes effect when settings are saved."));
+        target.Children.Add(Row("Target clock (MHz)", _target));
+        _set = Action("Apply target clock", SetAsync, accent: true);
         target.Children.Add(Buttons(_set));
         target.Children.Add(_result);
 
-        var policy = Section("策略", "\uE713");
-        policy.Children.Add(Row("渐变到目标频率", _ramp));
-        policy.Children.Add(Row("下限 (MHz)", _low));
-        policy.Children.Add(Row("上限 (MHz)", _high));
-        policy.Children.Add(Row("步长 (MHz)", _step));
-        policy.Children.Add(Row("步间隔 (ms)", _delay));
+        var policy = Section("Policy", "\uE713");
+        policy.Children.Add(Row("Ramp to target clock", _ramp));
+        policy.Children.Add(Row("Lower limit (MHz)", _low));
+        policy.Children.Add(Row("Upper limit (MHz)", _high));
+        policy.Children.Add(Row("Step (MHz)", _step));
+        policy.Children.Add(Row("Step interval (ms)", _delay));
 
-        var automatic = Section("自动模式", "\uE9E9");
-        automatic.Children.Add(Row("自动模式（按 CPU 负载）", _auto));
-        automatic.Children.Add(Row("基础档 (MHz)", _base));
-        automatic.Children.Add(Row("中档 (MHz)", _middle));
-        automatic.Children.Add(Row("高档 (MHz)", _boost));
-        automatic.Children.Add(Row("中档负载门槛 (%)", _midLoad));
-        automatic.Children.Add(Row("高档负载门槛 (%)", _highLoad));
-        automatic.Children.Add(Row("负载滞回（百分点）", _hysteresis));
-        automatic.Children.Add(Row("温度上限 (°C)", _temperature));
-        automatic.Children.Add(Row("PPT 上限 (W)", _power));
-        automatic.Children.Add(Row("最短驻留 (s)", _dwell));
+        var automatic = Section("Automatic mode", "\uE9E9");
+        automatic.Children.Add(Row("Automatic mode (by CPU load)", _auto));
+        automatic.Children.Add(Row("Base level (MHz)", _base));
+        automatic.Children.Add(Row("Middle level (MHz)", _middle));
+        automatic.Children.Add(Row("High level (MHz)", _boost));
+        automatic.Children.Add(Row("Middle level load threshold (%)", _midLoad));
+        automatic.Children.Add(Row("High level load threshold (%)", _highLoad));
+        automatic.Children.Add(Row("Load hysteresis (points)", _hysteresis));
+        automatic.Children.Add(Row("Temperature limit (°C)", _temperature));
+        automatic.Children.Add(Row("PPT limit (W)", _power));
+        automatic.Children.Add(Row("Minimum dwell (s)", _dwell));
 
-        var actions = Section("操作", "\uE7BA");
-        _apply = Action("保存设置", ApplyAsync, accent: true);
-        _stop = Action("急停并撤销授权", StopAsync);
+        var actions = Section("Actions", "\uE7BA");
+        _apply = Action("Save settings", ApplyAsync, accent: true);
+        _stop = Action("Emergency stop and revoke", StopAsync);
         _stop.Style = Res("DangerButton");
         foreach (var key in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed" })
             _stop.Resources[key] = new Microsoft.UI.Xaml.Media.SolidColorBrush(key.EndsWith("Pressed") ? Windows.UI.Color.FromArgb(255, 0xB9, 0x1C, 0x1C)
@@ -63,7 +63,7 @@ public sealed partial class BclkPage : PageView
         foreach (var key in new[] { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" })
             _stop.Resources[key] = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White);
         actions.Children.Add(Buttons(_apply, _stop));
-        actions.Children.Add(Line("急停立即撤销调节授权并停止自动模式。", "SubText"));
+        actions.Children.Add(Line("Emergency stop revokes adjustment permission at once and stops automatic mode.", "SubText"));
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(350);
@@ -114,15 +114,15 @@ public sealed partial class BclkPage : PageView
 
     private static readonly Dictionary<string, string> Errors = new()
     {
-        ["ok"] = "成功", ["unsupported_board"] = "仅支持 MSI MS-7E92 Rev 2 / 5.A12", ["write_disabled"] = "本次会话未允许调频",
-        ["mutex_unavailable"] = "共享总线互斥不可用或超时", ["provider_io"] = "端口、驱动或设置访问失败", ["ec_busy"] = "总线或调频任务忙",
-        ["ec_timeout"] = "EC 事务超时", ["ec_status"] = "EC 返回错误状态", ["chip_id"] = "SiTime 探测字节无效",
-        ["eclk1_required"] = "请在 BIOS 使用 eCLK1，并检查 CMOS/FCH 读数", ["cpu_window_unavailable"] = "CPU 分频窗口不可读",
-        ["out_of_range"] = "数值超出范围或自动档位配置无效", ["readback_mismatch"] = "分频读回不一致", ["cancelled"] = "操作已停止",
-        ["not_divider_mode"] = "CPU 分频窗口不可读",
+        ["ok"] = "OK", ["unsupported_board"] = "Only MSI MS-7E92 Rev 2 / 5.A12 is supported", ["write_disabled"] = "Clock adjustment is not allowed in this session",
+        ["mutex_unavailable"] = "Shared bus lock unavailable or timed out", ["provider_io"] = "Port, driver or settings access failed", ["ec_busy"] = "Bus or clock task busy",
+        ["ec_timeout"] = "EC transaction timed out", ["ec_status"] = "EC returned an error status", ["chip_id"] = "Invalid SiTime probe bytes",
+        ["eclk1_required"] = "Use eCLK1 in the BIOS and check the CMOS/FCH readings", ["cpu_window_unavailable"] = "CPU divider window unreadable",
+        ["out_of_range"] = "Value out of range or invalid automatic levels", ["readback_mismatch"] = "Divider readback mismatch", ["cancelled"] = "Operation stopped",
+        ["not_divider_mode"] = "CPU divider window unreadable",
     };
 
-    private static string ErrorText(string? name) => name is not null && Errors.TryGetValue(name, out var text) ? text : "未知错误";
+    private static string ErrorText(string? name) => name is not null && Errors.TryGetValue(name, out var text) ? text : "Unknown error";
 
     private Task AlertAsync(string error) => error == "ok" ? Task.CompletedTask : Dialogs.AlertAsync(XamlRoot, Title, ErrorText(error));
 
@@ -189,9 +189,9 @@ public sealed partial class BclkPage : PageView
         if ((arm && !snapshot.Armed) || (automatic && !snapshot.Automatic))
         {
             var prompt = automatic
-                ? "自动模式会按本页档位改变 CPU BCLK，可能导致系统不稳定。仅在本次运行允许自动调节？"
-                : "运行中调节 CPU BCLK 可能导致系统不稳定。仅在本次运行允许调节？";
-            if (!await Dialogs.ConfirmAsync(XamlRoot, Title, prompt, "是")) return;
+                ? "Automatic mode changes the CPU BCLK by the levels on this page and may make the system unstable. Allow automatic adjustment for this run only?"
+                : "Changing the CPU BCLK while running may make the system unstable. Allow adjustment for this run only?";
+            if (!await Dialogs.ConfirmAsync(XamlRoot, Title, prompt, "Yes")) return;
         }
         var settings = new BclkSettings(
             new BclkPolicy(snapshot.Settings.Policy.Allowed, _ramp.IsOn, values[0], values[1], values[2], values[3]),
@@ -245,23 +245,23 @@ public sealed partial class BclkPage : PageView
         var sit = c.Mhz is { } mhz && mhz > 0 ? $"{mhz:0.000} MHz" : "—";
         var fch = v.FchMhz is { } f && double.IsFinite(f) ? $"{f:0.000} MHz" : "—";
         var id = c.IdValid ? $"{(c.ChipId >> 8) & 0xFF:X2} {c.ChipId & 0xFF:X2}" : "—";
-        var mode = c.Eclk1 ? (c.WriteRoute ? "eCLK1" : "eCLK1，路由待核") : c.CmosValid ? "Auto / eCLK0" : "未知";
+        var mode = c.Eclk1 ? (c.WriteRoute ? "eCLK1" : "eCLK1, route unverified") : c.CmosValid ? "Auto / eCLK0" : "Unknown";
         var comparison = c.Mhz is { } s && s > 0 && v.FchMhz is { } fm && double.IsFinite(fm)
-            ? (Math.Abs(s - fm) <= 0.1 ? "    差值 ≤ 0.10 MHz" : "    差值 > 0.10 MHz") : "";
-        var detail = direct ? "—" : v.CheckedMs == 0 ? "未读取" : c.Error == "ok" ? "已读取" : ErrorText(c.Error);
-        _readings.Text = $"SiTime {id}    模式 {mode}    {(v.Busy ? "处理中…" : detail)}\n" +
-                         $"CPU 分频 {sit}    FCH PLL {fch}{comparison}\n" +
-                         (!v.Supported ? "本机不支持 BCLK 调节" : direct ? "" : v.Armed ? "本次运行允许调节" : "调节未授权") +
-                         (v.Automatic ? "    自动模式运行中" : "") + (v.Protection ? "（保护档）" : "");
+            ? (Math.Abs(s - fm) <= 0.1 ? "    Difference ≤ 0.10 MHz" : "    Difference > 0.10 MHz") : "";
+        var detail = direct ? "—" : v.CheckedMs == 0 ? "Not read" : c.Error == "ok" ? "Read" : ErrorText(c.Error);
+        _readings.Text = $"SiTime {id}    Mode {mode}    {(v.Busy ? "Working…" : detail)}\n" +
+                         $"CPU divider {sit}    FCH PLL {fch}{comparison}\n" +
+                         (!v.Supported ? "BCLK adjustment not supported on this PC" : direct ? "" : v.Armed ? "Adjustment allowed for this run" : "Adjustment not allowed") +
+                         (v.Automatic ? "    Automatic mode running" : "") + (v.Protection ? " (protection level)" : "");
 
         if (v.LastTarget != 0 || v.LastError != "ok")
         {
-            var rollback = v.LastRecovery == "restored" ? "    已回滚" : v.LastRecovery is "failed" or "restore_failed" ? "    回滚未确认" : "";
-            _result.Text = $"上次目标 {Mhz(v.LastTarget)} MHz    读回 {sit}\n{ErrorText(v.LastError)}{rollback}    EC {c.EcStatus:X2}" +
-                           (v.LogFailed ? "    日志文件写入失败" : "");
+            var rollback = v.LastRecovery == "restored" ? "    Rolled back" : v.LastRecovery is "failed" or "restore_failed" ? "    Rollback unconfirmed" : "";
+            _result.Text = $"Last target {Mhz(v.LastTarget)} MHz    Readback {sit}\n{ErrorText(v.LastError)}{rollback}    EC {c.EcStatus:X2}" +
+                           (v.LogFailed ? "    Log file write failed" : "");
         }
         _result.Visibility = Visible(_result.Text.Length > 0);
-        _monitor.Content = v.Monitoring ? "停止只读监视" : "启动只读监视";
+        _monitor.Content = v.Monitoring ? "Stop read-only monitor" : "Start read-only monitor";
         _monitor.IsEnabled = v.Monitoring || !v.Busy;
         _set.IsEnabled = v.Armed && !v.Busy && !direct;
         if (_wasArmed && !v.Armed) _allow.IsOn = false;

@@ -6,26 +6,26 @@ namespace KVMPanel.Host.Contracts.Board;
 public static class BoardChoices
 {
     public static readonly string[] Orientations = ["normal", "right", "inverted", "left"];
-    public static readonly string[] OrientationLabels = ["正常", "右转 90°", "倒转 180°", "左转 90°"];
+    public static readonly string[] OrientationLabels = ["Normal", "Rotate right 90°", "Upside down 180°", "Rotate left 90°"];
     public static readonly string[] Actions = ["none", "toggle_settings", "toggle_screen", "cycle_brightness", "pause_kvm", "stop_mcp"];
-    public static readonly string[] ActionLabels = ["无操作", "切换设置", "开关屏幕", "切换亮度", "暂停远程 KVM", "停止 MCP"];
+    public static readonly string[] ActionLabels = ["None", "Toggle settings", "Screen on/off", "Cycle brightness", "Pause remote KVM", "Stop MCP"];
     public static readonly string[] Languages = ["en", "zh"];
-    public static readonly string[] LanguageLabels = ["English", "简体中文"];
+    public static readonly string[] LanguageLabels = ["English", "Simplified Chinese"];
     public static readonly string[] Pages = ["home", "ai", "apps", "media"];
-    public static readonly string[] PageLabels = ["主页", "AI 用量", "应用资源", "媒体"];
+    public static readonly string[] PageLabels = ["Home", "AI usage", "Applications", "Media"];
     public static readonly string[] NetModes = ["ncm", "rndis"];
     public static readonly string[] NetModeLabels = ["NCM", "RNDIS"];
     public static readonly string[] Layouts = ["key4", "key3_ref"];
-    public static readonly string[] LayoutLabels = ["4 颗 Key 麦", "3 颗 Key 麦 + 参考麦"];
+    public static readonly string[] LayoutLabels = ["4 Key mics", "3 Key mics + reference mic"];
     public static readonly string[] Postfilters = ["wiener", "gtcrn"];
-    public static readonly string[] PostfilterLabels = ["Wiener（默认）", "GTCRN 神经网络"];
+    public static readonly string[] PostfilterLabels = ["Wiener (default)", "GTCRN neural network"];
 
     /// <summary>The 9 USB functions in config field order.</summary>
     public static readonly (string Key, string Name)[] UsbOptions =
     [
-        ("keyboard", "键盘"), ("mouse_rel", "相对鼠标"), ("mouse_abs", "绝对鼠标"),
-        ("mouse_merge", "合并鼠标"), ("storage", "虚拟介质"), ("net", "USB 网络"),
-        ("acm", "USB 串口"), ("telemetry", "遥测采集"), ("microphone", "USB 麦克风"),
+        ("keyboard", "Keyboard"), ("mouse_rel", "Relative mouse"), ("mouse_abs", "Absolute mouse"),
+        ("mouse_merge", "Merged mouse"), ("storage", "Virtual media"), ("net", "USB network"),
+        ("acm", "USB serial"), ("telemetry", "Telemetry"), ("microphone", "USB microphone"),
     ];
 
     /// <summary>Index of <paramref name="value"/> in <paramref name="choices"/>, or -1 (set_choice leaves the combo unchanged).</summary>

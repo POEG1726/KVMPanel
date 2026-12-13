@@ -64,7 +64,6 @@ public sealed class Session(IHostClient client, DispatcherQueue queue, bool demo
     public Task<HostSettings?> SetSettingsAsync(HostSettings settings) =>
         CallAsync(PipeProtocol.Methods.SettingsSet, Json.HostSettings, Element(settings, Json.HostSettings));
 
-    public Task<DisplayInfo[]?> DisplaysAsync() => CallAsync(PipeProtocol.Methods.DisplaysList, Json.DisplayInfoArray);
 
     public Task<string[]?> ModelsAsync() => CallAsync(PipeProtocol.Methods.LlmModels, Json.StringArray);
 

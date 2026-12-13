@@ -30,7 +30,7 @@ public interface IHostContext
     void LlmAction(string action);
 }
 
-public sealed record HostLinkSettings(int IntervalMs, bool AllowClipboard, string CaptureMonitor, uint Generation);
+public sealed record HostLinkSettings(int IntervalMs, bool AllowClipboard, uint Generation);
 
 /// <summary>What the service uses from Windows; tests substitute simulated devices.</summary>
 internal sealed class UsbDependencies
@@ -48,9 +48,9 @@ public sealed class UsbService : IDisposable
     private static readonly string[] StageNames = ["digest", "authorize", "connect", "upload", "verify", "install", "restore"];
     private static readonly string[] StageLabels =
     [
-        "正在计算升级包 SHA-256", "正在通过 HID 登录并申请升级模式",
-        "等待 WinUSB 升级接口", "正在通过 USB 2.0 High-Speed Bulk 发送升级包",
-        "板端正在校验升级包", "板端正在安装升级包", "等待恢复普通 USB 功能",
+        "Computing package SHA-256", "Requesting update mode over HID",
+        "Waiting for the WinUSB update interface", "Sending the package over USB 2.0 High-Speed bulk",
+        "Board is verifying the package", "Board is installing the package", "Waiting for normal USB to return",
     ];
 
     private readonly IHostContext context;
@@ -137,9 +137,8 @@ public sealed class UsbService : IDisposable
         ready.Set();
     }
 
-    /// <summary>Board JSON-RPC through HID (auth.login, auth.password, config.get, config.patch, usb.apply).
-    /// The token stays inside; login/password follow-ups (authorized config.get) as in run_operation.
-    /// Returns the board's reply object, or {"error":"usb_disconnected"|"auth_required"|"usb_timeout"|...}.
+    /// <summary>Board JSON-RPC through HID (config.get, config.patch, usb.apply); the board trusts its USB host.
+    /// Returns the board's reply object, or {"error":"usb_disconnected"|"usb_timeout"|...}.
     /// The parameters must not change until the task completes.</summary>
     public Task<JsonObject> BoardCallAsync(string method, JsonObject? parameters, CancellationToken ct)
     {
@@ -159,8 +158,6 @@ public sealed class UsbService : IDisposable
         }
         return request.Completion.Task;
     }
-
-    public void BoardLogout() => board.Logout();
 
     private void Disconnect(ref UsbLink? link)
     {
@@ -221,7 +218,7 @@ public sealed class UsbService : IDisposable
             var bclk = context.Bclk();
             if (link != null)
             {
-                var host = new AgentSettings(settings.AllowClipboard, settings.CaptureMonitor, bclk);
+                var host = new AgentSettings(settings.AllowClipboard, bclk);
                 var result = link.ServiceAgent(host, cancel);
                 if (result == UsbResult.Lost)
                     Disconnect(ref link);
@@ -276,11 +273,9 @@ public sealed class UsbService : IDisposable
 
     // ---- USB update (usb_update_ui.c without the window) ----
 
-    private sealed class UpdateJob(string path, string username, byte[] password) : IDisposable
+    private sealed class UpdateJob(string path) : IDisposable
     {
         public string Path { get; } = path;
-        public string Username { get; } = username;
-        public byte[] Password { get; } = password;
         public ManualResetEvent Cancel { get; } = new(false);
         public ManualResetEvent AuthorizationDone { get; } = new(false);
         public UpdateAccess? Authorization { get; set; }
@@ -290,7 +285,6 @@ public sealed class UsbService : IDisposable
 
         public void Dispose()
         {
-            CryptographicOperations.ZeroMemory(Password);
             Cancel.Dispose();
             AuthorizationDone.Dispose();
         }
@@ -303,9 +297,8 @@ public sealed class UsbService : IDisposable
         UpdateChanged?.Invoke(progress);
     }
 
-    /// <summary>Start a USB update; throws InvalidOperationException while one is running.
-    /// The password is converted once and its buffer cleared after use.</summary>
-    public void StartUpdate(string path, string username, string password)
+    /// <summary>Start a USB update; throws InvalidOperationException while one is running.</summary>
+    public void StartUpdate(string path)
     {
         lock (updateGate)
         {
@@ -314,31 +307,10 @@ public sealed class UsbService : IDisposable
         }
         if (UsbUpdate.Package(path) == UpdatePackage.Unknown)
         {
-            SetUpdate(Idle with { Stage = "failed", Message = "请选择应用升级包（.tar）或系统升级包（.kvs）。" });
+            SetUpdate(Idle with { Stage = "failed", Message = "Choose an app package (.tar) or a system package (.kvs)." });
             return;
         }
-        var strict = new UTF8Encoding(false, true);
-        byte[]? secret = null;
-        bool valid = username.Length > 0 && username.Length <= UsbUpdate.UserChars &&
-                     password.Length > 0 && password.Length <= UsbUpdate.PasswordChars;
-        if (valid)
-        {
-            try
-            {
-                strict.GetByteCount(username);
-                secret = strict.GetBytes(password);
-            }
-            catch (ArgumentException)
-            {
-                valid = false;
-            }
-        }
-        if (!valid || secret == null)
-        {
-            SetUpdate(Idle with { Stage = "failed", Message = "请输入 KVMPanel 账号和密码。" });
-            return;
-        }
-        var running = new UpdateJob(path, username, secret);
+        var running = new UpdateJob(path);
         running.Thread = new Thread(() => UpdateWorker(running)) { IsBackground = true, Name = "KVMPanel USB update" };
         lock (updateGate)
         {
@@ -349,7 +321,7 @@ public sealed class UsbService : IDisposable
             }
             job = running;
         }
-        SetUpdate(new UpdateProgress(true, "digest", 0, "正在读取升级包…", null, false, false));
+        SetUpdate(new UpdateProgress(true, "digest", 0, "Reading the package…", null, false, false));
         running.Thread.Start();
     }
 
@@ -362,7 +334,7 @@ public sealed class UsbService : IDisposable
             job.Cancel.Set();
         }
         var current = Update;
-        SetUpdate(current with { Message = "正在停止 USB 传输…" });
+        SetUpdate(current with { Message = "Stopping the USB transfer…" });
     }
 
     private void UpdateWorker(UpdateJob running)
@@ -370,7 +342,6 @@ public sealed class UsbService : IDisposable
         bool ok = UsbUpdate.UpdateFile(running.Path, running.Cancel, (access, result) => Authorize(running, access, result),
                                        (stage, percent) => Progress(running, stage, percent), () => stopping,
                                        dependencies.Bulk, running.Result);
-        CryptographicOperations.ZeroMemory(running.Password);
         Done(running, ok);
     }
 
@@ -395,12 +366,12 @@ public sealed class UsbService : IDisposable
         {
             running.Percent = 100;
             headline = UsbUpdate.Package(running.Path) == UpdatePackage.System
-                ? "系统升级已写入备用槽。重启 KVMPanel 后切换系统。"
-                : "应用升级完成，板端已确认新版本启动。";
+                ? "System update written to the spare slot. Restart KVMPanel to switch to it."
+                : "App update done. The board confirmed the new version started.";
         }
-        var usbState = result.RestorePending ? "\r\n普通 USB 功能尚未重连，等待板端恢复后再操作。"
-            : ok ? "\r\nKVMPanel 已恢复普通 USB 模式。" : "";
-        var text = headline + (result.Uncertain ? "\r\n板端可能仍在校验或安装。确认结果后再重试。" : "") + usbState +
+        var usbState = result.RestorePending ? "\r\nNormal USB has not reconnected yet. Wait for the board before going on."
+            : ok ? "\r\nKVMPanel is back in normal USB mode." : "";
+        var text = headline + (result.Uncertain ? "\r\nThe board may still be verifying or installing. Check the result before retrying." : "") + usbState +
                    (ok && result.Stc.Length > 0 ? "\r\n" + result.Stc : "");
         var stage = ok ? "done" : running.Cancel.WaitOne(0) ? "cancelled" : "failed";
         lock (updateGate)
@@ -428,12 +399,11 @@ public sealed class UsbService : IDisposable
                     pendingUpdate = null;
             }
             if (withdrawn)
-                result.Message = status == 1 ? "已取消 USB 升级。"
-                    : "未连接到支持 HID 管理的 KVMPanel。请核对 Download/COMM 连接和板端 USB 设置。";
+                result.Message = status == 1 ? "USB update cancelled."
+                    : "No KVMPanel with HID management connected. Check the Download/COMM cable and the board's USB settings.";
             else
                 running.AuthorizationDone.WaitOne();
         }
-        CryptographicOperations.ZeroMemory(running.Password);
         return access.HasTicket;
     }
 
@@ -454,11 +424,11 @@ public sealed class UsbService : IDisposable
         var status = UsbResult.Ok;
         if (request.Cancel.WaitOne(0))
         {
-            request.Result.Message = "已取消 USB 升级。";
+            request.Result.Message = "USB update cancelled.";
         }
         else if (dependencies.Bulk.Location(link.Parent) is not { } location)
         {
-            request.Result.Message = "无法确认 KVMPanel 所在的 USB 接口，当前连接无法切换升级模式。";
+            request.Result.Message = "Cannot identify the USB port of this KVMPanel, so it cannot switch to update mode.";
         }
         else
         {
@@ -466,7 +436,7 @@ public sealed class UsbService : IDisposable
             status = UpdateEnroll.Enroll(
                 (byte[] message, out JsonNode? answer, WaitHandle c) =>
                     BoardSession.Exchange(link, message, out answer, c, HostAgent.TransferMs),
-                request.Username, request.Password, request.Cancel, access, request.Result);
+                request.Cancel, access, request.Result);
             if (access.MaySwitch)
                 status = UsbResult.Lost;
         }

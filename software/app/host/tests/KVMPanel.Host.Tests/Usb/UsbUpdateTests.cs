@@ -147,16 +147,16 @@ public sealed class UsbUpdateTests : IDisposable
         Assert.Equal(6, fixture.Writes);
         Assert.Equal(UpdateStage.Install, fixture.Stage);
         Assert.Equal(100, fixture.Percent);
-        Assert.Contains("系统镜像 1.3，板端 1.2", result.Stc);
-        Assert.Equal("STC · 系统预期版本较新（系统镜像 1.3，板端 1.2）", result.Stc);
+        Assert.Contains("system image 1.3, board 1.2", result.Stc);
+        Assert.Equal("STC · system expects a newer version (system image 1.3, board 1.2)", result.Stc);
 
         // Losing the link before the last frame is certain to have failed.
         fixture = new BulkFixture(data, ["KVMPANEL-BULK 1 READY\n", "SEND 262144\n", null]);
         Assert.False(Run(file, frame, fixture, out result));
         Assert.False(result.Uncertain);
         Assert.Equal(3, fixture.Writes);
-        Assert.Contains("断开", result.Message);
-        Assert.Equal("USB 升级接口断开或读写失败（Windows 1167）。", result.Message);
+        Assert.Contains("disconnected", result.Message);
+        Assert.Equal("USB update interface disconnected or I/O failed (Windows 1167).", result.Message);
 
         // Losing it after the last frame leaves the outcome uncertain.
         string?[] lateLoss = ["KVMPANEL-BULK 1 READY\n", "SEND 262144\n", "ACK 262144\n", "ACK 262146\n", "INSTALLING\n", null];
@@ -170,15 +170,15 @@ public sealed class UsbUpdateTests : IDisposable
         Assert.False(Run(file, frame, fixture, out result));
         Assert.False(result.Uncertain);
         Assert.Equal(3, fixture.Writes);
-        Assert.Contains("填充", result.Message);
+        Assert.Contains("padding", result.Message);
 
         fixture = new BulkFixture(data, ["KVMPANEL-BULK 1 READY\n", "SEND 262144\n", "ACK 262144\n", "ACK 262146\n",
             "INSTALLING\n", "ERR install\n", null]);
         Assert.False(Run(file, frame, fixture, out result));
         Assert.False(result.Uncertain);
         Assert.Equal(5, fixture.Writes);
-        Assert.Contains("安装失败", result.Message);
-        Assert.Equal("板端安装失败，请查看板端日志。", result.Message);
+        Assert.Contains("Installation failed", result.Message);
+        Assert.Equal("Installation failed on the board. Check the board log.", result.Message);
     }
 
     [Fact]
@@ -193,11 +193,11 @@ public sealed class UsbUpdateTests : IDisposable
         var result = new UpdateResult();
         cancel.Set();
         Assert.False(UsbUpdate.DigestFile(file, cancel, (_, _) => { }, result));
-        Assert.Equal("已取消 USB 升级。", result.Message);
+        Assert.Equal("USB update cancelled.", result.Message);
         result.Uncertain = true;
         var link = new BulkLink(new BulkFixture(data, ["OK\n"]), cancel);
         Assert.False(UsbUpdate.Hello(link, Encoding.ASCII.GetBytes(Ticket), result));
-        Assert.Equal("已停止等待板端回复。", result.Message);
+        Assert.Equal("Stopped waiting for the board's reply.", result.Message);
     }
 
     [Fact]
@@ -206,10 +206,10 @@ public sealed class UsbUpdateTests : IDisposable
         var result = new UpdateResult();
         var link = new BulkLink(new BulkFixture(data, [null]), cancel);
         Assert.False(UsbUpdate.Hello(link, Encoding.ASCII.GetBytes("0123456789ABCDEF0123456789abcdef"), result));
-        Assert.Equal("板端返回了无效的 USB 升级凭证。", result.Message);
+        Assert.Equal("The board returned an invalid USB update ticket.", result.Message);
 
-        Assert.Equal("STC · 版本一致", UsbUpdate.StcStatus("STC current - -", ""));
-        Assert.Equal("STC · 无法读取板端版本（系统镜像 1.3，板端 —）", UsbUpdate.StcStatus("STC read_failed 0103 zz", ""));
+        Assert.Equal("STC · versions match", UsbUpdate.StcStatus("STC current - -", ""));
+        Assert.Equal("STC · cannot read the board version (system image 1.3, board —)", UsbUpdate.StcStatus("STC read_failed 0103 zz", ""));
         Assert.Equal("old", UsbUpdate.StcStatus("STC current 0103", "old"));
         Assert.Equal("old", UsbUpdate.StcStatus("STC current 0103 0102 x", "old"));
         Assert.Equal("old", UsbUpdate.StcStatus("STC unknown 0103 0102", "old"));

@@ -77,7 +77,7 @@ public class CompanionAudioTests
         var report = MicReport.Read(JsonNode.Parse(
             "{\"microphone_report\":{\"effective_strength\":63,\"raw_only\":true,\"postfilter_supported\":false}}"));
         Assert.Equal(new MicReport(63, true, true), report);
-        Assert.Equal("自动 63", report.StrengthText(true, 40));
+        Assert.Equal("Auto 63", report.StrengthText(true, 40));
         Assert.Equal("40", report.StrengthText(false, 40));
         var unknown = MicReport.Read(JsonNode.Parse("{\"microphone_report\":{\"postfilter_supported\":null}}"));
         Assert.Equal(new MicReport(null, false, false), unknown);

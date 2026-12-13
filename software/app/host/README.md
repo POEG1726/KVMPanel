@@ -34,7 +34,7 @@ dotnet publish src\KVMPanel.Host -c Release -r win-x64 -o ..\..\..\build\host
 dotnet publish src\KVMPanel.App -c Release -r win-x64 -o ..\..\..\build\host
 ```
 
-两个程序发布到同一目录。托盘的「打开 KVMPanel」和窗口的「后台未运行时自动启动」都按同目录查找对方。
+两个程序发布到同一目录。托盘的「Open KVMPanel」和窗口在后台未运行时的自动启动，都按同目录查找对方。
 
 实机测试默认跳过，设 `KVMPANEL_LIVE=1` 后才运行，且只做只读操作：
 - 传感器：与旧 exe 对照 `--once` 输出。
@@ -57,21 +57,21 @@ PawnIO 模块（`RyzenSMU.bin`、`AMDFamily17.bin`、`SmbusPIIX4.bin`、`SmbusI8
 单实例沿用 C 版的互斥体 `Local\KVMPanelTelemetry`，新旧程序不会同时占用 USB。
 
 **托盘**：
-- 双击或菜单「打开 KVMPanel」打开设置窗口。
-- 菜单「退出」结束后台。
+- 双击或菜单「Open KVMPanel」打开设置窗口。
+- 菜单「Exit」结束后台。
 - 鼠标悬停提示采集项数和 USB 连接状态。
 
-**设置窗口**左侧依次为：
+**设置窗口**界面文字为英文（2026-12-12 起），左侧依次为：
 
 | 页面 | 内容 |
 | --- | --- |
-| 概览 | 连接、采样、Basalt、AI 用量；BCLK 编入时另有 BCLK |
-| 采集 | 采样间隔、指标组、剪贴板、KVM 采集的显示器 |
+| Overview（概览） | 一列通栏卡片：连接、采样、Basalt、AI 用量；BCLK 编入时另有 BCLK |
+| Capture（采集） | 采样间隔、指标组、剪贴板 |
 | Basalt | 启动命令、默认模型 |
-| KVMPanel | 板端设置 |
-| 升级 | USB 升级 |
+| KVMPanel | 板端设置，打开即经 USB 读取，不登录 |
+| Update（升级） | USB 升级 |
 | BCLK | 只在编入 BCLK 控制时出现 |
-| 关于 | 版本；退出后台 |
+| About（关于） | 版本；退出后台 |
 
 只读探测示例：
 
@@ -84,42 +84,42 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 
 - 管道名 `kvmpanel-host-v1`，只允许当前用户、SYSTEM 和管理员连接。
 - 一行一个 UTF-8 JSON 对象：
-  - 请求 `{"id","method","params"}`，回复 `{"id","ok","result","error","message"}`。`message` 是给用户看的中文。
+  - 请求 `{"id","method","params"}`，回复 `{"id","ok","result","error","message"}`。`message` 是给用户看的英文。
   - 事件：`status` 每秒一次，连上时先发一次；升级期间进度变化时发 `update`。
 - 方法列表见设计文档的「进程间协议」。
-- 板端登录令牌只留在后台。密码只在 `board.call` 和 `update.start` 请求里各出现一次，后台用完即清零。
+- 管道里没有板端账号、密码或令牌：USB 连接的电脑不用登录板端。
 
 ## USB 配置 KVMPanel
 
-**登录与设置**：
-- 在窗口的 **KVMPanel** 页用板端账号登录。使用初始账号时可在这里更换密码。
+**设置**：
+- 窗口的 **KVMPanel** 页打开时直接经 USB 读取板端设置，不需要登录。板端信任接在 USB 上的这台电脑，原因和原令牌守护的权限见 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)。旧版板端仍要求登录，这时页面提示先升级板端软件。
 - 可改的设置与板端是同一套：亮度、方向、息屏、告警阈值、指标、机箱按键快捷键（上下同按、上下同按 2 秒）、KVM、USB 功能。
-- **保存设置** 只提交改动过的字段，删除的告警阈值以 `null` 提交。
-- USB 功能改完后点 **应用 USB**。后台会等板端重新枚举、重新连接，再读回生效配置。
+- **Save settings** 只提交改动过的字段，删除的告警阈值以 `null` 提交。
+- USB 功能改完后点 **Apply USB**。后台会等板端重新枚举、重新连接，再读回生效配置。
 - 遥测采集可以单独关闭，管理通道仍走 USB。 [板端契约](../api/host-agent.md#Windows-上位机-usb-配置)
 
 **麦克风阵列分组**：
 - 控件：
-  - **启用指向性**、**自适应降噪** 两个开关。
-  - **降噪强度** 滑条：0–100，拖动时按 5 对齐，旁边显示当前数值。
-  - **麦克风配置** 下拉框：**4 颗 Key 麦** 或 **3 颗 Key 麦 + 参考麦**。
-  - **后滤波** 下拉框：**Wiener（默认）** 或 **GTCRN 神经网络**。
+  - **Directional**（指向性）、**Adaptive noise reduction**（自适应降噪）两个开关。
+  - **Noise reduction strength** 滑条：0–100，拖动时按 5 对齐，旁边显示当前数值。
+  - **Microphone layout** 下拉框：**4 Key mics** 或 **3 Key mics + reference mic**。
+  - **Post-filter** 下拉框：**Wiener (default)** 或 **GTCRN neural network**。
 - 控件之间的联动：
   - 未启用指向性时，降噪选项和后滤波不可用。
-  - 启用自适应降噪时，强度滑条不可用，数值显示为 **自动 NN**。NN 取板端 `microphone_report` 回报的实际生效强度。
+  - 启用自适应降噪时，强度滑条不可用，数值显示为 **Auto NN**。NN 取板端 `microphone_report` 回报的实际生效强度。
 - 板端能力不足时：
-  - 板端 DSP 固件无法运行阵列音频路径时只输出原始音频，`microphone_report` 回报 `raw_only`，分组旁显示 **板端仅支持原始音频**。
-  - 板端固件不含 GTCRN 时，`postfilter_supported` 为 `false`，后滤波不可用，旁边显示 **板端固件不含 GTCRN**。
+  - 板端 DSP 固件无法运行阵列音频路径时只输出原始音频，`microphone_report` 回报 `raw_only`，分组旁显示 **Board supports raw audio only**。
+  - 板端固件不含 GTCRN 时，`postfilter_supported` 为 `false`，后滤波不可用，旁边显示 **Board firmware has no GTCRN**。
 - GTCRN 与 Wiener 的取舍：GTCRN 在合成场景里保留的语音更多，但 DSP 负载约为 Wiener 的 3 倍。真实噪声下的效果待实板比较。
 - 保存只提交改动过的麦克风字段。
 
-**麦克风配置必须与板上实际贴的件一致**：Key 板 U1 和 Core 板 U6（参考麦）共用一个时隙，两者只贴一颗。贴 U1 选 **4 颗 Key 麦**，贴 U6 选 **3 颗 Key 麦 + 参考麦**。选错时指向性会对错麦克风的位置，效果明显变差。某一路没有信号时，指向性输出几乎没声音，原始音频不受影响。
+**麦克风配置必须与板上实际贴的件一致**：Key 板 U1 和 Core 板 U6（参考麦）共用一个时隙，两者只贴一颗。贴 U1 选 **4 Key mics**，贴 U6 选 **3 Key mics + reference mic**。选错时指向性会对错麦克风的位置，效果明显变差。某一路没有信号时，指向性输出几乎没声音，原始音频不受影响。
 
 ## Download/COMM USB 升级
 
 **准备**：
-- 把 Windows PC 接到板上的 **Download/COMM** 数据口，在窗口的 **升级** 页操作。AUX-PWR / DBG 口只用于供电和调试。
-- 保持板端 USB 管理开启。输入有更新权限的 KVMPanel 账号和密码，再选择升级包：
+- 把 Windows PC 接到板上的 **Download/COMM** 数据口，在窗口的 **Update** 页操作。AUX-PWR / DBG 口只用于供电和调试。
+- 保持板端 USB 管理开启，选择升级包即可，不需要账号密码：
 
 | 包类型 | 格式 | 大小上限 |
 | --- | --- | --- |
@@ -129,7 +129,7 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 [Debian 镜像](../../os/debian/README.md)
 
 **开始升级后**：
-1. 后台经 HID 登录，并申请一次性凭证。
+1. 后台经 HID 申请一次性凭证（不登录）。WinUSB 维护设备只认这个凭证。
 2. 板端暂时断开键鼠、音频、虚拟介质及其它普通 USB 功能，在同一个物理接口重新枚举为 WinUSB 升级设备。若共享盘或虚拟介质仍在使用，先安全弹出并从 KVMPanel 收回，再重试。
 3. Windows 核对连接为 USB 2.0 High-Speed，且 Bulk IN、OUT 最大包均为 512 字节，然后开始传输。 [WinUSB 接口](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/using-winusb-api-to-communicate-with-a-usb-device)
 
@@ -146,7 +146,7 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 - 传输中断需重新开始。若最后一块已发出后才断开或停止等待，先核对板端升级结果再重试。
 
 **验证状态**：
-- 已在模拟中验证（C 版夹具 `usb_update_test`、`companion_update_test` 已移植为 xUnit）：HID 授权、虚拟介质占用、整包 SHA-256、数据块 CRC32 与重传、短尾块、STC 状态、传输中断。
+- 已在模拟中验证（C 版夹具 `usb_update_test`、`companion_update_test` 已移植为 xUnit，2026-12-12 改为免登录的单次申请）：HID 申请、虚拟介质占用、整包 SHA-256、数据块 CRC32 与重传、短尾块、STC 状态、传输中断。
 - 待实板验证：实际 WinUSB 绑定、High-Speed 吞吐、普通 USB 恢复。
 
 ## USB Dashboard 卡片
@@ -201,8 +201,8 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 
 **副屏的两个按钮**：两个按钮都只在后台看到的状态仍是「离线」或「未加载」时才执行。
 - **Start Basalt**：
-  - 运行窗口 **Basalt** 页的 **启动命令**。
-  - **浏览** 选文件时，命令自动写成：
+  - 运行窗口 **Basalt** 页的 **Start command**（启动命令）。
+  - **Browse…** 选文件时，命令自动写成：
 
     | 选中的文件 | 写入的命令 |
     | --- | --- |
@@ -219,7 +219,7 @@ Get-Content .\build\host\probe.json -Raw | ConvertFrom-Json
 
 **默认模型**：
 - Basalt 在线时，后台每秒另读 `/v1/models`，记住它配置的模型。最多 16 个；Basalt 不在线时保留上次的列表。
-- **Basalt** 页的 **默认模型** 列出这些模型，每次打开该页时重读。第一项「Basalt 自己的默认模型」表示不指定。
+- **Basalt** 页的 **Default model** 列出这些模型，每次打开该页时重读。第一项「(Basalt's own default)」表示不指定。
 - 选择保存为注册表值 `BasaltModel`。
 
 **Start 之后补换默认模型**：
@@ -359,10 +359,10 @@ SiTime BCLK 调频默认不编译：2026-12-07 起不再使用。代码保留在
   - 不使用这些锁的其它采集器，以及 Direct OC 排针，可能影响结果。
 
 **窗口与托盘操作**：
-1. 在窗口的 **BCLK** 页启动只读监视。
+1. 在窗口的 **BCLK** 页点 **Start read-only monitor**，启动只读监视。
    - 后台读取芯片探测字节、eCLK 状态和 CPU 分频，显示 SiTime 与现有 FCH 读数。两者都有效时，标出是否相差超过 0.10 MHz。
    - FCH 读数只在使用内部 PLL 时有效，外部时钟下显示 `—`。
-2. 打开 **允许调节 BCLK**，保存设置并确认授权。
+2. 打开 **Allow BCLK adjustment**，保存设置并确认授权。
 3. 输入目标频率并应用。
 
 - **程序启动时**：SiTime 监视、调节和自动模式都关闭。
@@ -390,7 +390,7 @@ SiTime BCLK 调频默认不编译：2026-12-07 起不再使用。代码保留在
   - 回滚未确认时，撤销调节授权。
 
 **急停与记录**：
-- **急停** 取消余下的渐变；已开始修改的事务会尝试恢复到它的起点。
+- **急停**（窗口的 **Emergency stop and revoke**，托盘的 **BCLK emergency stop**）取消余下的渐变；已开始修改的事务会尝试恢复到它的起点。
 - **日志**：调节结果写到当前用户的 `%LOCALAPPDATA%\KVMPanel\BCLK.log`，含 UTC 时间、目标、分频读回、EC 状态和回滚结果。
 - **保存**：配置保存在注册表值 `BclkParametersV1`；写入授权和自动开关每次启动时清除。
 
@@ -453,11 +453,12 @@ SiTime BCLK 调频默认不编译：2026-12-07 起不再使用。代码保留在
 
 [HID 协议](../api/host-agent.md)
 
-**KVM 采集的显示器**：
-- 默认跟随主显示器。手动选择时，保存显示器的接口标识；该显示器断开后，临时回退到主显示器。
-- `info` 使用实际像素布局，光标在采集画面外时返回 `null`。
+**采集的显示器**：
+- 板端只有一路 HDMI 输入，KVM 固定按 Windows 主显示器换算坐标，窗口里没有选择项（2026-12-12 去掉了原来的下拉框）。
+- 旧版本写下的注册表值 `CaptureMonitor` 不再读取，也不删除，旧设置照常加载。
+- `info` 使用实际像素布局，光标在主显示器外时返回 `null`。
 
-**允许 KVM 读取剪贴板**：
+**Allow KVM to read the clipboard**（允许 KVM 读取剪贴板）：
 - 默认关闭，保存在当前 Windows 用户的设置里。
 - 开启后只读取当前活动且已解锁的本地会话；锁屏、安全桌面、屏保和后台会话一律拒绝。
 - 内容按 UTF-8 字符边界截断，完整 JSON（含转义）最多 16 KiB。
