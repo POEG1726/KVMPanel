@@ -21,7 +21,8 @@
 - 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
 - 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
 - LVGL 原型已提交在 `feat/panel-lvgl-e2`（`31f6f79`，未合入 main）：横竖屏各页和离线、等待、启动、息屏状态，28 张截图在 `software/app/dashboard/prototypes/screens/lvgl-e2-*`，构建 0 警告，PC 上 headless 30 FPS 上限时进程 CPU 5–6%（旧 spike 46.6%）。和设计的差异见该分支 `prototypes/lvgl/NOTES.md`：硬件名写死、额度无套餐名、卡片无背景模糊、中文 fallback 只有 16 px。触控和按键只接了代码，没在窗口里点过；板上 CPU 未测。
-- 剩余：Qt 代理完成后审查、构建、对照截图，提交；两版对比后决定副屏框架，再把选中的实现移进主线。Qt 代理做完界面后接着做 Qt 6 裁剪（见软件进度 TODO）。副屏还要接机箱按键的 `key` 消息（焦点导航、亮度条、▲+▼ 进度环）。
+- Qt 原型已提交在 `feat/panel-qt-e2`（`0fed4dc`）：25 张截图；PC 上 CPU 横屏主页约 65%（色光 30 Hz）、静止 22%，竖屏 111%，RSS 约 102 MB，远高于 LVGL。Qt 6 裁剪需要下载 Qt 6.8.5 源码，等用户同意；是否还做裁剪取决于是否放弃 Qt。
+- 剩余：LVGL 代理在修和设计稿的差异（背景模糊、去饱和、中文字号、专家网格、单位、测试数据）；协议加 `hardware`、`plan`、`detail` 三个字段；选定框架后把实现移进主线。Qt 代理做完界面后接着做 Qt 6 裁剪（见软件进度 TODO）。副屏还要接机箱按键的 `key` 消息（焦点导航、亮度条、▲+▼ 进度环）。
 - 接手入口：`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl` 和 `.worktrees/panel-qt` 的 `git status`。
 
 ## STC8 与 T113 系统心跳（固件 1.4）
