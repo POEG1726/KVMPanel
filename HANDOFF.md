@@ -2,6 +2,21 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 副屏 E2 设计稿、原型、协议字段与公用显示层
+
+核对日期 2026-12-13。
+
+- 设计稿 `build/dashboard-design/pages.html` 定稿到可实现（不提交），实现说明 `build/dashboard-design/IMPLEMENT.md`，参考截图在同目录 `shots/`。这一轮按用户意见改过：Load 和 VRAM、应用列表不带占用条；MCP 提示放进 Dock；Media 曲名换行不截断、右侧 Recently played（副屏自己记）；图例标记画出来并居中；Dock 页签与 Dock 同心圆角；Slot 卡片 Context 放大，多于 4 个 slot 时按活动排序、超过 4 个活动切紧凑模式；离线页用电源灯、HDMI、USB、上位机四步显示开机进度，因为按下电源键灯就亮，BIOS 训练可能很久。
+- 封面和应用列表已合并进 main（`434b30c`，合并 `8f28408`）：kvmd 改为 poll 等待 HID 报告，请求上限 48 KiB（回复 16 KiB）；上位机发最大 256 px、24 KiB 的 baseline JPEG 封面，发送失败的封面不再重发；应用列表 24 行；主线 LVGL 用 TJpgDec 解 JPEG（解码结果不进缓存，每次重绘都重解）。已验证：kvmd 132 项（仅 WSL 缺 libturbojpeg 的既有失败）、上位机 313 项、mock 98 项、副屏原生和 ARM 构建、fixture 截图。实板吞吐和 T113 上的 JPEG 解码耗时未测。
+- 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
+- 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
+- LVGL 原型已提交在 `feat/panel-lvgl-e2`（`31f6f79`，未合入 main）：横竖屏各页和离线、等待、启动、息屏状态，28 张截图在 `software/app/dashboard/prototypes/screens/lvgl-e2-*`，构建 0 警告，PC 上 headless 30 FPS 上限时进程 CPU 5–6%（旧 spike 46.6%）。和设计的差异见该分支 `prototypes/lvgl/NOTES.md`：硬件名写死、额度无套餐名、卡片无背景模糊、中文 fallback 只有 16 px。触控和按键只接了代码，没在窗口里点过；板上 CPU 未测。
+- Qt 原型已提交在 `feat/panel-qt-e2`（`0fed4dc`）：25 张截图；PC 上 CPU 横屏主页约 65%（色光 30 Hz）、静止 22%，竖屏 111%，RSS 约 102 MB，远高于 LVGL。2026-12-13 用户确认 Qt 要裁剪：6.8.5 源码已下到 WSL `~/work/KVMPanel/upstream/qt-6.8.5/`，Qt 代理停下渲染优化，改做裁剪（先 x86-64 量 RSS/CPU/体积，再交叉编 armhf），结果写 `TRIM.md`，未提交。
+- 协议字段已合入 main（`2c0cb54`，合并 `2b6efb5`，已推送）：`companion.hardware`、配额 `plan`、`mcp.detail`；上位机读本机部件短名和套餐名。kvmd 141 项（仅既有失败）、mock 99 项、上位机 337 项通过。上位机发布目录 `build/host` 之前停在 12-08 的旧版（还要求 USB 登录），2026-12-13 已重新发布（发布要把 VS Installer 目录加进 PATH，NativeAOT 链接要找 `vswhere.exe`）。两个原型还没接这三个字段。
+- 公用显示层 kdisp 在 `feat/panel-display`（`software/app/dashboard/display`）：背景放 VI 层由 DE 放大，前景放 UI 层只拷贝或旋转变化区域，息屏关层停算；板上用 disp2 的 `/dev/disp`、dma-heap、fb0 垂直同步，PC 上软件模拟。PC 测试、ARM 交叉编译和 qemu-arm 测试通过，实板未测。用户定分层、DE2、G2D 都在这里统一做，不在原型里各做；LVGL 代理停在改分层的中途，改动未提交。
+- 剩余：kdisp 接 LVGL、Qt 两个前端；G2D 的 RGB 接口等用户决定（打开厂商 `/dev/g2d` 或给 V4L2 前端补 RGB）；Claude 额度是否改用 Orca 的 OAuth 用量接口（能显示 Fable 周额度）等用户决定；Qt 裁剪结果出来后选定框架，把实现移进主线；副屏接机箱按键的 `key` 消息。
+- 接手入口：`software/app/dashboard/display/README.md`、`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl`、`.worktrees/panel-qt` 和 `.worktrees/panel-display` 的 `git status`。
+
 ## T113 显示栈换成厂商 disp2，加用户态 DMA 缓冲区（补丁 0016）
 
 核对日期 2026-12-13。
@@ -30,19 +45,6 @@
 - 下一步：协议加三个字段，副屏原型已按这三个字段做：伴随消息 `hardware`（CPU、GPU、内存、主板、硬盘名）、额度项 `plan`（套餐名）、`mcp` 消息 `detail`（AI 正在做的动作）。要改契约、kvmd、上位机。
 - 上位机原有遗留：实板 USB（卡片发布、板端 RPC、Download/COMM 升级）、真实 BCLK 写入（默认不编译）、需管理员的传感器未在实机验证。
 - 接手入口：`.worktrees/host-ui` 的 `git status`；[上位机说明](software/app/host/README.md)；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
-
-## 副屏 E2 设计稿、原型实现与封面提速
-
-核对日期 2026-12-12。
-
-- 设计稿 `build/dashboard-design/pages.html` 定稿到可实现（不提交），实现说明 `build/dashboard-design/IMPLEMENT.md`，参考截图在同目录 `shots/`。这一轮按用户意见改过：Load 和 VRAM、应用列表不带占用条；MCP 提示放进 Dock；Media 曲名换行不截断、右侧 Recently played（副屏自己记）；图例标记画出来并居中；Dock 页签与 Dock 同心圆角；Slot 卡片 Context 放大，多于 4 个 slot 时按活动排序、超过 4 个活动切紧凑模式；离线页用电源灯、HDMI、USB、上位机四步显示开机进度，因为按下电源键灯就亮，BIOS 训练可能很久。
-- 封面和应用列表已合并进 main（`434b30c`，合并 `8f28408`）：kvmd 改为 poll 等待 HID 报告，请求上限 48 KiB（回复 16 KiB）；上位机发最大 256 px、24 KiB 的 baseline JPEG 封面，发送失败的封面不再重发；应用列表 24 行；主线 LVGL 用 TJpgDec 解 JPEG（解码结果不进缓存，每次重绘都重解）。已验证：kvmd 132 项（仅 WSL 缺 libturbojpeg 的既有失败）、上位机 313 项、mock 98 项、副屏原生和 ARM 构建、fixture 截图。实板吞吐和 T113 上的 JPEG 解码耗时未测。
-- 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
-- 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
-- LVGL 原型已提交在 `feat/panel-lvgl-e2`（`31f6f79`，未合入 main）：横竖屏各页和离线、等待、启动、息屏状态，28 张截图在 `software/app/dashboard/prototypes/screens/lvgl-e2-*`，构建 0 警告，PC 上 headless 30 FPS 上限时进程 CPU 5–6%（旧 spike 46.6%）。和设计的差异见该分支 `prototypes/lvgl/NOTES.md`：硬件名写死、额度无套餐名、卡片无背景模糊、中文 fallback 只有 16 px。触控和按键只接了代码，没在窗口里点过；板上 CPU 未测。
-- Qt 原型已提交在 `feat/panel-qt-e2`（`0fed4dc`）：25 张截图；PC 上 CPU 横屏主页约 65%（色光 30 Hz）、静止 22%，竖屏 111%，RSS 约 102 MB，远高于 LVGL。Qt 6 裁剪需要下载 Qt 6.8.5 源码，等用户同意；是否还做裁剪取决于是否放弃 Qt。
-- 剩余：LVGL 代理在修和设计稿的差异（背景模糊、去饱和、中文字号、专家网格、单位、测试数据）；协议加 `hardware`、`plan`、`detail` 三个字段；选定框架后把实现移进主线。Qt 代理做完界面后接着做 Qt 6 裁剪（见软件进度 TODO）。副屏还要接机箱按键的 `key` 消息（焦点导航、亮度条、▲+▼ 进度环）。
-- 接手入口：`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl` 和 `.worktrees/panel-qt` 的 `git status`。
 
 ## STC8 与 T113 系统心跳（固件 1.4）
 
