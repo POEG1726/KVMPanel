@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img">
+<defs>
+<radialGradient id="glowA" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(288 120) scale(880 600)"><stop offset="0" stop-color="#14b8a6" stop-opacity="0.20"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1376 920) scale(880 700)"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0.22"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowC" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(992 420) scale(480 350)"><stop offset="0" stop-color="#3b82f6" stop-opacity="0.10"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.075"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.03"/></linearGradient>
+<linearGradient id="chipEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="0.5" stop-color="#818cf8"/><stop offset="1" stop-color="#c084fc"/></linearGradient>
+<linearGradient id="chipFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#132036"/><stop offset="1" stop-color="#1a1533"/></linearGradient>
+<linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a52"/><stop offset="1" stop-color="#e5702a"/></linearGradient>
+<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#ffffff" fill-opacity="0.045"/></pattern>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#000000" flood-opacity="0.35"/></filter>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<marker id="a-video" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#a78bfa"/></marker><marker id="a-usb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#2dd4bf"/></marker><marker id="a-ctrl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#fbbf24"/></marker><marker id="a-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#38bdf8"/></marker><marker id="a-disp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#818cf8"/></marker><marker id="a-audio" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#f472b6"/></marker><marker id="a-power" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#fb7185"/></marker><marker id="a-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#94a3b8"/></marker>
+</defs>
+<rect width="1600" height="1000" rx="28" fill="#0a0f1c"/><rect width="1600" height="1000" rx="28" fill="url(#glowA)"/><rect width="1600" height="1000" rx="28" fill="url(#glowB)"/><rect width="1600" height="1000" rx="28" fill="url(#glowC)"/><rect width="1600" height="1000" rx="28" fill="url(#dots)"/><rect x="0.5" y="0.5" width="1599" height="999" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+
+<rect x="340" y="160" width="910" height="545" rx="22" fill="#ffffff" fill-opacity="0.018" stroke="#94a3b8" stroke-opacity="0.20" stroke-dasharray="2 5" stroke-linecap="round"/>
+<circle cx="366" cy="182" r="3.5" fill="#5eead4"/>
+<text x="376.0" y="186.0" font-size="11" fill="#5eead4" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="2">CORE BOARD</text>
+<rect x="340" y="740" width="910" height="210" rx="22" fill="#ffffff" fill-opacity="0.018" stroke="#94a3b8" stroke-opacity="0.20" stroke-dasharray="2 5" stroke-linecap="round"/>
+<circle cx="366" cy="762" r="3.5" fill="#f472b6"/>
+<text x="376.0" y="766.0" font-size="11" fill="#f472b6" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="2">KEY BOARD</text>
+<path d="M274.0,302.0 L370.0,302.0" fill="none" stroke="#a78bfa" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M274.0,302.0 L370.0,302.0" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-video)"/>
+<path d="M550.0,302.0 L620.0,302.0" fill="none" stroke="#a78bfa" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M550.0,302.0 L620.0,302.0" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-video)"/>
+<path d="M274.0,410.0 L620.0,410.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M274.0,410.0 L620.0,410.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M620.0,506.0 L550.0,506.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M620.0,506.0 L550.0,506.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)" marker-start="url(#a-ctrl)"/>
+<path d="M370.0,506.0 L274.0,506.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M370.0,506.0 L274.0,506.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)" marker-start="url(#a-ctrl)"/>
+<path d="M715.0,256.0 L715.0,290.0" fill="none" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M715.0,256.0 L715.0,290.0" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-data)" marker-start="url(#a-data)"/>
+<path d="M885.0,256.0 L885.0,290.0" fill="none" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M885.0,256.0 L885.0,290.0" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-data)" marker-start="url(#a-data)"/>
+<path d="M960.0,316.0 L1290.0,316.0" fill="none" stroke="#818cf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M960.0,316.0 L1290.0,316.0" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-disp)"/>
+<path d="M960.0,387.0 L1036.0,387.0" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M960.0,387.0 L1036.0,387.0" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-net)" marker-start="url(#a-net)"/>
+<path d="M960.0,469.0 L1036.0,469.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M960.0,469.0 L1036.0,469.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)"/>
+<path d="M960.0,551.0 L1036.0,551.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M960.0,551.0 L1036.0,551.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M1210.0,387.0 L1290.0,387.0" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1210.0,387.0 L1290.0,387.0" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-net)" marker-start="url(#a-net)"/>
+<path d="M1210.0,469.0 L1290.0,469.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1210.0,469.0 L1290.0,469.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M1210.0,551.0 L1290.0,551.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1210.0,551.0 L1290.0,551.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M850.0,610.0 L850.0,560.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M850.0,610.0 L850.0,560.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)" marker-start="url(#a-ctrl)"/>
+<path d="M1036.0,648.0 L940.0,648.0" fill="none" stroke="#fb7185" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1036.0,648.0 L940.0,648.0" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-power)"/>
+<path d="M650.0,784.0 L650.0,560.0" fill="none" stroke="#f472b6" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M650.0,784.0 L650.0,560.0" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-audio)"/>
+<path d="M840.0,784.0 L840.0,736.0 Q840.0,724.0 828.0,724.0 L722.0,724.0 Q710.0,724.0 710.0,712.0 L710.0,560.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M840.0,784.0 L840.0,736.0 Q840.0,724.0 828.0,724.0 L722.0,724.0 Q710.0,724.0 710.0,712.0 L710.0,560.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)"/>
+<path d="M910.0,784.0 L910.0,686.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M910.0,784.0 L910.0,686.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)"/>
+<path d="M1290.0,648.0 L1210.0,648.0" fill="none" stroke="#fb7185" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1290.0,648.0 L1210.0,648.0" fill="none" stroke="#fb7185" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-power)"/>
+<text x="48.0" y="62.0" font-size="12" fill="#5eead4" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="3">KVMPANEL · HARDWARE</text>
+<text x="46.0" y="98.0" font-size="32" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="700" letter-spacing="-0.5">Hardware architecture</text>
+<text x="48.0" y="124.0" font-size="14" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Core board and key board, PCB2 netlist of 2026-12-09</text>
+<text x="1518.4" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Power</text>
+<line x1="1488.4" y1="62" x2="1510.4" y2="62" stroke="#fb7185" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1436.8" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Audio</text>
+<line x1="1406.8000000000002" y1="62" x2="1428.8000000000002" y2="62" stroke="#f472b6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1341.8" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Display</text>
+<line x1="1311.7600000000002" y1="62" x2="1333.7600000000002" y2="62" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1246.7" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Network</text>
+<line x1="1216.7200000000003" y1="62" x2="1238.7200000000003" y2="62" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1151.7" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Control</text>
+<line x1="1121.6800000000003" y1="62" x2="1143.6800000000003" y2="62" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1083.5" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">USB</text>
+<line x1="1053.5200000000002" y1="62" x2="1075.5200000000002" y2="62" stroke="#2dd4bf" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1001.9" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Video</text>
+<line x1="971.9200000000002" y1="62" x2="993.9200000000002" y2="62" stroke="#a78bfa" stroke-width="2.5" stroke-linecap="round"/>
+<g filter="url(#shadow)"><rect x="40" y="160" width="250" height="790" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="40" y="160" width="250" height="790" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="58.0" y="196.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">PC</text>
+<text x="58.0" y="217.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Motherboard · Windows</text>
+<rect x="56" y="280" width="218" height="44" rx="10" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="307.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">HDMI out</text>
+<rect x="56" y="388" width="218" height="44" rx="10" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="415.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">USB 2.0 port · 5 V</text>
+<rect x="56" y="484" width="218" height="44" rx="10" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="511.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Front-panel header</text>
+<rect x="56" y="600" width="218" height="150" rx="10" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="680.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600"></text>
+<text x="70.0" y="630.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">KVMPanel host app</text>
+<text x="70.0" y="656.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Sensors, media, AI quota</text>
+<text x="70.0" y="678.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">→ vendor HID to the board</text>
+<text x="70.0" y="700.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Mic settings, USB updates</text>
+<rect x="56" y="770" width="218" height="160" rx="10" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="855.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600"></text>
+<text x="70.0" y="800.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Windows sees</text>
+<text x="70.0" y="826.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Keyboard · mouse</text>
+<text x="70.0" y="848.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Disks · network</text>
+<text x="70.0" y="870.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">USB microphone</text>
+<text x="70.0" y="892.0" font-size="12.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Serial · vendor HID</text>
+<g filter="url(#shadow)"><rect x="370" y="264" width="180" height="76" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="370" y="264" width="180" height="76" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="388.0" y="298.9" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">LT8619C</text>
+<text x="388.0" y="319.9" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">HDMI receiver</text>
+<text x="536.0" y="286.0" font-size="11" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="end">U11</text>
+<g filter="url(#shadow)"><rect x="370" y="468" width="180" height="76" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="370" y="468" width="180" height="76" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="388.0" y="502.9" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Front-panel I/O</text>
+<text x="388.0" y="524.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">2 × photo-MOS · LED in</text>
+<g filter="url(#shadow)"><rect x="640" y="196" width="150" height="60" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="640" y="196" width="150" height="60" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="656.0" y="222.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">DDR3</text>
+<text x="656.0" y="243.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">512 MB</text>
+<g filter="url(#shadow)"><rect x="810" y="196" width="150" height="60" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="810" y="196" width="150" height="60" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="826.0" y="222.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">microSD</text>
+<text x="826.0" y="243.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">system · data</text>
+<g fill="#94a3b8" fill-opacity="0.35"><rect x="638.5" y="281" width="3" height="7" rx="1"/><rect x="638.5" y="562" width="3" height="7" rx="1"/><rect x="656.5" y="281" width="3" height="7" rx="1"/><rect x="656.5" y="562" width="3" height="7" rx="1"/><rect x="674.5" y="281" width="3" height="7" rx="1"/><rect x="674.5" y="562" width="3" height="7" rx="1"/><rect x="692.5" y="281" width="3" height="7" rx="1"/><rect x="692.5" y="562" width="3" height="7" rx="1"/><rect x="710.5" y="281" width="3" height="7" rx="1"/><rect x="710.5" y="562" width="3" height="7" rx="1"/><rect x="728.5" y="281" width="3" height="7" rx="1"/><rect x="728.5" y="562" width="3" height="7" rx="1"/><rect x="746.5" y="281" width="3" height="7" rx="1"/><rect x="746.5" y="562" width="3" height="7" rx="1"/><rect x="764.5" y="281" width="3" height="7" rx="1"/><rect x="764.5" y="562" width="3" height="7" rx="1"/><rect x="782.5" y="281" width="3" height="7" rx="1"/><rect x="782.5" y="562" width="3" height="7" rx="1"/><rect x="800.5" y="281" width="3" height="7" rx="1"/><rect x="800.5" y="562" width="3" height="7" rx="1"/><rect x="818.5" y="281" width="3" height="7" rx="1"/><rect x="818.5" y="562" width="3" height="7" rx="1"/><rect x="836.5" y="281" width="3" height="7" rx="1"/><rect x="836.5" y="562" width="3" height="7" rx="1"/><rect x="854.5" y="281" width="3" height="7" rx="1"/><rect x="854.5" y="562" width="3" height="7" rx="1"/><rect x="872.5" y="281" width="3" height="7" rx="1"/><rect x="872.5" y="562" width="3" height="7" rx="1"/><rect x="890.5" y="281" width="3" height="7" rx="1"/><rect x="890.5" y="562" width="3" height="7" rx="1"/><rect x="908.5" y="281" width="3" height="7" rx="1"/><rect x="908.5" y="562" width="3" height="7" rx="1"/><rect x="926.5" y="281" width="3" height="7" rx="1"/><rect x="926.5" y="562" width="3" height="7" rx="1"/><rect x="611" y="308.5" width="7" height="3" rx="1"/><rect x="962" y="308.5" width="7" height="3" rx="1"/><rect x="611" y="326.5" width="7" height="3" rx="1"/><rect x="962" y="326.5" width="7" height="3" rx="1"/><rect x="611" y="344.5" width="7" height="3" rx="1"/><rect x="962" y="344.5" width="7" height="3" rx="1"/><rect x="611" y="362.5" width="7" height="3" rx="1"/><rect x="962" y="362.5" width="7" height="3" rx="1"/><rect x="611" y="380.5" width="7" height="3" rx="1"/><rect x="962" y="380.5" width="7" height="3" rx="1"/><rect x="611" y="398.5" width="7" height="3" rx="1"/><rect x="962" y="398.5" width="7" height="3" rx="1"/><rect x="611" y="416.5" width="7" height="3" rx="1"/><rect x="962" y="416.5" width="7" height="3" rx="1"/><rect x="611" y="434.5" width="7" height="3" rx="1"/><rect x="962" y="434.5" width="7" height="3" rx="1"/><rect x="611" y="452.5" width="7" height="3" rx="1"/><rect x="962" y="452.5" width="7" height="3" rx="1"/><rect x="611" y="470.5" width="7" height="3" rx="1"/><rect x="962" y="470.5" width="7" height="3" rx="1"/><rect x="611" y="488.5" width="7" height="3" rx="1"/><rect x="962" y="488.5" width="7" height="3" rx="1"/><rect x="611" y="506.5" width="7" height="3" rx="1"/><rect x="962" y="506.5" width="7" height="3" rx="1"/><rect x="611" y="524.5" width="7" height="3" rx="1"/><rect x="962" y="524.5" width="7" height="3" rx="1"/></g>
+<rect x="614" y="284" width="352" height="282" rx="24" fill="url(#chipEdge)" opacity="0.35" filter="url(#soft)"/>
+<rect x="620" y="290" width="340" height="270" rx="20" fill="url(#chipFill)" stroke="url(#chipEdge)" stroke-width="1.6"/>
+<circle cx="638" cy="308" r="4" fill="none" stroke="#ffffff" stroke-opacity="0.25"/>
+<text x="650.0" y="330.0" font-size="11" fill="#5eead4" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="3">ALLWINNER</text>
+<text x="648.0" y="370.0" font-size="36" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="700" letter-spacing="-0.5">T113-i</text>
+<rect x="648" y="392" width="92" height="62" rx="10" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.10"/>
+<text x="658.0" y="418.0" font-size="12.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Cortex-A7 ×2</text>
+<text x="658.0" y="438.0" font-size="11" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Linux 6.18</text>
+<rect x="748" y="392" width="92" height="62" rx="10" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.10"/>
+<text x="758.0" y="418.0" font-size="12.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">C906</text>
+<text x="758.0" y="438.0" font-size="11" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">RISC-V</text>
+<rect x="848" y="392" width="92" height="62" rx="10" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.10"/>
+<text x="858.0" y="418.0" font-size="12.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">HiFi4</text>
+<text x="858.0" y="438.0" font-size="11" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">DSP · 600 MHz</text>
+<text x="648.0" y="488.0" font-size="11.5" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">CSI · DSI · DMIC · GPADC</text>
+<text x="648.0" y="508.0" font-size="11.5" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">USB0 OTG · USB1 host · RGMII</text>
+<g filter="url(#shadow)"><rect x="1036" y="354" width="174" height="66" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1036" y="354" width="174" height="66" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1054.0" y="383.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">RTL8211F</text>
+<text x="1054.0" y="404.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Gigabit PHY</text>
+<g filter="url(#shadow)"><rect x="1036" y="436" width="174" height="66" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1036" y="436" width="174" height="66" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1054.0" y="465.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">CH343P</text>
+<text x="1054.0" y="486.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">USB serial console</text>
+<g filter="url(#shadow)"><rect x="1036" y="518" width="174" height="66" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1036" y="518" width="174" height="66" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1054.0" y="547.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">USB-A</text>
+<text x="1054.0" y="568.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">host port</text>
+<g filter="url(#shadow)"><rect x="760" y="610" width="180" height="76" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="760" y="610" width="180" height="76" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="778.0" y="644.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">STC8G1K08A</text>
+<text x="778.0" y="665.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">power MCU</text>
+<text x="926.0" y="632.0" font-size="11" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="end">U9</text>
+<g filter="url(#shadow)"><rect x="1036" y="610" width="174" height="76" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1036" y="610" width="174" height="76" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1054.0" y="644.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">TPS2116</text>
+<text x="1054.0" y="665.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">5 V from PC or aux</text>
+<text x="1196.0" y="632.0" font-size="11" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="end">U7</text>
+<g filter="url(#shadow)"><rect x="370" y="784" width="420" height="146" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="370" y="784" width="420" height="146" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="388.0" y="820.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Mic array</text>
+<text x="388.0" y="841.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">4 × ICS-41351 PDM</text>
+<rect x="546" y="861.68" width="226" height="66" rx="8" fill="#f472b6" fill-opacity="0.05" stroke="#f472b6" stroke-opacity="0.25"/>
+<circle cx="560.0" cy="912.0" r="9" fill="#f472b6" fill-opacity="0.15"/><circle cx="560.0" cy="912.0" r="4" fill="#f472b6"/>
+<text x="572.0" y="916.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">U1</text>
+<circle cx="616.0" cy="882.3" r="9" fill="#f472b6" fill-opacity="0.15"/><circle cx="616.0" cy="882.3" r="4" fill="#f472b6"/>
+<text x="628.0" y="886.3" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">U13</text>
+<circle cx="672.0" cy="882.3" r="9" fill="#f472b6" fill-opacity="0.15"/><circle cx="672.0" cy="882.3" r="4" fill="#f472b6"/>
+<text x="684.0" y="886.3" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">U2</text>
+<circle cx="728.1" cy="912.0" r="9" fill="#f472b6" fill-opacity="0.15"/><circle cx="728.1" cy="912.0" r="4" fill="#f472b6"/>
+<text x="740.1" y="916.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">U3</text>
+<text x="388.0" y="878.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">64.6 mm span</text>
+<text x="388.0" y="898.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">beamformed on HiFi4</text>
+<g filter="url(#shadow)"><rect x="820" y="784" width="390" height="146" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="820" y="784" width="390" height="146" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="838.0" y="820.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Case keys</text>
+<text x="838.0" y="841.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">up · down · OK on a ladder; power, reset</text>
+<rect x="842" y="872" width="44" height="28" rx="8" fill="url(#cap)"/><rect x="846" y="874" width="36" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+<text x="864.0" y="918.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">▲</text>
+<rect x="912" y="872" width="44" height="28" rx="8" fill="url(#cap)"/><rect x="916" y="874" width="36" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+<text x="934.0" y="918.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">▼</text>
+<rect x="982" y="872" width="44" height="28" rx="8" fill="url(#cap)"/><rect x="986" y="874" width="36" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+<text x="1004.0" y="918.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">OK</text>
+<rect x="1052" y="872" width="44" height="28" rx="8" fill="url(#cap)"/><rect x="1056" y="874" width="36" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+<text x="1074.0" y="918.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">PWR</text>
+<rect x="1122" y="872" width="44" height="28" rx="8" fill="url(#cap)"/><rect x="1126" y="874" width="36" height="8" rx="4" fill="#ffffff" fill-opacity="0.25"/>
+<text x="1144.0" y="918.0" font-size="10.5" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">RST</text>
+<line x1="1050" y1="866" x2="1050" y2="922" stroke="#ffffff" stroke-opacity="0.12"/>
+<g filter="url(#shadow)"><rect x="1290" y="196" width="270" height="140" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="196" width="270" height="140" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="232.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Display</text>
+<text x="1308.0" y="253.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">1080 × 1920 MIPI DSI</text>
+<text x="1308.0" y="271.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">TD4322 · touch</text>
+<rect x="1506" y="214" width="34" height="58" rx="6" fill="none" stroke="#818cf8" stroke-opacity="0.8"/><rect x="1510" y="220" width="26" height="46" rx="3" fill="#818cf8" fill-opacity="0.25"/>
+<g filter="url(#shadow)"><rect x="1290" y="360" width="270" height="56" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="360" width="270" height="56" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="383.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">LAN</text>
+<text x="1308.0" y="404.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">1000BASE-T</text>
+<g filter="url(#shadow)"><rect x="1290" y="442" width="270" height="56" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="442" width="270" height="56" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="465.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Debug PC</text>
+<text x="1308.0" y="486.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">serial console</text>
+<g filter="url(#shadow)"><rect x="1290" y="524" width="270" height="56" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="524" width="270" height="56" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="547.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">USB devices</text>
+<text x="1308.0" y="568.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">drives, adapters</text>
+<g filter="url(#shadow)"><rect x="1290" y="610" width="270" height="76" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="610" width="270" height="76" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="640.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Aux 5 V</text>
+<text x="1308.0" y="661.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">USB2 debug port</text>
+<g filter="url(#shadow)"><rect x="1290" y="784" width="270" height="146" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1290" y="784" width="270" height="146" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1308.0" y="820.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Not populated</text>
+<text x="1308.0" y="841.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">4 × WS2812B footprints</text>
+<text x="1308.0" y="859.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Core U6 reference mic</text>
+<text x="1308.0" y="877.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">(swap for Key U1)</text>
+<text x="322.0" y="294.0" font-size="12" fill="#a78bfa" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">HDMI</text>
+<text x="585.0" y="294.0" font-size="12" fill="#a78bfa" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">CSI</text>
+<text x="447.0" y="402.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">USB0 gadget</text>
+<text x="585.0" y="498.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">GPIO</text>
+<text x="322.0" y="498.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">PWR·RST·LED</text>
+<text x="1110.0" y="307.0" font-size="12" fill="#818cf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">MIPI DSI ×4 · I²C touch</text>
+<text x="999.0" y="379.0" font-size="12" fill="#38bdf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">RGMII</text>
+<text x="999.0" y="461.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">UART0</text>
+<text x="999.0" y="543.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">USB1</text>
+<text x="1250.0" y="379.0" font-size="12" fill="#38bdf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">RJ45</text>
+<text x="1250.0" y="461.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">USB</text>
+<text x="1250.0" y="543.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">USB-A</text>
+<text x="860.0" y="590.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">UART2 · rails · reset</text>
+<text x="988.0" y="640.0" font-size="12" fill="#fb7185" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">5 V</text>
+<text x="642.0" y="680.0" font-size="12" fill="#f472b6" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="end">PDM ×2</text>
+<text x="775.0" y="716.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">GPADC0</text>
+<text x="920.0" y="760.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">KEY_ADC</text>
+<text x="1250.0" y="640.0" font-size="12" fill="#fb7185" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">5 V</text>
+</svg>

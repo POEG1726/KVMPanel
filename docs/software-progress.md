@@ -110,6 +110,8 @@
 
 ## TODO
 
+- **机箱按键改作上、下、确认**。2026-12-12 用户决定三个分压键不再作 BCLK+、BCLK− 和 FUNC，直接作方向键和确认键（README 和架构图已按此描述）。现状：kvmd 的 FUNC 短按、长按执行可配置动作（亮度、`pause_kvm`、`stop_mcp`），BCLK 单键和组合只记日志；STC 的双键开关机用其中两个键。待做：kvmd 键名和事件改为上、下、确认，panel socket 契约和 `api/README.md` 同步，副屏按焦点导航（含 Settings 页），网页和上位机里 FUNC 动作的设置项迁移或删除，确认 STC 双键手势用哪两个键并更新说明；ADC 窗口不变。
+
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 
 - **副屏 Qt 6 裁剪**。Qt 6 Quick 是副屏框架的候选之一，软件渲染只重画变化区域，PC 上绑单核 30 FPS 时 CPU 22.5%，LVGL 是 43.4%。但未裁剪的 Qt 6.4 运行库连 ICU 共 85 个库、约 103 MB（ICU 数据就占 30.8 MB），RSS 约 77 MB，LVGL 静态链接只要约 1 MB、RSS 46 MB（[原型对比](../software/app/dashboard/README.md) 里的 `feat/panel-proto` BENCH.md）。要用 Qt，就得为 armhf 自行编译裁剪版：去掉 ICU、网络、DBus 和用不到的 QML 模块，只留 software 渲染后端和 linuxfb/eglfs 中实际用的平台插件，再在板上量体积、RSS 和 CPU。前置：Qt 原型补齐 main 上 Dashboard 的功能。

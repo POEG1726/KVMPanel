@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img">
+<defs>
+<radialGradient id="glowA" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(288 120) scale(880 600)"><stop offset="0" stop-color="#14b8a6" stop-opacity="0.20"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowB" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1376 920) scale(880 700)"><stop offset="0" stop-color="#8b5cf6" stop-opacity="0.22"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></radialGradient>
+<radialGradient id="glowC" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(992 420) scale(480 350)"><stop offset="0" stop-color="#3b82f6" stop-opacity="0.10"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.075"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.03"/></linearGradient>
+<linearGradient id="chipEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="0.5" stop-color="#818cf8"/><stop offset="1" stop-color="#c084fc"/></linearGradient>
+<linearGradient id="chipFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#132036"/><stop offset="1" stop-color="#1a1533"/></linearGradient>
+<linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a52"/><stop offset="1" stop-color="#e5702a"/></linearGradient>
+<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.1" fill="#ffffff" fill-opacity="0.045"/></pattern>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#000000" flood-opacity="0.35"/></filter>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+<marker id="a-video" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#a78bfa"/></marker><marker id="a-usb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#2dd4bf"/></marker><marker id="a-ctrl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#fbbf24"/></marker><marker id="a-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#38bdf8"/></marker><marker id="a-disp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#818cf8"/></marker><marker id="a-audio" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#f472b6"/></marker><marker id="a-power" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#fb7185"/></marker><marker id="a-data" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 L2.6,5 z" fill="#94a3b8"/></marker>
+</defs>
+<rect width="1600" height="1000" rx="28" fill="#0a0f1c"/><rect width="1600" height="1000" rx="28" fill="url(#glowA)"/><rect width="1600" height="1000" rx="28" fill="url(#glowB)"/><rect width="1600" height="1000" rx="28" fill="url(#glowC)"/><rect width="1600" height="1000" rx="28" fill="url(#dots)"/><rect x="0.5" y="0.5" width="1599" height="999" rx="27.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+
+<rect x="400" y="160" width="790" height="790" rx="22" fill="#ffffff" fill-opacity="0.018" stroke="#94a3b8" stroke-opacity="0.20" stroke-dasharray="2 5" stroke-linecap="round"/>
+<circle cx="426" cy="182" r="3.5" fill="#5eead4"/>
+<text x="436.0" y="186.0" font-size="11" fill="#5eead4" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="2">T113-i · DEBIAN 13</text>
+<path d="M175.0,606.0 L175.0,652.0" fill="none" stroke="#818cf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M175.0,606.0 L175.0,652.0" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-disp)" marker-start="url(#a-disp)"/>
+<path d="M870.0,300.0 L960.0,300.0" fill="none" stroke="#818cf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M870.0,300.0 L960.0,300.0" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-disp)" marker-start="url(#a-disp)"/>
+<path d="M870.0,535.0 L960.0,535.0" fill="none" stroke="#f472b6" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M870.0,535.0 L960.0,535.0" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-audio)" marker-start="url(#a-audio)"/>
+<path d="M870.0,712.0 L960.0,712.0" fill="none" stroke="#94a3b8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M870.0,712.0 L960.0,712.0" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6" marker-end="url(#a-data)" marker-start="url(#a-data)"/>
+<path d="M1160.0,260.0 L1240.0,260.0" fill="none" stroke="#818cf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1160.0,260.0 L1240.0,260.0" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-disp)"/>
+<path d="M1240.0,495.0 L1160.0,495.0" fill="none" stroke="#f472b6" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1240.0,495.0 L1160.0,495.0" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-audio)"/>
+<path d="M1160.0,860.0 L1240.0,860.0" fill="none" stroke="#fbbf24" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1160.0,860.0 L1240.0,860.0" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-ctrl)" marker-start="url(#a-ctrl)"/>
+<path d="M310.0,235.0 L440.0,235.0" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M310.0,235.0 L440.0,235.0" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-net)" marker-start="url(#a-net)"/>
+<path d="M310.0,375.0 L440.0,375.0" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M310.0,375.0 L440.0,375.0" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-net)" marker-start="url(#a-net)"/>
+<path d="M294.0,577.0 L440.0,577.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M294.0,577.0 L440.0,577.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M294.0,785.0 L440.0,785.0" fill="none" stroke="#2dd4bf" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M294.0,785.0 L440.0,785.0" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-usb)" marker-start="url(#a-usb)"/>
+<path d="M440.0,881.0 L294.0,881.0" fill="none" stroke="#f472b6" stroke-opacity="0.18" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M440.0,881.0 L294.0,881.0" fill="none" stroke="#f472b6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a-audio)"/>
+<text x="48.0" y="62.0" font-size="12" fill="#5eead4" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" font-weight="600" letter-spacing="3">KVMPANEL · 软件</text>
+<text x="46.0" y="98.0" font-size="32" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="700" letter-spacing="-0.5">软件架构</text>
+<text x="48.0" y="124.0" font-size="14" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">A7 上一个 Rust 后端，副屏单独一个进程，C906、HiFi4 和 STC8 上各有固件</text>
+<text x="1528.0" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">串口</text>
+<line x1="1498.0" y1="62" x2="1520.0" y2="62" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1456.0" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">音频</text>
+<line x1="1426.0" y1="62" x2="1448.0" y2="62" stroke="#f472b6" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1348.0" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">本地进程间</text>
+<line x1="1318.0" y1="62" x2="1340.0" y2="62" stroke="#818cf8" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1279.8" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">USB</text>
+<line x1="1249.84" y1="62" x2="1271.84" y2="62" stroke="#2dd4bf" stroke-width="2.5" stroke-linecap="round"/>
+<text x="1205.0" y="66.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">HTTP</text>
+<line x1="1174.9599999999998" y1="62" x2="1196.9599999999998" y2="62" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
+<g filter="url(#shadow)"><rect x="40" y="180" width="270" height="110" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="40" y="180" width="270" height="110" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="58.0" y="222.9" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">浏览器</text>
+<text x="58.0" y="243.9" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">React 网页</text>
+<text x="58.0" y="261.9" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">远程控制台 + 板子设置</text>
+<g filter="url(#shadow)"><rect x="40" y="320" width="270" height="110" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="40" y="320" width="270" height="110" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="58.0" y="362.9" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">AI 代理</text>
+<text x="58.0" y="383.9" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">MCP 客户端</text>
+<text x="58.0" y="401.9" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">截图、键鼠、电源</text>
+<g filter="url(#shadow)"><rect x="40" y="470" width="270" height="470" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="40" y="470" width="270" height="470" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="58.0" y="506.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Windows 电脑</text>
+<text x="58.0" y="527.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">C# · .NET 10</text>
+<rect x="56" y="548" width="238" height="58" rx="10" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="575.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">KVMPanel.Host.exe</text>
+<text x="70.0" y="592.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">托盘 · 传感器 · USB 链路</text>
+<rect x="56" y="652" width="238" height="58" rx="10" fill="#ffffff" fill-opacity="0.04" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="679.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">KVMPanel.App.exe</text>
+<text x="70.0" y="696.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">WinUI 3 设置窗口</text>
+<rect x="56" y="744" width="238" height="82" rx="10" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="790.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600"></text>
+<text x="70.0" y="770.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">看到的 USB 设备</text>
+<text x="70.0" y="792.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">键盘 · 鼠标 · 磁盘</text>
+<text x="70.0" y="811.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">网卡 · 串口</text>
+<rect x="56" y="840" width="238" height="82" rx="10" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.08"/>
+<text x="70.0" y="886.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600"></text>
+<text x="70.0" y="866.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">USB 麦克风</text>
+<text x="70.0" y="888.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">会议、语音输入、</text>
+<text x="70.0" y="907.0" font-size="12" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Whisper</text>
+<g filter="url(#shadow)"><rect x="440" y="200" width="430" height="560" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="440" y="200" width="430" height="560" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="458.0" y="240.0" font-size="26" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">kvmd</text>
+<text x="458.0" y="261.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Rust · axum · tokio</text>
+<text x="852.0" y="230.0" font-size="11" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="end">单进程</text>
+<rect x="462" y="288" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="312.0" r="4" fill="#a78bfa"/>
+<text x="490.0" y="317.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">视频</text>
+<text x="478.0" y="335.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">V4L2 采集 → MJPEG</text>
+<rect x="662" y="288" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="312.0" r="4" fill="#2dd4bf"/>
+<text x="690.0" y="317.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">HID</text>
+<text x="678.0" y="335.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">键盘 · 绝对/相对鼠标</text>
+<rect x="462" y="364" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="388.0" r="4" fill="#2dd4bf"/>
+<text x="490.0" y="393.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">USB gadget</text>
+<text x="478.0" y="411.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">configfs 功能组合</text>
+<rect x="662" y="364" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="388.0" r="4" fill="#2dd4bf"/>
+<text x="690.0" y="393.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">介质</text>
+<text x="678.0" y="411.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">镜像 · 共享盘</text>
+<rect x="462" y="440" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="464.0" r="4" fill="#38bdf8"/>
+<text x="490.0" y="469.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">文件</text>
+<text x="478.0" y="487.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">管理 · URL 下载</text>
+<rect x="662" y="440" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="464.0" r="4" fill="#38bdf8"/>
+<text x="690.0" y="469.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">终端</text>
+<text x="678.0" y="487.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">网页终端 · 串口</text>
+<rect x="462" y="516" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="540.0" r="4" fill="#818cf8"/>
+<text x="490.0" y="545.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">配置</text>
+<text x="478.0" y="563.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">与副屏共用</text>
+<rect x="662" y="516" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="540.0" r="4" fill="#38bdf8"/>
+<text x="690.0" y="545.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">升级</text>
+<text x="678.0" y="563.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">应用 · A/B 系统</text>
+<rect x="462" y="592" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="616.0" r="4" fill="#38bdf8"/>
+<text x="490.0" y="621.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">MCP 服务</text>
+<text x="478.0" y="639.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">权限密钥 · 审计</text>
+<rect x="662" y="592" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="616.0" r="4" fill="#2dd4bf"/>
+<text x="690.0" y="621.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">伴随链路</text>
+<text x="678.0" y="639.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">遥测 · 卡片 · RPC</text>
+<rect x="462" y="668" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="478" cy="692.0" r="4" fill="#f472b6"/>
+<text x="490.0" y="697.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">音频桥</text>
+<text x="478.0" y="715.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">DMIC → HiFi4 → UAC2</text>
+<rect x="662" y="668" width="188" height="64" rx="10" fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.09"/>
+<circle cx="678" cy="692.0" r="4" fill="#fbbf24"/>
+<text x="690.0" y="697.0" font-size="13.5" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">电源</text>
+<text x="678.0" y="715.0" font-size="11.5" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">继电器 · 电源灯 · 按键</text>
+<g filter="url(#shadow)"><rect x="960" y="200" width="200" height="200" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="960" y="200" width="200" height="200" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="978.0" y="236.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">副屏</text>
+<text x="978.0" y="257.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">C · LVGL 9</text>
+<text x="978.0" y="275.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">framebuffer</text>
+<text x="978.0" y="336.0" font-size="12" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">Home · AI · Apps</text>
+<text x="978.0" y="356.0" font-size="12" fill="#5d6b84" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">Media · Settings</text>
+<g filter="url(#shadow)"><rect x="960" y="440" width="200" height="190" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="960" y="440" width="200" height="190" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="978.0" y="478.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">HiFi4 DSP</text>
+<text x="978.0" y="499.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">麦克风阵列</text>
+<text x="978.0" y="517.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">方向跟踪 · MVDR</text>
+<text x="978.0" y="535.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">后滤波 · GTCRN</text>
+<g filter="url(#shadow)"><rect x="960" y="664" width="200" height="96" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="960" y="664" width="200" height="96" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="978.0" y="709.0" font-size="17" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">C906</text>
+<text x="978.0" y="730.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">调试固件</text>
+<rect x="440" y="800" width="720" height="120" rx="14" fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.09"/>
+<text x="458.0" y="830.0" font-size="14" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">Linux 6.18 · 板级设备树和补丁</text>
+<rect x="458" y="852" width="80" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="469.0" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">V4L2 CSI</text>
+<rect x="547.6" y="852" width="94" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="558.6" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">USB gadget</text>
+<rect x="651.6" y="852" width="87" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="662.6" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">ALSA DMIC</text>
+<rect x="748.4000000000001" y="852" width="72" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="759.4" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">DRM DSI</text>
+<rect x="830.8000000000001" y="852" width="94" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="841.8" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">remoteproc</text>
+<rect x="934.8000000000001" y="852" width="108" height="28" rx="14" fill="#ffffff" fill-opacity="0.05" stroke="#ffffff" stroke-opacity="0.1"/>
+<text x="945.8" y="871.0" font-size="12" fill="#8d9bb3" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">GPADC · GPIO</text>
+<text x="458.0" y="906.0" font-size="12" fill="#5d6b84" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">U-Boot · microSD 上的 Debian 13 armhf · USB FEL 用 Buildroot</text>
+<g filter="url(#shadow)"><rect x="1240" y="200" width="320" height="96" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1240" y="200" width="320" height="96" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1258.0" y="244.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">触摸屏</text>
+<text x="1258.0" y="265.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">1080 × 1920</text>
+<g filter="url(#shadow)"><rect x="1240" y="440" width="320" height="110" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1240" y="440" width="320" height="110" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1258.0" y="491.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">麦克风阵列</text>
+<text x="1258.0" y="512.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Key 板 4 颗 PDM</text>
+<g filter="url(#shadow)"><rect x="1240" y="800" width="320" height="120" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1240" y="800" width="320" height="120" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1258.0" y="847.2" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">STC8 固件</text>
+<text x="1258.0" y="868.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">C · SDCC</text>
+<text x="1258.0" y="886.2" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">电源轨 · 按键 · 关机握手</text>
+<g filter="url(#shadow)"><rect x="1240" y="600" width="320" height="150" rx="14" fill="url(#card)" stroke="#ffffff" stroke-opacity="0.11"/></g>
+<rect x="1240" y="600" width="320" height="150" rx="14" fill="#0d1526" fill-opacity="0.55"/>
+<text x="1258.0" y="636.0" font-size="15" fill="#e6edf7" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif" font-weight="600">没有板子也能跑</text>
+<text x="1258.0" y="657.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">Linux 或 WSL 上 kvmd --sim</text>
+<text x="1258.0" y="675.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">网页用 mock 服务</text>
+<text x="1258.0" y="693.0" font-size="13" fill="#8d9bb3" font-family="Inter, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">固件用 QEMU 和 xt-run</text>
+<text x="185.0" y="633.0" font-size="12" fill="#818cf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace">命名管道</text>
+<text x="915.0" y="291.0" font-size="12" fill="#818cf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">panel socket</text>
+<text x="915.0" y="526.0" font-size="12" fill="#f472b6" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">RPMsg</text>
+<text x="915.0" y="703.0" font-size="12" fill="#94a3b8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">RPMsg</text>
+<text x="1200.0" y="251.0" font-size="12" fill="#818cf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">DRM</text>
+<text x="1200.0" y="486.0" font-size="12" fill="#f472b6" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">PDM</text>
+<text x="1200.0" y="851.0" font-size="12" fill="#fbbf24" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">UART2</text>
+<text x="375.0" y="226.0" font-size="12" fill="#38bdf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">HTTPS · WebSocket</text>
+<text x="375.0" y="366.0" font-size="12" fill="#38bdf8" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">MCP · HTTP</text>
+<text x="367.0" y="568.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">厂商 HID</text>
+<text x="367.0" y="776.0" font-size="12" fill="#2dd4bf" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">HID · 存储 · 网卡</text>
+<text x="367.0" y="872.0" font-size="12" fill="#f472b6" font-family="'JetBrains Mono', 'SF Mono', 'Cascadia Mono', Consolas, Menlo, 'PingFang SC', 'Microsoft YaHei', monospace" text-anchor="middle">UAC2</text>
+</svg>
