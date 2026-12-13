@@ -95,7 +95,7 @@
 
 ## In Progress
 
-- **副屏原型按 E2 设计稿补齐（LVGL 与 Qt 6），封面和应用列表放宽**。2026-12-12 起。设计稿 `build/dashboard-design/pages.html` 和共用实现说明 `IMPLEMENT.md`（都不提交）覆盖横竖屏全部页面：Home、AI（Slot 多于 4 个时的排序和紧凑模式）、Apps、Media（256 px 封面、本地 Recently played）、Settings、PC 离线页（按电源灯、HDMI、USB、上位机四步判断开机，不只看电源灯）、Dock 内的 MCP 提示、息屏。三个代理并行：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），协议改为 main 的 panel socket；后端在 `.worktrees/panel-backend`（`feat/companion-cover`）：kvmd 改为 poll 等待 HID 报告（原来 8 ms 轮询，约 5.5 KB/s），请求上限 48 KiB，封面改为最大 256 px、24 KiB 的 JPEG，应用列表 24 行，主线 LVGL 加 JPEG 解码。待代理完成后审查、构建、截图对照，分别提交；实板吞吐待测。
+- **副屏原型按 E2 设计稿补齐（LVGL 与 Qt 6），封面和应用列表放宽**。2026-12-12 起。设计稿 `build/dashboard-design/pages.html` 和共用实现说明 `IMPLEMENT.md`（都不提交）覆盖横竖屏全部页面：Home、AI（Slot 多于 4 个时的排序和紧凑模式）、Apps、Media（256 px 封面、本地 Recently played）、Settings、PC 离线页（按电源灯、HDMI、USB、上位机四步判断开机，不只看电源灯）、Dock 内的 MCP 提示、息屏。三个代理并行：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），协议改为 main 的 panel socket；后端已合并（`434b30c`）：kvmd 改为 poll 等待 HID 报告（原来 8 ms 轮询，约 5.5 KB/s），请求上限 48 KiB，封面改为最大 256 px、24 KiB 的 JPEG，应用列表 24 行，主线 LVGL 加 JPEG 解码；kvmd 132 项（仅既有 libturbojpeg 失败）、上位机 313 项通过，实板吞吐待测。LVGL 和 Qt 待代理完成后审查、构建、截图对照，分别提交。
 
 - **USB/IP 透传实板验证**。软件已完成 QEMU 端到端（见已完成）。待在实板上用 YubiKey 验证：操作者电脑用 usbipd-win 导出，经 KVM 接回同一台 PC，在 Windows 浏览器里完成 WebAuthn 注册、登录和 U2F；同时看 T113-i MUSB 上的端点和 FIFO 预算、真实网络往返下的 CTAPHID 延迟，以及网页上连接、断开和失败回滚。前置：实板 USB0 可枚举、板端镜像带 `kvmpanel-usbproxy` 和 VHCI 内核。 [透传说明](linux-6.18.md#usbip-透传)
 

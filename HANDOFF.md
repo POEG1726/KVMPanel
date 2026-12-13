@@ -7,11 +7,11 @@
 核对日期 2026-12-12。
 
 - 设计稿 `build/dashboard-design/pages.html` 定稿到可实现（不提交），实现说明 `build/dashboard-design/IMPLEMENT.md`，参考截图在同目录 `shots/`。这一轮按用户意见改过：Load 和 VRAM、应用列表不带占用条；MCP 提示放进 Dock；Media 曲名换行不截断、右侧 Recently played（副屏自己记）；图例标记画出来并居中；Dock 页签与 Dock 同心圆角；Slot 卡片 Context 放大，多于 4 个 slot 时按活动排序、超过 4 个活动切紧凑模式；离线页用电源灯、HDMI、USB、上位机四步显示开机进度，因为按下电源键灯就亮，BIOS 训练可能很久。
-- 封面和应用列表：用户选了提速方案。原链路是停等的 HID 报告，板子每 8 ms 读一次，约 5.5 KB/s，256 px 封面放不下。后端代理在 `.worktrees/panel-backend`（`feat/companion-cover`）改 kvmd 为 poll 等待（f_hid 的 SET_REPORT 支持 POLLIN）、请求上限 48 KiB（回复仍 16 KiB）、上位机输出 256 px / 24 KiB 的 JPEG、应用 24 行、主线 LVGL 开 TJPGD。kvmd 的 poll 改动由我起草，未编译。
+- 封面和应用列表已合并进 main（`434b30c`，合并 `8f28408`）：kvmd 改为 poll 等待 HID 报告，请求上限 48 KiB（回复 16 KiB）；上位机发最大 256 px、24 KiB 的 baseline JPEG 封面，发送失败的封面不再重发；应用列表 24 行；主线 LVGL 用 TJpgDec 解 JPEG（解码结果不进缓存，每次重绘都重解）。已验证：kvmd 132 项（仅 WSL 缺 libturbojpeg 的既有失败）、上位机 313 项、mock 98 项、副屏原生和 ARM 构建、fixture 截图。实板吞吐和 T113 上的 JPEG 解码耗时未测。
 - 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
-- 外壳渲染已提交：`hardware/enclosure/render.py`，图在 `hardware/enclosure/renders/`，README 顶部用了主视角图。
-- 剩余：三个代理完成后逐个审查、重跑构建和测试、对照截图，分别提交；后端的实板吞吐要等实板实测。
-- 接手入口：`build/dashboard-design/IMPLEMENT.md`、三个工作树的 `git status`。
+- 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
+- 剩余：LVGL 和 Qt 两个代理完成后审查、构建、对照截图，分别提交；机箱按键改作上、下、确认见软件进度 TODO。
+- 接手入口：`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl` 和 `.worktrees/panel-qt` 的 `git status`。
 
 ## STC8 与 T113 系统心跳（固件 1.4）
 
