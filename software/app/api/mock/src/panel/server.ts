@@ -126,7 +126,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
   const companionMessage = () => ({
     t: 'companion',
     quotas: state.pc.connected && state.usbApplied.companion
-      ? [{ provider: 'codex', label: '5 h', used_percent: 24,
+      ? [{ provider: 'codex', plan: 'Plus', label: '5 h', used_percent: 24,
            reset_at: Math.floor(state.startedAt / 1000) + 7200,
            observed_at: Math.floor(state.now() / 1000) }]
       : null,
@@ -137,6 +137,9 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     media: state.pc.connected && state.usbApplied.companion
       ? { id: String(mediaTrack), title: mediaTitles[mediaTrack], artist: 'Demo artist', source: 'Demo player',
            playing, position_s: 15, duration_s: 180 }
+      : null,
+    hardware: state.pc.connected && state.usbApplied.companion
+      ? { cpu: 'Demo CPU', gpu: 'Demo GPU', memory: 'DDR5-6000 2×16G', board: 'Demo board', disks: ['SSD 1T'] }
       : null,
     llm: !(state.pc.connected && state.usbApplied.companion) ? null : !llmUp ? llmDown
       : { state: 'generating', model: 'Demo model', load_percent: null,
@@ -175,7 +178,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     broadcast({ t: 'kvm_restarting' });
     setImmediate(() => clients.forEach((s) => s.end()));
   };
-  const onStatus = () => { broadcast(statusMessage(state)); broadcast({ t: 'mcp', ...state.mcpActivity }); };
+  const onStatus = () => { broadcast(statusMessage(state)); broadcast({ t: 'mcp', ...state.mcpActivity, detail: null }); };
   state.events.on('function_key', broadcast);
   state.events.on('key', broadcast);
   state.events.on('config_changed', onConfig);
@@ -188,7 +191,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     send(sock, { t: 'hello', version: state.version });
     send(sock, { t: 'config', config: state.config });
     send(sock, statusMessage(state));
-    send(sock, { t: 'mcp', ...state.mcpActivity });
+    send(sock, { t: 'mcp', ...state.mcpActivity, detail: null });
     send(sock, { t: 'pc', connected: state.pc.connected, last_seen_ts: state.pc.last_seen_ts });
     send(sock, boardMessage(state, tick));
     send(sock, companionMessage());

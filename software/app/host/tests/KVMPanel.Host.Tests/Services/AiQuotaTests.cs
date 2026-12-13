@@ -151,6 +151,41 @@ public class AiQuotaTests : IDisposable
     }
 
     [Fact]
+    public void PlansAreNamedAndCarriedOnEachWindow()
+    {
+        var reply = JsonNode.Parse("""
+            {"result":{"rateLimits":{"planType":"prolite","primary":{"usedPercent":1,"resetsAt":4000000000}}}}
+            """);
+        var windows = new AiQuota.Window[2];
+        Assert.True(AiQuota.ReadCodexWindows(reply, windows));
+        Assert.Equal("Pro Lite", windows[0].Plan);
+        var item = (JsonObject)AiQuota.BuildSnapshot(windows, [], 1000000)[0]!;
+        Assert.StartsWith("""{"provider":"codex","plan":"Pro Lite","label":"Primary","used_percent":null""", item.ToJsonString());
+        Assert.Equal("Plus", AiQuota.CodexPlan(JsonValue.Create("plus")));
+        Assert.Equal("Business", AiQuota.CodexPlan(JsonValue.Create("self_serve_business_usage_based")));
+        Assert.Equal("Enterprise", AiQuota.CodexPlan(JsonValue.Create("ent26")));
+        Assert.Null(AiQuota.CodexPlan(JsonValue.Create("unknown")));
+        Assert.Null(AiQuota.CodexPlan(null));
+        Assert.Equal("Max 20x", AiQuota.ClaudePlan("max", "default_claude_max_20x"));
+        Assert.Equal("Max", AiQuota.ClaudePlan("max", "default_claude_ai"));
+        Assert.Equal("Pro", AiQuota.ClaudePlan("pro", null));
+        Assert.Null(AiQuota.ClaudePlan(" ", null));
+    }
+
+    [Fact]
+    public void ClaudePlanIsReadWithoutTheTokens()
+    {
+        File.WriteAllText(Path.Combine(_localAppData, ".credentials.json"),
+            """{"claudeAiOauth":{"accessToken":"x","subscriptionType":"max","rateLimitTier":"default_claude_max_5x"}}""");
+        Assert.Equal("Max 5x", AiQuota.ReadClaudePlan(_localAppData));
+        File.WriteAllText(Path.Combine(_localAppData, ".credentials.json"), "{not json");
+        Assert.Null(AiQuota.ReadClaudePlan(_localAppData));
+        Assert.Null(AiQuota.ReadClaudePlan(Path.Combine(_localAppData, "missing")));
+        Assert.Equal(@"C:\Users\u\.claude", AiQuota.ClaudeConfigDirectory(null, @"C:\Users\u"));
+        Assert.Equal(@"D:\cfg", AiQuota.ClaudeConfigDirectory(@"D:\cfg", @"C:\Users\u"));
+    }
+
+    [Fact]
     public void CodexWindowsWithoutLimitsAreAbsent()
     {
         Assert.False(AiQuota.ReadCodexWindows(JsonNode.Parse("""{"result":{}}"""), new AiQuota.Window[2]));

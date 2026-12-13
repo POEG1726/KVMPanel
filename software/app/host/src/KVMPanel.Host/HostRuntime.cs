@@ -27,6 +27,7 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
     private readonly Sample latest = new();
     private readonly LocalLlm llm = new();
     private readonly AiQuota quota = new();
+    private readonly HardwareInfo hardware = new();
     private readonly Media media = new();
     private readonly ApplicationsSource applications = new();
     private readonly UsbService usb;
@@ -175,6 +176,7 @@ internal sealed class HostRuntime : IHostContext, IPipeHandler, ITrayOwner, IDis
     public JsonNode? Applications() => applications.Snapshot();
     public JsonNode? Media() => media.Snapshot();
     public JsonNode? Llm() => llm.Snapshot();
+    public JsonNode? Hardware() => hardware.Snapshot();
     public void MediaAction(string action) => media.Action(action);
     public void LlmAction(string action) => llm.Action(action);
 

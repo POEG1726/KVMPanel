@@ -49,6 +49,7 @@ pub(super) struct Cards {
     applications: Sample,
     media: Sample,
     llm: Sample,
+    hardware: Sample,
     action: Option<PendingAction>,
     llm_action: Option<PendingAction>,
     next_id: u32,
@@ -61,7 +62,8 @@ impl Cards {
             "quotas":self.quotas.current(now, QUOTA_TTL),
             "applications":self.applications.current(now, ACTIVE_TTL),
             "media":self.media.current(now, MEDIA_TTL),
-            "llm":self.llm.current(now, ACTIVE_TTL)
+            "llm":self.llm.current(now, ACTIVE_TTL),
+            "hardware":self.hardware.current(now, QUOTA_TTL)
         })
     }
 
@@ -69,9 +71,12 @@ impl Cards {
         let data = request["data"]
             .as_object()
             .filter(|fields| {
-                fields
-                    .keys()
-                    .all(|key| matches!(key.as_str(), "quotas" | "applications" | "media" | "llm"))
+                fields.keys().all(|key| {
+                    matches!(
+                        key.as_str(),
+                        "quotas" | "applications" | "media" | "llm" | "hardware"
+                    )
+                })
             })
             .ok_or_else(|| ApiError::new(400, "invalid_dashboard_data"))?;
         let mut next = self.snapshot(now);
@@ -96,6 +101,7 @@ impl Cards {
                 "applications" => self.applications.update(&next[key], now),
                 "media" => self.media.update(&next[key], now),
                 "llm" => self.llm.update(&next[key], now),
+                "hardware" => self.hardware.update(&next[key], now),
                 _ => unreachable!(),
             }
         }
@@ -153,7 +159,11 @@ impl Cards {
         if self.media.current(now, MEDIA_TTL).is_null() {
             return Err(ApiError::new(409, "no_active_media"));
         }
-        if self.action.as_ref().is_some_and(|action| action.active(now)) {
+        if self
+            .action
+            .as_ref()
+            .is_some_and(|action| action.active(now))
+        {
             return Err(ApiError::new(409, "media_command_pending"));
         }
         self.action = Some(self.next_action(name, now));
@@ -171,6 +181,23 @@ impl Cards {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hardware_is_kept_with_the_quota_lifetime() {
+        let now = Instant::now();
+        let mut cards = Cards::default();
+        assert!(cards.snapshot(now)["hardware"].is_null());
+        let hardware = json!({"cpu":"Ryzen 9 9950X3D","gpu":"RTX 5090","memory":"DDR5-6000 2×32G",
+            "board":"B850M AORUS ELITE ICE","disks":["SSD 2T","990 EVO 4T"]});
+        cards
+            .publish(&json!({"data":{"hardware":hardware}}), now)
+            .unwrap();
+        let later = now + ACTIVE_TTL;
+        assert_eq!(cards.snapshot(later)["hardware"], hardware);
+        assert!(cards.snapshot(now + QUOTA_TTL)["hardware"].is_null());
+        let bad = json!({"data":{"hardware":{"cpu":"x"}}});
+        assert!(cards.publish(&bad, now).is_err());
+    }
 
     #[test]
     fn partial_samples_keep_same_track_cover_and_expire_independently() {
@@ -230,7 +257,9 @@ mod tests {
             "ttft_s":null,"slots_active":null,"slots_total":null,"queued":null,
             "context_tokens":null,"context_max":null,"decode_history":[],"can_start":true,
             "load_s":null,"next_model":null,"phase":null,"best_decode_tok_s":null,"slots":[],"experts":null});
-        cards.publish(&json!({"data":{"llm":offline}}), now).unwrap();
+        cards
+            .publish(&json!({"data":{"llm":offline}}), now)
+            .unwrap();
         assert_eq!(cards.snapshot(now)["llm"]["state"], "offline");
         let mut bad = llm.clone();
         bad["state"] = "Generating!".into();
@@ -274,6 +303,9 @@ mod tests {
         cards.publish(&json!({"data":{"llm":llm}}), now).unwrap();
         cards.queue_llm("load", now).unwrap();
         let later = now + ACTIVE_TTL;
-        assert_eq!(cards.publish(&json!({"data":{}}), later).unwrap(), json!({}));
+        assert_eq!(
+            cards.publish(&json!({"data":{}}), later).unwrap(),
+            json!({})
+        );
     }
 }

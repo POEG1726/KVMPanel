@@ -159,7 +159,7 @@ struct Runtime {
     human: watch::Sender<Interrupt>,
     last_human: Option<Instant>,
     used: BTreeMap<String, u64>,
-    active: Option<(Instant, String, String)>,
+    active: Option<Active>,
     active_calls: usize,
     used_dirty: bool,
     history_access: Option<Instant>,
@@ -216,14 +216,21 @@ impl Mcp {
     }
 
     pub(crate) fn activity(&self) -> Value {
+        let mut value = self.panel_activity();
+        value.as_object_mut().unwrap().remove("detail");
+        value
+    }
+
+    /// The panel's `mcp` message body: [`Self::activity`] plus a short summary of the call.
+    pub(crate) fn panel_activity(&self) -> Value {
         let runtime = self.runtime.lock().unwrap();
         runtime
             .active
             .as_ref()
-            .filter(|(at, _, _)| runtime.active_calls > 0 || at.elapsed() < ACTIVITY)
+            .filter(|active| runtime.active_calls > 0 || active.at.elapsed() < ACTIVITY)
             .map_or_else(
-                || json!({"active":false,"key_name":null,"tool":null}),
-                |(_, key, tool)| json!({"active":true,"key_name":key,"tool":tool}),
+                || json!({"active":false,"key_name":null,"tool":null,"detail":null}),
+                |a| json!({"active":true,"key_name":a.key,"tool":a.tool,"detail":a.detail}),
             )
     }
 
@@ -259,7 +266,7 @@ impl Mcp {
         })
     }
 
-    fn touch(&self, app: &App, key: &Key, tool: Option<&str>) {
+    fn touch(&self, app: &App, key: &Key, tool: Option<(&str, Option<String>)>) {
         let mut runtime = self.runtime.lock().unwrap();
         let now = Instant::now();
         runtime
@@ -267,8 +274,13 @@ impl Mcp {
             .insert(key.id.clone(), crate::console::now_ms());
         runtime.used_dirty = true;
         runtime.history_access = Some(now);
-        if let Some(tool) = tool {
-            runtime.active = Some((now, key.name.clone(), tool.into()));
+        if let Some((tool, detail)) = tool {
+            runtime.active = Some(Active {
+                at: now,
+                key: key.name.clone(),
+                tool: tool.into(),
+                detail,
+            });
             app.emit("mcp_activity");
             app.emit("status_changed");
         }
@@ -294,8 +306,8 @@ impl Mcp {
         runtime.stop = watch::channel(Interrupt::Running).0;
     }
 
-    fn active_call<'a>(&'a self, app: &App, key: &Key, tool: &str) -> ActiveCall<'a> {
-        self.touch(app, key, Some(tool));
+    fn active_call<'a>(&'a self, app: &App, key: &Key, tool: &str, args: &Value) -> ActiveCall<'a> {
+        self.touch(app, key, Some((tool, call_detail(tool, args))));
         self.runtime.lock().unwrap().active_calls += 1;
         ActiveCall(self)
     }
@@ -347,13 +359,101 @@ impl Mcp {
     }
 }
 
+struct Active {
+    at: Instant,
+    key: String,
+    tool: String,
+    detail: Option<String>,
+}
+
+/// One short line for the panel about what a call does, e.g. `Ctrl+Shift+Esc` or `click 42%, 31%`.
+/// Typed text is reported only by length, so passwords never show on the case screen.
+fn call_detail(tool: &str, args: &Value) -> Option<String> {
+    let pct = |v: &Value| v.as_f64().map(|v| (v * 100.0).round() as i64);
+    let at = |v: &Value| match (pct(&v["x"]), pct(&v["y"])) {
+        (Some(x), Some(y)) => format!(" {x}%, {y}%"),
+        _ => String::new(),
+    };
+    let text = match tool {
+        "type_text" => {
+            let n = args["text"].as_str()?.chars().count();
+            format!("{n} char{}", if n == 1 { "" } else { "s" })
+        }
+        "press_keys" => args["keys"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(key_label)
+            .collect::<Vec<_>>()
+            .join("+"),
+        "move_mouse" if args["mode"] == "relative" => format!(
+            "move {:+}, {:+}",
+            args["dx"].as_i64().unwrap_or(0),
+            args["dy"].as_i64().unwrap_or(0)
+        ),
+        "move_mouse" => format!("move{}", at(args)),
+        "click_mouse" => {
+            let button = args["button"].as_str().unwrap_or("left");
+            let clicks = args["clicks"].as_u64().unwrap_or(1);
+            let times = if clicks > 1 {
+                format!(" ×{clicks}")
+            } else {
+                String::new()
+            };
+            format!("{button} click{times}{}", at(args))
+        }
+        "drag_mouse" => format!("drag to{}", at(&args["to"])),
+        "scroll_mouse" => format!("scroll {:+}", args["dy"].as_i64()?),
+        "power" => args["action"].as_str()?.replace('_', " "),
+        "boot_watch" => format!("boot {}", args["start"].as_str().unwrap_or("watch")),
+        "enter_firmware" => args["target"].as_str()?.replace('_', " "),
+        "wake_on_lan" => args["name"].as_str().or(args["mac"].as_str())?.to_owned(),
+        "virtual_media" => match args["path"].as_str() {
+            Some(path) => format!(
+                "{} {}",
+                args["action"].as_str()?,
+                path.rsplit(['/', '\\']).next().unwrap_or(path)
+            ),
+            None => args["action"].as_str()?.to_owned(),
+        },
+        "host_drop_file" => args["name"].as_str()?.to_owned(),
+        "share" => args["action"].as_str()?.to_owned(),
+        _ => return None,
+    };
+    let mut text: String = text.chars().take(64).collect();
+    text.truncate(text.trim_end().len());
+    (!text.is_empty()).then_some(text)
+}
+
+/// `ControlLeft` → `Ctrl`, `KeyA` → `A`, `Digit1` → `1`, `ArrowUp` → `Up`.
+fn key_label(code: &str) -> String {
+    let side = code
+        .strip_suffix("Left")
+        .or_else(|| code.strip_suffix("Right"))
+        .filter(|base| matches!(*base, "Control" | "Shift" | "Alt" | "Meta"))
+        .unwrap_or(code);
+    match side {
+        "Control" => "Ctrl".into(),
+        "Meta" => "Win".into(),
+        "Escape" => "Esc".into(),
+        "Delete" => "Del".into(),
+        "Backspace" => "Bksp".into(),
+        _ => side
+            .strip_prefix("Key")
+            .or_else(|| side.strip_prefix("Digit"))
+            .or_else(|| side.strip_prefix("Arrow"))
+            .unwrap_or(side)
+            .into(),
+    }
+}
+
 struct ActiveCall<'a>(&'a Mcp);
 impl Drop for ActiveCall<'_> {
     fn drop(&mut self) {
         let mut runtime = self.0.runtime.lock().unwrap();
         runtime.active_calls -= 1;
-        if let Some((at, _, _)) = &mut runtime.active {
-            *at = Instant::now();
+        if let Some(active) = &mut runtime.active {
+            active.at = Instant::now();
         }
     }
 }
@@ -817,7 +917,7 @@ async fn rpc(
                 ("virtual_media", Some("list" | "status")) | ("share", Some("status")) => false,
                 _ => matches!(scope, "input" | "power" | "media"),
             };
-            let _activity = mutating.then(|| app.mcp.active_call(&app, &key, name));
+            let _activity = mutating.then(|| app.mcp.active_call(&app, &key, name, &args));
             let out = operations::call(&app, &key, name, &args).await;
             let result = out.as_ref().map_or_else(
                 |e| e.code.as_str(),
@@ -954,7 +1054,7 @@ async fn rest_hid(
     let permit = app.mcp.permit(&app, true)?;
     let _guard = app.mcp.input.lock().await;
     permit.check()?;
-    let _activity = app.mcp.active_call(&app, &key, "rest_hid");
+    let _activity = app.mcp.active_call(&app, &key, "rest_hid", &Value::Null);
     let started = Instant::now();
     if body["t"] == "ping" || validate("ClientMessage", &body).is_err() {
         return Err(ApiError::new(400, "bad_message"));
@@ -1186,6 +1286,61 @@ pub(crate) async fn background(app: App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_detail_summarises_without_typed_text() {
+        let d = |tool, args| call_detail(tool, &args);
+        assert_eq!(
+            d(
+                "press_keys",
+                json!({"keys":["ControlLeft","ShiftRight","Escape"]})
+            )
+            .as_deref(),
+            Some("Ctrl+Shift+Esc")
+        );
+        assert_eq!(
+            d("press_keys", json!({"keys":["MetaLeft","KeyR"]})).as_deref(),
+            Some("Win+R")
+        );
+        assert_eq!(
+            d("type_text", json!({"text":"hunter2"})).as_deref(),
+            Some("7 chars")
+        );
+        assert_eq!(
+            d("click_mouse", json!({"clicks":2,"x":0.421,"y":0.31})).as_deref(),
+            Some("left click ×2 42%, 31%")
+        );
+        assert_eq!(
+            d("move_mouse", json!({"mode":"relative","dx":12,"dy":-4})).as_deref(),
+            Some("move +12, -4")
+        );
+        assert_eq!(
+            d("scroll_mouse", json!({"dy":-3})).as_deref(),
+            Some("scroll -3")
+        );
+        assert_eq!(
+            d("power", json!({"action":"force_off"})).as_deref(),
+            Some("force off")
+        );
+        assert_eq!(
+            d(
+                "virtual_media",
+                json!({"action":"mount","path":"isos/debian.iso"})
+            )
+            .as_deref(),
+            Some("mount debian.iso")
+        );
+        let long = format!("{}.iso", "a".repeat(100));
+        assert_eq!(
+            d("host_drop_file", json!({"name":long}))
+                .unwrap()
+                .chars()
+                .count(),
+            64
+        );
+        assert_eq!(d("screenshot", json!({})), None);
+        assert_eq!(d("rest_hid", Value::Null), None);
+    }
 
     #[test]
     fn confirmations_bind_key_parameters_and_board_state_and_expire() {
