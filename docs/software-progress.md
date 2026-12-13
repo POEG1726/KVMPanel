@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **上位机界面改英文、概览单列、USB 免登录**。2026-12-12（`3882ef0`，合并 `f7188b3`）。界面、托盘和通知改英文；概览改为单列通栏卡片；下拉框和列表项显式用箭头光标（I 形光标在 demo 里没复现，修复属预防，待实机确认）；删掉 KVM 采集显示器设置，固定按主显示器换算坐标，旧设置值忽略；USB 伴随通道不再需要账号：kvmd 删掉 `auth.login`、`auth.password`，`usb.companion` 开着时直接处理配置、USB 切换和升级，HTTP 登录和权限不变，升级仍用一次性凭证。旧上位机连新板端会失败，新上位机遇到旧板端提示先升级板端。已验证：上位机 312 项、no-incremental 构建 0 警告，kvmd 全量（仅既有 `mcp::image` 失败），demo 截图。实板 USB 未测。
+
 - **机箱按键改作上、下、确认（kvmd、契约、网页、上位机）**。2026-12-12。`keys.rs` 在确认键态上加手势层：▲▼ 导航（60 ms 合键窗口、400/120 ms 连发），确认松开时分确认和返回（700 ms，先发 `back_hint`），按住确认加 ▲▼ 调亮度（10–100，每档 10），▲+▼ 短按执行 `keys.chord_tap`（默认开关屏幕），按满 2 s 执行 `keys.chord_hold`（默认只做 MCP 急停）并推送 `chord` 进度；息屏时第一次按键只唤醒，按住 ▲+▼ 例外。配置 `function_key` 改为 `keys`，旧配置的 `long` 为急停或暂停 KVM 时迁到 `chord_hold`。panel socket 新增 `key` 消息，mock、网页「机箱按键」页和上位机设置已跟进。已验证：kvmd 全量（仅既有 `mcp::image` 因 WSL 缺 libturbojpeg 失败）含 12 项按键单测和迁移测试、`keys_sim.py` 两轮模拟、mock 99、网页 197 及类型检查、上位机 313。实板手感（合键窗口、连发间隔）未测；副屏部分见 TODO。 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)
 
 - **STC8 与 T113 系统心跳（固件 1.4，离线）**。`kvmpanel-stc-heartbeat.service` 每 1 s 发心跳，STC 满 10 s 没收到就断电重启，不写 Flash。关机、重启、ISP 和停止服务前都会解除。STC 停止应答时，T113 拉高 UPDATE_HOLD，等 STC 看门狗复位（1.4 起约 6.83 s）并重新接管后释放。`restart` 在 HOLD 保持下复位 STC，T113 不断电；`--power-cycle` 是断电式后备。回复中带本次上电原因。STC8G1K08A 没有温度传感器，板温先用 T113 每 1 s 读的 THS。已验证：SDCC 构建（6582 B）、状态机主机测试，以及伪终端下的服务收发、STC 失联时的 HOLD 接管与释放、两种重启、锁共享、SIGTERM 解除和 ARM 交叉编译。实板和 Debian 镜像都没测（见 In Progress 的 STC8 项）。 [系统心跳](../software/firmware/stc8/README.md#系统心跳与互相重启)
@@ -96,8 +98,6 @@
 - **上位机 C# 重写**（2026-12-08）。Windows 上位机从 C 换成 C#/.NET 10：`KVMPanel.Host.exe`（托盘、采样、USB、命名管道 `kvmpanel-host-v1`）和 `KVMPanel.App.exe`（WinUI 3 侧边栏单窗口，Fantec 风格）。旧 `software/app/pc-telemetry/` 已删，源码留在 Git 历史。互斥量、窗口类和注册表值沿用旧版。已验证（本机）：`dotnet test` 307 项通过；两种 BCLK 配置构建 0 警告；AOT 发布 Host 8.5 MB、App 8.7 MB；`--once` 与旧 exe 对照 333 项指标 id、标签、顺序一致；管道探针 6 个回复和 status 事件；App 连 Host 显示实时数据；第二次启动 72 ms 退出；`app.quit` 正常退出。未验证：实板 USB（卡片、RPC、升级）、真实 BCLK 写入、需管理员的传感器。 [上位机说明](../software/app/host/README.md) · [重写设计](superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)
 
 ## In Progress
-
-- **上位机界面改英文、概览单列、USB 免登录**。2026-12-12 交给子代理（`.worktrees/host-ui`，`feat/host-ui`）：界面文案改英文；概览改单列卡片；修 Basalt 模型下拉框的 I 形光标；KVM 采集显示器按 EDID 名称自动识别板子那路 HDMI，单显示器或识别成功时不显示选择框；USB 伴随通道调用不再需要账号登录（kvmd 和上位机两侧）。待复跑验收后提交。
 
 - **副屏原型按 E2 设计稿补齐（LVGL 与 Qt 6），封面和应用列表放宽**。2026-12-12 起。设计稿 `build/dashboard-design/pages.html` 和共用实现说明 `IMPLEMENT.md`（都不提交）覆盖横竖屏全部页面：Home、AI（Slot 多于 4 个时的排序和紧凑模式）、Apps、Media（256 px 封面、本地 Recently played）、Settings、PC 离线页（按电源灯、HDMI、USB、上位机四步判断开机，不只看电源灯）、Dock 内的 MCP 提示、息屏。三个代理并行：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），协议改为 main 的 panel socket；后端已合并（`434b30c`）：kvmd 改为 poll 等待 HID 报告（原来 8 ms 轮询，约 5.5 KB/s），请求上限 48 KiB，封面改为最大 256 px、24 KiB 的 JPEG，应用列表 24 行，主线 LVGL 加 JPEG 解码；kvmd 132 项（仅既有 libturbojpeg 失败）、上位机 313 项通过，实板吞吐待测。LVGL 原型已提交在 `feat/panel-lvgl-e2`（`31f6f79`，未合入 main）：横竖屏全部页面和状态 28 张截图，构建 0 警告，PC headless 30 FPS 上限时进程 CPU 5–6%；触控和按键未在窗口里点过，板上 CPU 未测，和设计的差异记在该分支 `prototypes/lvgl/NOTES.md`。Qt 待代理完成后审查、构建、截图对照，分别提交。
 

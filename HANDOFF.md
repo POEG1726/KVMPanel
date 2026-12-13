@@ -7,7 +7,8 @@
 核对日期 2026-12-12。
 
 - 机箱按键已合入 main（`00bcc84`，合并 `f244274`）：kvmd 手势层、配置 `function_key` 改为 `keys` 并迁移、panel socket `key` 消息、mock、网页「机箱按键」页、上位机设置。已验证：kvmd 全量（仅既有 `mcp::image` 因 WSL 缺 libturbojpeg 失败）、`keys_sim.py`、mock 99、网页 197、上位机 313。实板手感未测，副屏部分待 E2 原型合并。设计见 `docs/superpowers/specs/2026-12-12-case-keys-design.md`。
-- 上位机调整进行中：子代理在 `.worktrees/host-ui`（`feat/host-ui`，从 `f244274`）做界面改英文、概览改为单列卡片、Basalt 模型下拉框光标变 I 形、KVM 采集显示器按 EDID 名称自动识别板子那路 HDMI（单显示器或识别成功时不再给选择框）、USB 伴随通道免账号登录（kvmd 和上位机两侧）。不提交，完成后由主代理复跑验收再提交。
+- 上位机调整已合入 main（`3882ef0`，合并 `f7188b3`）：英文界面、概览单列、下拉框箭头光标（预防性修复，待实机确认）、删掉采集显示器设置（固定主显示器）、USB 伴随通道免登录（kvmd 删 `auth.login`/`auth.password`，HTTP 不变）。上位机 312 项、kvmd 全量通过（仅既有 libturbojpeg 失败）。
+- 下一步：协议加三个字段，副屏原型已按这三个字段做：伴随消息 `hardware`（CPU、GPU、内存、主板、硬盘名）、额度项 `plan`（套餐名）、`mcp` 消息 `detail`（AI 正在做的动作）。要改契约、kvmd、上位机。
 - 上位机原有遗留：实板 USB（卡片发布、板端 RPC、Download/COMM 升级）、真实 BCLK 写入（默认不编译）、需管理员的传感器未在实机验证。
 - 接手入口：`.worktrees/host-ui` 的 `git status`；[上位机说明](software/app/host/README.md)；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
 
