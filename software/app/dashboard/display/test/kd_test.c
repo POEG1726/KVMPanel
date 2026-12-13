@@ -121,6 +121,28 @@ static void test_region(void)
     for(int i = 0; i < g.n; i++)
         if(g.r[i].x + g.r[i].w > x2) x2 = g.r[i].x + g.r[i].w;
     CHECK(x2 == (KD_REGION_MAX + 2) * 20 + 5, "bounded region still covers everything");
+
+    /* a page changing in many small places (Home: values and sparklines in 4 columns): past the limit
+     * the list merges neighbours, never collapsing into one box over the page */
+    g.n = 0;
+    kd_rect in[100];
+    for(int i = 0; i < 100; i++) {
+        in[i] = (kd_rect){60 + (i % 4) * 470, 40 + (i / 4) * 40, 120, 18};
+        kd_region_add(&g, in[i]);
+    }
+    int64_t total = 0;
+    for(int i = 0; i < g.n; i++) total += (int64_t)g.r[i].w * g.r[i].h;
+    int covered = 0;
+    for(int i = 0; i < 100; i++)
+        for(int k = 0; k < g.n; k++)
+            if(in[i].x >= g.r[k].x && in[i].y >= g.r[k].y && in[i].x + in[i].w <= g.r[k].x + g.r[k].w &&
+               in[i].y + in[i].h <= g.r[k].y + g.r[k].h) {
+                covered++;
+                break;
+            }
+    CHECK(covered == 100, "every scattered rectangle is covered (%d)", covered);
+    CHECK(g.n <= KD_REGION_MAX && total < 1920 * 1080 / 5, "scattered damage stays small: %d rects, %.1f%% of the screen",
+          g.n, total * 100.0 / (1920 * 1080));
 }
 
 static void test_background(void)

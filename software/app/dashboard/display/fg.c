@@ -1,6 +1,8 @@
 /* Foreground: damage regions, the UI-to-panel mapping and the copy (or rotation) of canvas damage into
  * a panel buffer. KD_ROT_90 turns the UI clockwise: UI (x, y) shows at panel (PW - 1 - y, x). */
 #include "kd_priv.h"
+#include <stdint.h>
+#include <string.h>
 
 static int imin(int a, int b) { return a < b ? a : b; }
 static int imax(int a, int b) { return a > b ? a : b; }
@@ -17,8 +19,12 @@ static kd_rect join(kd_rect a, kd_rect b)
     return (kd_rect){x1, y1, x2 - x1, y2 - y1};
 }
 
-/* Keeps at most KD_REGION_MAX rectangles: touching ones are merged, and a full list collapses into its
- * bounding box. Copying a little more than changed is cheap; tracking exact shapes is not worth it. */
+static int64_t area(kd_rect r) { return (int64_t)r.w * r.h; }
+
+/* Keeps at most KD_REGION_MAX rectangles: touching ones are merged; when the list is full, the two
+ * (the new one included) whose bounding box adds the least area are merged. A page that changes in
+ * many small places (Home's values and sparklines: 60+ areas a second) stays close to what changed
+ * instead of collapsing into one box over the whole page. */
 void kd_region_add(kd_region * g, kd_rect r)
 {
     if(r.w <= 0 || r.h <= 0) return;
@@ -30,11 +36,27 @@ void kd_region_add(kd_region * g, kd_rect r)
         }
         else i++;
     }
-    if(g->n == KD_REGION_MAX) {
-        for(int i = 0; i < g->n; i++) r = join(r, g->r[i]);
-        g->n = 0;
+    if(g->n < KD_REGION_MAX) {
+        g->r[g->n++] = r;
+        return;
     }
-    g->r[g->n++] = r;
+    kd_rect c[KD_REGION_MAX + 1];
+    memcpy(c, g->r, sizeof g->r);
+    c[KD_REGION_MAX] = r;
+    int bi = 0, bj = 1;
+    int64_t best = INT64_MAX;
+    for(int i = 0; i <= KD_REGION_MAX; i++)
+        for(int j = i + 1; j <= KD_REGION_MAX; j++) {
+            const int64_t extra = area(join(c[i], c[j])) - area(c[i]) - area(c[j]);
+            if(extra < best) best = extra, bi = i, bj = j;
+        }
+    /* keep the others (compacting in place: the write index never passes the read index), then add
+     * the merged box, which may touch others now */
+    const kd_rect m = join(c[bi], c[bj]);
+    g->n = 0;
+    for(int k = 0; k <= KD_REGION_MAX; k++)
+        if(k != bi && k != bj) g->r[g->n++] = c[k];
+    kd_region_add(g, m);
 }
 
 void kd_ui_to_panel_pt(const kd_display * d, float ux, float uy, float * px, float * py)

@@ -9,7 +9,7 @@
 #define KD_DS 8          /* background samples are KD_DS x KD_DS screen pixels; -DKD_DS=16 quarters the work */
 #endif
 #define KD_GLASS_MAX 32
-#define KD_REGION_MAX 16
+#define KD_REGION_MAX 64
 
 typedef struct {
     uint32_t * px;       /* CPU mapping */
