@@ -5,10 +5,12 @@
         [--screens build/dashboard-design/shots] [--size 2400x1500] [--cpu]
 
 Input is the viewer GLB from build.py (node names "group|label", millimetres). The scene is scaled
-to metres so lights and depth of field behave physically. Cycles renders on the GPU through OptiX
-when there is one; --cpu uses every core instead.
+to metres so lights and depth of field behave physically. Colours follow viewer.html (its PAINT
+table and partColor rules). Cycles renders on the GPU through OptiX when there is one; --cpu uses
+every core instead.
 """
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -109,27 +111,56 @@ def screen_plane(image, opening):
     return plane
 
 
-def assign(obj, mats):
+def srgb(hexcode):
+    """'#rrggbb' to linear RGB, as Blender's base colour expects."""
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return tuple(lin(int(hexcode[i:i + 2], 16) / 255) for i in (1, 3, 5))
+
+
+def viewer_paint():
+    """Printed-part colours from viewer.html's PAINT table, so renders follow the viewer's defaults."""
+    html = (ROOT / 'hardware/enclosure/viewer.html').read_text(encoding='utf-8')
+    return dict(re.findall(r"\{k:'(\w+)', n:'[^']*', c:'(#[0-9a-fA-F]{6})', hit:", html))
+
+
+def part_colour(group, label, paint):
+    """(hex, metallic, roughness), mirroring partColor() in viewer.html."""
+    if group == 'screws':
+        return '#a9aeb4', 0.9, 0.3
+    if label.startswith('HOUSING'):
+        return '#1c1c1e', 0.0, 0.6
+    if label.startswith('CABLE'):
+        return '#3d6fd1', 0.0, 0.55
+    if label.startswith('cover_rim'):
+        return paint['rim'], 0.0, 0.6
+    if label.startswith(('MainPCB', 'AuxPCB')):
+        return '#1d6b45', 0.1, 0.6
+    if re.match(r'(RJ45|HDMI|USB|TF|MIC)', label):
+        return '#b9bec6', 0.85, 0.35
+    if label.startswith('CONN'):
+        return '#e3d6b6', 0.0, 0.6
+    if label.startswith('SW'):
+        return '#4a4d52', 0.3, 0.5
+    if re.match(r'[RC]\d{4}', label):
+        return '#b49c6c', 0.1, 0.6
+    if group in ('main', 'aux'):
+        return '#26282b', 0.2, 0.6
+    if group == 'screen':
+        return '#141a26', 0.4, 0.2
+    key = {'cover': 'panel'}.get(group, group)
+    return paint.get(key, '#f1f1ee'), 0.0, 0.6
+
+
+def assign(obj, paint, cache):
     group, _, label = obj.name.partition('|')
-    up = label.upper()
-    if group in ('shell', 'bezel', 'spacer') or obj.name.startswith('cover|cover_rim'):
-        m = mats['white']
-    elif group == 'cover':
-        m = mats['panel']
-    elif group == 'caps':
-        m = mats['cap']
-    elif group == 'screws':
-        m = mats['steel']
-    elif group == 'screen':
-        m = mats['glass']
-    elif 'PCB' in up:
-        m = mats['pcb']
-    elif any(k in up for k in ('HDMI', 'USB', 'RJ45', 'TF', 'SD', 'TYPE-C', 'TYPEC', 'SHIELD', 'HEAT')):
-        m = mats['nickel']
-    else:
-        m = mats['epoxy']
+    spec = part_colour(group, label, paint)
+    if spec not in cache:
+        hexcode, metal, rough = spec
+        cache[spec] = material(f'{hexcode}_{metal}_{rough}', srgb(hexcode), rough, metal,
+                               coat=1.0 if group == 'screen' else 0.0)
     obj.data.materials.clear()
-    obj.data.materials.append(m)
+    obj.data.materials.append(cache[spec])
 
 
 def studio():
@@ -178,9 +209,7 @@ def camera(view):
     cam.location = CENTRE + Vector(loc)
     cam.rotation_euler = (CENTRE - cam.location).to_track_quat('-Z', 'Y').to_euler()
     cam.data.lens = lens
-    cam.data.dof.use_dof = True
-    cam.data.dof.focus_distance = (CENTRE - cam.location).length
-    cam.data.dof.aperture_fstop = 8.0
+    cam.data.dof.use_dof = False  # keep the whole case sharp
 
 
 def main():
@@ -196,18 +225,10 @@ def main():
         if ob.parent is None and ob is not root:
             ob.parent = root
 
-    mats = {
-        'white': material('petg_white', (0.82, 0.82, 0.80), 0.42),
-        'panel': material('petg_grey', (0.055, 0.058, 0.064), 0.5),
-        'cap': material('cap_grey', (0.09, 0.095, 0.10), 0.45),
-        'steel': material('steel', (0.75, 0.75, 0.76), 0.3, 1.0),
-        'glass': material('glass_black', (0.01, 0.01, 0.012), 0.05, coat=1.0),
-        'pcb': material('soldermask', (0.02, 0.10, 0.06), 0.35, coat=0.3),
-        'nickel': material('nickel', (0.78, 0.77, 0.74), 0.25, 1.0),
-        'epoxy': material('epoxy', (0.025, 0.025, 0.027), 0.45),
-    }
+    paint, cache = viewer_paint(), {}
+    print('PAINT', paint)
     for ob in parts:
-        assign(ob, mats)
+        assign(ob, paint, cache)
         for poly in ob.data.polygons:
             poly.use_smooth = False
     studio()
@@ -216,8 +237,8 @@ def main():
     scene.render.engine = 'CYCLES'
     scene.render.resolution_x, scene.render.resolution_y = w, h
     scene.render.film_transparent = False
-    scene.view_settings.view_transform = 'AgX'
-    scene.view_settings.look = 'AgX - Medium High Contrast'
+    # PBR Neutral keeps base colours close to their sRGB values, so the parts match the viewer.
+    scene.view_settings.view_transform = 'Khronos PBR Neutral'
     cy = scene.cycles
     cy.samples = int(o['samples'])
     cy.use_denoising = True
