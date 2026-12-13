@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+/*
+ * Display stack on the vendor disp2 driver (patch 0016): DE2, TCON LCD0,
+ * MIPI DSI and the TD4322 panel are driven by one "allwinner,sunxi-disp"
+ * node. The mainline sun4i-drm nodes that cover the same blocks are
+ * disabled so their drivers stay off the shared clocks and resets.
+ */
 #include <dt-bindings/gpio/gpio.h>
 
 / {
@@ -19,24 +25,163 @@
 	};
 };
 
-&dsi {
-	#address-cells = <1>;
-	#size-cells = <0>;
+&{/soc} {
+	disp: disp@5000000 {
+		compatible = "allwinner,sunxi-disp";
+		/* de, display top, tcon-lcd0, tcon-tv, dsi + d-phy */
+		reg = <0x05000000 0x3fffff>,
+		      <0x05460000 0xfff>,
+		      <0x05461000 0xfff>,
+		      <0x05470000 0xfff>,
+		      <0x05450000 0x1fff>;
+		interrupts = <SOC_PERIPHERAL_IRQ(90) IRQ_TYPE_LEVEL_HIGH>,
+			     <SOC_PERIPHERAL_IRQ(91) IRQ_TYPE_LEVEL_HIGH>,
+			     <SOC_PERIPHERAL_IRQ(92) IRQ_TYPE_LEVEL_HIGH>;
+		/* T113 has one DE with two mixers; disp2 counts it twice. */
+		clocks = <&ccu CLK_DE>, <&ccu CLK_DE>,
+			 <&ccu CLK_BUS_DE>, <&ccu CLK_BUS_DE>,
+			 <&ccu CLK_BUS_DPSS_TOP>, <&ccu CLK_BUS_DPSS_TOP>,
+			 <&ccu CLK_MIPI_DSI>, <&ccu CLK_BUS_MIPI_DSI>,
+			 <&ccu CLK_TCON_LCD0>, <&ccu CLK_TCON_TV>,
+			 <&ccu CLK_BUS_TCON_LCD0>, <&ccu CLK_BUS_TCON_TV>;
+		clock-names = "clk_de0", "clk_de1",
+			      "clk_bus_de0", "clk_bus_de1",
+			      "clk_bus_dpss_top0", "clk_bus_dpss_top1",
+			      "clk_mipi_dsi0", "clk_bus_mipi_dsi0",
+			      "clk_tcon0", "clk_tcon1",
+			      "clk_bus_tcon0", "clk_bus_tcon1";
+		resets = <&ccu RST_BUS_DE>, <&ccu RST_BUS_DE>,
+			 <&ccu RST_BUS_DPSS_TOP>, <&ccu RST_BUS_DPSS_TOP>,
+			 <&ccu RST_BUS_MIPI_DSI>,
+			 <&ccu RST_BUS_TCON_LCD0>, <&ccu RST_BUS_TCON_TV>,
+			 <&ccu RST_BUS_LVDS0>;
+		reset-names = "rst_bus_de0", "rst_bus_de1",
+			      "rst_bus_dpss_top0", "rst_bus_dpss_top1",
+			      "rst_bus_mipi_dsi0",
+			      "rst_bus_tcon0", "rst_bus_tcon1",
+			      "rst_bus_lvds0";
+		assigned-clocks = <&ccu CLK_DE>, <&ccu CLK_MIPI_DSI>,
+				  <&ccu CLK_TCON_LCD0>, <&ccu CLK_TCON_TV>;
+		assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_2X>,
+					 <&ccu CLK_PLL_PERIPH0>,
+					 <&ccu CLK_PLL_VIDEO0_4X>,
+					 <&ccu CLK_PLL_VIDEO1_4X>;
+		assigned-clock-rates = <300000000>, <150000000>, <0>, <0>;
+		iommus = <&iommu 2>;
 
-	panel@0 {
-		compatible = "synaptics,td4322";
-		reg = <0>;
-		vddi-supply = <&reg_1v8>;
+		/* lcd_power names in lcd0 resolve to these supplies */
 		vci-supply = <&reg_3v3_main>;
-		/*
-		 * 2026-12-09 netlist: MIPI1.13 (DISP_RST) reaches PD19 and
-		 * MIPI1.15 (DISP_TE) reaches PD14. The DSI host requests TE as a
-		 * PD-bank GPIO interrupt, rising edge when active high. Confirm
-		 * reset width and TE polarity on the panel before enabling.
-		 * PD12 and PD13 share the SGM3851A controls with MIPI1.
-		 */
-		reset-gpios = <&pio 3 19 GPIO_ACTIVE_LOW>;
-		te-gpios = <&pio 3 14 GPIO_ACTIVE_HIGH>;
-		status = "disabled";
+		vddi-supply = <&reg_1v8>;
+		vcc-dsi-supply = <&reg_1v8>;
+
+		boot_disp = <0>;
+		fb_base = <0>;
+		disp_init_enable = <1>;
+		disp_mode = <0>;		/* screen0 <-> fb0 */
+		screen0_output_type = <1>;	/* LCD */
+		screen0_output_mode = <4>;
+		screen1_output_type = <0>;
+		fb0_format = <0>;		/* ARGB8888 */
+		fb0_width = <1080>;
+		fb0_height = <1920>;
+		chn_cfg_mode = <1>;
 	};
+
+	lcd0: lcd0@5461000 {
+		compatible = "allwinner,sunxi-lcd0";
+		reg = <0x05461000 0xfff>;
+		pinctrl-names = "active", "sleep";
+		pinctrl-0 = <&dsi_4lane_pins>;
+		pinctrl-1 = <&dsi_4lane_sleep_pins>;
+
+		/*
+		 * Same gate as the old drm panel node: set lcd_used to 1 once
+		 * the panel model, VCI/VDDI, reset width and TE polarity are
+		 * confirmed on the board.
+		 */
+		lcd_used = <0>;
+		lcd_driver_name = "td4322";
+		lcd_backlight = <184>;
+
+		lcd_if = <4>;			/* DSI */
+		lcd_x = <1080>;
+		lcd_y = <1920>;
+		lcd_width = <68>;
+		lcd_height = <121>;
+		/* 140.64 MHz in the supplier profile; disp2 takes whole MHz */
+		lcd_dclk_freq = <141>;
+		/* ht 1302 / vt 1957; hbp and vbp include the sync width */
+		lcd_ht = <1302>;
+		lcd_hbp = <82>;
+		lcd_hspw = <12>;
+		lcd_vt = <1957>;
+		lcd_vbp = <21>;
+		lcd_vspw = <5>;
+
+		lcd_dsi_if = <1>;		/* command mode */
+		lcd_dsi_lane = <4>;
+		lcd_dsi_format = <0>;		/* RGB888 */
+		lcd_dsi_eotp = <0>;
+		/*
+		 * TE reaches PD14, not the TCON io0 pin, so frames start from
+		 * its GPIO interrupt (3 = LCD_TE_GPIO). Active high = rising
+		 * edge; confirm polarity on the panel.
+		 */
+		lcd_dsi_te = <3>;
+		lcd_te_gpio = <&pio 3 14 GPIO_ACTIVE_HIGH>;
+		lcd_frm = <0>;
+		lcd_gamma_en = <0>;
+		lcd_cmap_en = <0>;
+		lcd_pwm_used = <0>;
+
+		lcd_power = "vci";
+		lcd_power1 = "vddi";
+		lcd_pin_power = "vcc-dsi";
+		/* MIPI1.13 DISP_RST -> PD19 */
+		lcd_gpio_0 = <&pio 3 19 GPIO_ACTIVE_LOW>;
+	};
+};
+
+&pio {
+	/* VCC-PD receives 1.8 V through the STC circuit's Q10. */
+	vcc-pd-supply = <&reg_1v8>;
+
+	dsi_4lane_sleep_pins: dsi-4lane-sleep-pins {
+		pins = "PD0", "PD1", "PD2", "PD3", "PD4", "PD5",
+		       "PD6", "PD7", "PD8", "PD9";
+		function = "gpio_in";
+	};
+};
+
+/* Blocks now owned by disp2. */
+&display_clocks {
+	status = "disabled";
+};
+
+&mixer0 {
+	status = "disabled";
+};
+
+&mixer1 {
+	status = "disabled";
+};
+
+&tcon_top {
+	status = "disabled";
+};
+
+&tcon_lcd0 {
+	status = "disabled";
+};
+
+&tcon_tv0 {
+	status = "disabled";
+};
+
+&dsi {
+	status = "disabled";
+};
+
+&dphy {
+	status = "disabled";
 };

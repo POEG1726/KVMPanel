@@ -17,13 +17,17 @@ Changes against the source:
   global g2d_open clash with exynos), unused g2d_open/g2d_release
   exports dropped, MODULE_IMPORT_NS("DMA_BUF") added for modular builds.
 - LBC V-flip check used the 0xf00 mask and could never match; use 0xf000.
+- dma-buf import uses the _unlocked map/unmap calls (6.18 requires the
+  reservation lock otherwise), rejects buffers that are not one range in
+  DMA space, and raises the device's max segment size so the IOMMU maps
+  a system-heap buffer as one segment.
 - Makefile reduced to the RCQ backend.
 - New DT binding media/allwinner,sunxi-g2d.yaml.
 
 The vendor /dev/g2d ABI stays behind SUNXI_G2D_LEGACY_API (off).
 Depends on patch 0009 for the D1/T113 IOMMU.
 
- 43 files changed, 9316 insertions(+)
+ 43 files changed, 9344 insertions(+)
 
 diff --git a/Documentation/devicetree/bindings/media/allwinner,sunxi-g2d.yaml b/Documentation/devicetree/bindings/media/allwinner,sunxi-g2d.yaml
 new file mode 100644
@@ -229,10 +233,10 @@ index 000000000..a53c8a591
 +endif
 diff --git a/drivers/char/sunxi_g2d/g2d_rcq/g2d.c b/drivers/char/sunxi_g2d/g2d_rcq/g2d.c
 new file mode 100644
-index 000000000..95d0a15e9
+index 000000000..e06564174
 --- /dev/null
 +++ b/drivers/char/sunxi_g2d/g2d_rcq/g2d.c
-@@ -0,0 +1,1262 @@
+@@ -0,0 +1,1290 @@
 +/*
 + * g2d_rcq/g2d_driver/g2d.c
 + *
@@ -390,6 +394,25 @@ index 000000000..95d0a15e9
 +	}
 +}
 +
++/*
++ * G2D takes one base address per plane, so an imported buffer must
++ * be a single range in its DMA address space (one IOVA range behind the
++ * IOMMU, physically contiguous without it).
++ */
++static bool g2d_sgt_contiguous(struct sg_table *sgt)
++{
++	struct scatterlist *sg;
++	dma_addr_t next = 0;
++	int i;
++
++	for_each_sgtable_dma_sg(sgt, sg, i) {
++		if (i && sg_dma_address(sg) != next)
++			return false;
++		next = sg_dma_address(sg) + sg_dma_len(sg);
++	}
++	return true;
++}
++
 +int g2d_dma_map(int fd, struct dmabuf_item *item)
 +{
 +	struct dma_buf *dmabuf;
@@ -413,9 +436,15 @@ index 000000000..95d0a15e9
 +		goto err_buf_put;
 +	}
 +	/* G2D reads source buffers and writes destination buffers. */
-+	sgt = dma_buf_map_attachment(attachment, DMA_BIDIRECTIONAL);
++	sgt = dma_buf_map_attachment_unlocked(attachment, DMA_BIDIRECTIONAL);
 +	if (IS_ERR_OR_NULL(sgt)) {
 +		pr_err("[G2D]dma_buf_map_attachment failed\n");
++		goto err_buf_detach;
++	}
++	if (!g2d_sgt_contiguous(sgt)) {
++		pr_err("[G2D]dma-buf fd=%d is not contiguous in DMA space\n", fd);
++		dma_buf_unmap_attachment_unlocked(attachment, sgt,
++						  DMA_BIDIRECTIONAL);
 +		goto err_buf_detach;
 +	}
 +
@@ -437,7 +466,8 @@ index 000000000..95d0a15e9
 +
 +void g2d_dma_unmap(struct dmabuf_item *item)
 +{
-+	dma_buf_unmap_attachment(item->attachment, item->sgt, DMA_BIDIRECTIONAL);
++	dma_buf_unmap_attachment_unlocked(item->attachment, item->sgt,
++					  DMA_BIDIRECTIONAL);
 +	dma_buf_detach(item->buf, item->attachment);
 +	dma_buf_put(item->buf);
 +}
@@ -1298,6 +1328,8 @@ index 000000000..95d0a15e9
 +	dmabuf_dev = &pdev->dev;
 +	dmabuf_dev->dma_mask = &sunxi_g2d_dma_mask;
 +	dmabuf_dev->coherent_dma_mask = DMA_BIT_MASK(32);
++	/* Let the IOMMU map an imported dma-buf as one segment. */
++	dma_set_max_seg_size(dmabuf_dev, UINT_MAX);
 +	platform_set_drvdata(pdev, info);
 +
 +	info->io = of_iomap(pdev->dev.of_node, 0);

@@ -1,3 +1,19 @@
+# CONFIG_DRM_SUN4I is not set
+CONFIG_FB=y
+CONFIG_FB_DEVICE=y
+CONFIG_AW_DISP2=y
+CONFIG_AW_DISP2_SUPPORT_SMBL=y
+CONFIG_AW_DISP2_SUPPORT_ENAHNCE=y
+CONFIG_AW_DISP2_PQ=y
+CONFIG_LCD_SUPPORT_TD4322=y
 CONFIG_BACKLIGHT_CLASS_DEVICE=y
-CONFIG_DRM_PANEL_TD4322=y
 CONFIG_REGULATOR_SGM3851A=y
+# Userspace buffer allocation for /dev/disp layers, G2D, CSI and the JPEG
+# encoder: /dev/dma_heap/system (pages, mapped by the IOMMU) and
+# /dev/dma_heap/default_cma_region (contiguous), plus memfd to dma-buf.
+CONFIG_CMA=y
+CONFIG_DMA_CMA=y
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+CONFIG_DMABUF_HEAPS_CMA=y
+CONFIG_UDMABUF=y

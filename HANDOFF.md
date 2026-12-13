@@ -2,11 +2,21 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## T113 显示栈换成厂商 disp2，加用户态 DMA 缓冲区（补丁 0016）
+
+核对日期 2026-12-13。
+
+- 用户决定用 Allwinner disp2（AvaotaSBC/linux 7c2a339）替换主线 sun4i-drm，DE2 能力全部开放：DISP0 的 VI、UI 两通道各 4 层并都能缩放，增强，写回，PQ。T113 不支持 SMBL；需要按内容调亮度时，等确认面板后再考虑面板自带的 CABC（DCS 0x55）。TD4322 command mode、PD14 GPIO TE（含丢 TE 时的 hrtimer 补发）、LP 命令与帧互斥和 DCS 背光都在 disp2 里重写。设备树 `kvmpanel-display.dtsi` 改成 `disp` + `lcd0` 节点，主线 DE2/DSI 节点禁用，`lcd_used = <0>`。配置在 `kvmpanel-display.fragment`，`kvmpanel-dsi.fragment` 和补丁 0001/0002/0004 只作旧路径保留。
+- 用户态接口：`/dev/fb0`、`/dev/disp`（`include/uapi/video/sunxi_display2.h`，现在能给用户态编译），没有 DRM。缓冲区来自 `/dev/dma_heap/system`、`/dev/dma_heap/default_cma_region`、`/dev/udmabuf`，以及 `FBIOGET_DMABUF` 导出的 fb；按 fd 交给图层或 G2D。disp2 和 G2D 的 dma-buf 导入改成双向映射，使用 `_unlocked` 调用，并拒绝不连续的缓冲区。G2D 的改动已补进 0015。
+- 已验证（只有构建）：0001–0016 在干净树上依次应用且与构建树一致，组合 `zImage` 0 错误 0 警告，disp2 编成模块能链接，用户态测试程序编过，`dt-validate` 只剩 4 条既有告警。构建树在 WSL `~/work/KVMPanel/upstream/linux-disp2`（基准树 id 记在 `.git/kvmpanel-base-tree`，`git add -A; git diff --cached <id>` 生成 0016），输出在 `build/linux-disp2`、`build/disp2-fresh`。
+- 剩余：实板探测和 IOMMU、PLL_VIDEO0 实际频率、启用 lcd0 后的 TE/看门狗/背光/fb0 显示、heap 缓冲区作为图层和 G2D 输入。副屏的显示层要按 `/dev/disp` 图层 ioctl 写，不是 DRM。
+- 接手入口：[显示说明](docs/linux-6.18.md#mipi-dsi)、[用户态 DMA](docs/linux-6.18.md#用户态-dma-缓冲区)、[补丁 0016](software/os/linux/patches/0016-sunxi-t113-disp2.patch)。
+
 ## T113 G2D 驱动移植（补丁 0015）
 
 核对日期 2026-12-13。
 
-- 从 sunxi-mainline 6.18.39 快照 `78e6518e7` 移植 G2D 到 6.18.64：只带 T113 用的 `g2d_rcq` 后端和 V4L2 mem2mem 前端，新增绑定，组合 DTS 启用 `&g2d`，配置片段 `kvmpanel-g2d.fragment`（厂商 `/dev/g2d`、hwspinlock、sync fence 都关）。改了互相引用导致的 Kconfig 耦合、与 sun8i-rotate 的符号重名、时钟 unprepare、缺原型警告和模块的 `DMA_BUF` 命名空间。
+- 从 sunxi-mainline 6.18.39 快照 `78e6518e7` 移植 G2D 到 6.18.64：只带 T113 用的 `g2d_rcq` 后端和 V4L2 mem2mem 前端，新增绑定，组合 DTS 启用 `&g2d`，配置片段 `kvmpanel-g2d.fragment`（厂商 `/dev/g2d`、hwspinlock、sync fence 都关）。改了互相引用导致的 Kconfig 耦合、与 sun8i-rotate 的符号重名、时钟 unprepare、缺原型警告和模块的 `DMA_BUF` 命名空间；2026-12-13 又补了 dma-buf fd 导入（`_unlocked` 调用、拒绝不连续缓冲区、最大段长）。
 - 已验证：0001–0015 在干净树上依次应用，ARM `zImage` 0 警告，G2D 编成模块也能链接，组合 DTB 的 G2D 节点 `dt-validate` 无告警。构建树在 WSL `~/work/KVMPanel/upstream/linux-g2d`，输出在 `build/linux-g2d`、`build/linux-g2d-modules`。
 - 剩余：实板探测、`v4l2-ctl` 缩放和 90° 旋转、中断与 IOMMU 访问；还没有应用用它。Dashboard 要用 G2D 画 RGB，得先决定开厂商接口（有任意物理内存映射）还是给 V4L2 前端补 RGB 格式。
 - 接手入口：[G2D 说明与实板命令](docs/linux-6.18.md#g2d-2d-加速)、[补丁](software/os/linux/patches/0015-sunxi-t113-g2d.patch)。
@@ -43,13 +53,3 @@
 - 结论：STC8G1K08A 没有温度传感器，IO 也已用满。T113 THS 已由 kvmd 每 1 s 读取（`soc_temp_c`），降频和告警等措施以后再定。
 - 剩余：实板先验证 UPDATE_HOLD 的三条保持路径，再烧录 1.4，测冻结 T113 10 s 后的断电重启、HOLD 下 STC 复位时 T113 不掉电、三种复位原因，以及关机和重启时的解除。需要时让 kvmd 或副屏显示上电原因（目前只写服务日志）。T113 无法硬件复位 STC，只能等 STC 自己的看门狗复位。
 - 接手入口：[系统心跳](software/firmware/stc8/README.md#系统心跳与互相重启)、`software/os/buildroot/package/kvmpanel-stc-power/main.c`。
-
-## PCB2 2026-12-09 原理图同步（MIPI 反向座与面板、触摸引脚）
-
-核对日期 2026-12-09。
-
-- 用户提供的 2026-12-09 导出已替换旧导出：`hardware/exports/2026-12-09/` 下 Core 原理图、Key 原理图和 Core 网表（本次没有 Key 网表，Key 原理图与 12-07 版文字相同，旧网表见 `git show f82cd06:hardware/exports/2026-12-07/Netlist_Key_2026-12-07.enet`）；2026-11-24、2026-12-07 两版已删。与 12-07 网表相比只有 MIPI1 换反向座（针脚镜像）、T113 的 PD14/15/18/19 重新分配、USB1 换料号。
-- 设备树：`kvmpanel-display.dtsi` 的 panel@0 填 `reset-gpios` PD19（低有效）、`te-gpios` PD14（暂按高有效）；`kvmpanel-peripherals.dtsi` 的触摸节点填 PD18 `IRQ_TYPE_LEVEL_LOW` 中断，pinctrl 用 `touch-irq-pin`（PD18 复用 irq、内部上拉）和 `touch-rst-pin`（PD15 输入、内部上拉，释放 TOUCH_RST）；`rmi_i2c` 不处理 `reset-gpios`，又因 strict pinmux 会和上拉组冲突，没写该属性。两节点仍为 disabled。
-- 已验证（离线）：四份 DTB 编译通过；组合 DTB 用完整绑定集 dt-validate，告警与改动前逐行相同；按全部节点启用推演，GPIO 中断 PC7、PE17、PD14、PD18 互不重叠，PD 组共用 SPI 73 由 pinctrl 分发，其余 GIC 号与手册中断表一致（仅 DSI 与 D-PHY 同为 SPI 92，上游原样）。检查脚本在 `build/netdiff/`（不提交）。没有实板。
-- 剩余：实板确认 TE 极性、复位脉宽、S3508 ATTN 电平；实板量 TOUCH_RST 在 100 kΩ 级内部上拉下是否为高；之后随 panel@0 一起启用触摸。
-- 接手入口：[硬件接线表](hardware/README.md#2026-12-09-pcb2-版本)、[触摸与中断分配](docs/linux-6.18.md#触摸sd-和-gpio)、[TD4322](docs/linux-6.18.md#td4322-刷新与背光)。

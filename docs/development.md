@@ -45,9 +45,9 @@ arm-linux-gnueabihf-gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
 dtc -I dts -O dtb -o "$kout/sun8i-t113i-kvmpanel.dtb" "$kout/kvmpanel.dts.tmp"
 ```
 
-## 构建四 lane MIPI DSI 主控内核
+## 构建四 lane MIPI DSI 主控内核（旧路径）
 
-以下步骤使用 Linux 6.18.64。首次构建时从同一基线建立独立源码目录，应用本板 DSI 补丁。复用此目录时从 `mkdir` 继续。
+这是主线 sun6i DSI 的单测构建，组合构建已改用 disp2，这里只留作对照。以下步骤使用 Linux 6.18.64。首次构建时从同一基线建立独立源码目录，应用本板 DSI 补丁。复用此目录时从 `mkdir` 继续。
 
 ```sh
 dsi_linux="$work/upstream/linux-dsi"
@@ -191,7 +191,7 @@ python3 "$project/software/os/linux/qemu-smoke.py" --diagnostics \
 
 ## 构建应用所需的内核、模块和组合 DTB
 
-在 WSL 使用 Linux 6.18.64、ARM hard-float GCC 和 dtc。命令块使用 Bash。以下命令需要工作区中的基础、DSI 和 QEMU 配置，以及 0001、0002 两个 DSI 补丁。新建工作副本只需执行一次。
+在 WSL 使用 Linux 6.18.64、ARM hard-float GCC 和 dtc。命令块使用 Bash。新建工作副本只需执行一次。显示走补丁 0016 的 disp2 驱动，配置来自 `kvmpanel-display.fragment`（含 dma-buf heap），`kvmpanel-dsi.fragment` 不再并入。0001、0002、0004 仍照常应用，`DRM_SUN4I` 关闭后不参与编译。 [disp2 说明](linux-6.18.md#mipi-dsi)
 
 ```bash
 set -e
@@ -206,13 +206,13 @@ export ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 # 仅在新目录执行 clone 和 apply。
 git clone --shared --branch v6.18.64 "$work/upstream/linux" "$linux"
-for patch in "$files"/patches/00{01,02,03,04,05,06,07,08,09,10,15}-*.patch; do
+for patch in "$files"/patches/00{01,02,03,04,05,06,07,08,09,10,15,16}-*.patch; do
     git -C "$linux" apply "$patch"
 done
 mkdir -p "$out"
 make -C "$linux" O="$out" sunxi_defconfig
 "$linux/scripts/kconfig/merge_config.sh" -m -O "$out" "$out/.config" \
-    "$files/configs/kvmpanel.fragment" "$files/configs/kvmpanel-dsi.fragment" \
+    "$files/configs/kvmpanel.fragment" \
     "$files/configs/kvmpanel-gadget.fragment" "$files/configs/kvmpanel-peripherals.fragment" \
     "$files/configs/kvmpanel-capture.fragment" "$files/configs/kvmpanel-display.fragment" \
     "$files/configs/kvmpanel-g2d.fragment"
@@ -223,7 +223,7 @@ arm-linux-gnueabihf-gcc -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
     -I "$linux/scripts/dtc/include-prefixes" -I "$linux/arch/arm/boot/dts/allwinner" \
     "$files/dts/sun8i-t113i-kvmpanel-drivers.dts" -o "$out/board.pp"
 dtc -I dts -O dtb -o "$out/sun8i-t113i-kvmpanel-drivers.dtb" "$out/board.pp"
-for patch in "$files"/patches/000{3,4}-*.patch; do
+for patch in "$files"/patches/00{03,16}-*.patch; do
     "$linux/scripts/checkpatch.pl" --strict --ignore FILE_PATH_CHANGES "$patch"
 done
 ```
@@ -234,10 +234,10 @@ done
 mout="$work/build/linux-plan2-modules"
 mkdir -p "$mout"
 cp "$out/.config" "$mout/.config"
-"$linux/scripts/config" --file "$mout/.config" -m VIDEO_LT8619C -m VIDEO_SUN20I_CSI -m DRM_PANEL_TD4322
+"$linux/scripts/config" --file "$mout/.config" -m VIDEO_LT8619C -m VIDEO_SUN20I_CSI -m AW_DISP2
 make -C "$linux" O="$mout" olddefconfig
 make -C "$linux" O="$mout" -j12 zImage modules
-find "$mout/drivers" -name 'lt8619c.ko' -o -name 'sun20i-csi.ko' -o -name 'panel-td4322.ko'
+find "$mout/drivers" -name 'lt8619c.ko' -o -name 'sun20i-csi.ko' -o -name 'disp.ko'
 ```
 
 ## C906 和 HiFi4

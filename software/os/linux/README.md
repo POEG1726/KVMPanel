@@ -18,4 +18,6 @@
 
 补丁 0015 和 `configs/kvmpanel-g2d.fragment` 加入 T113 G2D 2D 引擎，提供 NV12 缩放和旋转的 V4L2 mem2mem 设备，组合 DTS 启用该节点。厂商 `/dev/g2d` 接口默认关闭。 [G2D 说明](../../../docs/linux-6.18.md#g2d-2d-加速)
 
+补丁 0016、`dts/kvmpanel-display.dtsi` 和 `configs/kvmpanel-display.fragment` 把显示栈换成全志 disp2 厂商驱动（`/dev/fb0`、`/dev/disp`），带 TD4322 command mode 面板、PD14 GPIO TE 和 DCS 背光，并打开 dma-buf heap 和 udmabuf，供用户态分配缓冲区。主线 DE2/DSI 节点在组合 DTB 里禁用，补丁 0001、0002、0004 和 `dts/sun8i-t113i-kvmpanel-dsi.dts` 只作旧路径保留。lcd0 暂未启用。 [显示说明](../../../docs/linux-6.18.md#mipi-dsi) · [用户态 DMA](../../../docs/linux-6.18.md#用户态-dma-缓冲区)
+
 构建见 [开发说明](../../../docs/development.md)。首次上板先通过 FEL 验证 DDR 和串口，详见[板级接线](../../../hardware/README.md)。

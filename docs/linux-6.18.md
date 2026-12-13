@@ -17,7 +17,7 @@
 | microSD | CARD1 接 SMHC0，卡电源固定 3.3 V，PF 信号由 MMC 栈协商切换。已启用 UHS-I，SDR104 卡时钟上限 150 MHz | 测 PF 电压与时钟，核对 CD 极性，确认只读识别、稳定性和 SD 冷启动 |
 | LT8619C / CSI | PC3 复位、I²C 配置、PE17 全局中断和 GPIO13 的 HDMI 5 V 读取已编译。保留标准 V4L2 子设备和独立 CSIC 驱动 | 复位和中断波形、5 V 检测、HPD/EDID、DMA、持续采集与换模式 |
 | JPEG / MJPEG | 已移植 Cedrus JPEG 编码并接入 `kvmd`，ARM 内核、DTB 和应用已构建 | 实板节点、真实吞吐、CPU 占用和采集并发 |
-| TD4322 / DSI / 背光 | 参考初始化、TE 和 DCS 亮度已编译，面板节点禁用。SGM3851A 默认开启三路输出，SWIRE 电压接口已实现并通过编码测试 | 测三路输出和 CTRL 波形，确认面板型号、电平、极性与时序 |
+| 显示 / TD4322 / 背光 | 显示栈换成 disp2 厂商驱动（补丁 0016），DE2 全部能力、TD4322 command mode、GPIO TE、DCS 亮度和用户态 dma-buf heap 已编译，lcd0 未启用。SGM3851A 默认开启三路输出，SWIRE 电压接口已实现并通过编码测试 | disp2 探测、时钟与 IOMMU，测三路输出和 CTRL 波形，确认面板型号、电平、极性与时序 |
 | S3508 | I²C2 节点与内核驱动就绪；触摸 IRQ 接 PD14，节点暂时禁用 | 确认触摸型号与 IRQ 极性，验证 F12 坐标 |
 | 主板控制 / 实体键 | 已按 2026-12-07 网表核对光继电器 GPIO（电源键 PE3、复位键 PE13）和 KEY_ADC 线路，板级 DT 已启用 GPADC0，`kvmd` 运行时读取 IIO | 核对 GPIO、GPADC 原始读数与窗口余量、实际 FUNC 响应和 STC 双键手势 |
 | 温度 / 看门狗 | D1 THS、SID 校准、thermal zone、系统 WDT 节点已编译 | 校准读数、固件所有权、喂狗与受控复位 |
@@ -72,16 +72,44 @@ Key 板经 H2 送来的 `KEY_ADC` 直连 STC 的 P3.2，经 Q3 连到 T113-i 的
 
 ## MIPI DSI
 
-- 可独立构建的 [DSI 设备树](../software/os/linux/dts/sun8i-t113i-kvmpanel-dsi.dts) 启用 DE → TCON LCD0 → DSI，引用 SoC 的 PD0–PD9 pinmux、D-PHY 和本板固定 1.8 V 电源。基础 DSI DTS 用于主控单测。组合 DTB 另加 TD4322 子节点。
-- [时钟补丁](../software/os/linux/patches/0001-sun6i-dsi-tcon-top-clock.patch) 将 D1/T113 共用的 A100 路径的模块时钟获取移到 component bind 阶段，等待 TCON TOP 提供该时钟。[Generic Write 补丁](../software/os/linux/patches/0002-sun6i-dsi-generic-write.patch) 支持通用短、长写，沿用现有 LP 发送路径供面板初始化使用。 [时钟补丁原帖](https://lists.openwall.net/linux-kernel/2026/09/26/448)
-- [卖家参考包](../hardware/reference/display/TD4322.zip) 的面板驱动采用 4 lane、RGB888、1080×1920、140.640 MHz 像素时钟和 Command Mode，并在初始化发送 Generic Long Write。原版 sun6i 像素输出走 Video Mode，Generic Write 只提供初始化包传输，本板 0004 系列补丁另行实现 Command Mode 帧更新和 TE 同步。现有 DCS 读路径只支持回读一个字节。
-- 参考包针脚图的四组数据对和时钟对与 CN2 网表的信号名称、lane 顺序和极性相符。2026-12-09 版 MIPI1 换成反向的 WP7B-P040VA1-R8000，针脚号整体镜像，DISP_RST、DISP_TE、DISP_ERR 分别经 MIPI1.13、15、14 连到 PD19、PD14、PD16。面板类型、供电时序和复位方式需要结合拆机屏实物确认。
+2026-12-13 起显示栈换成全志 disp2 厂商驱动（[补丁 0016](../software/os/linux/patches/0016-sunxi-t113-disp2.patch)），不再用主线 sun4i-drm。来源是 AvaotaSBC/linux 7c2a339 的 5.15 BSP，只编 sun8iw20 用到的部分（`lowlevel_v2x`、DSI 4.0 的 `de_dsi.c`、`de_lcd_sun50iw10.c`）。驱动在 `drivers/video/fbdev/sunxi`，选项 `AW_DISP2`，要求关掉 `DRM_SUN4I`。用户态接口是 `/dev/fb0` 和厂商 `/dev/disp` ioctl，没有 DRM 设备。
+
+- **解锁的硬件**（按驱动的 sun8iw20 特性表）：DISP0 接 LCD，一路 VI、一路 UI 通道，每通道 4 层，两路都能缩放（行缓冲 2048），VI 通道带 FCE/BWS/LTI/peak 增强和 LBC 压缩输入；DISP1 接 TCON TV，一路 VI 通道。两路都能写回（截屏或离屏合成），另有 PQ 调参接口、TCON LCD0、TCON TV 和 DSI 4.0 主控。特性表里 T113 不支持 SMBL，`AW_DISP2_SUPPORT_SMBL` 只编进代码，不起作用。T113 的 HDMI、eDP、e-ink 没有硬件，只编了 disp2 核心需要的空实现。
+- **设备树**：[`kvmpanel-display.dtsi`](../software/os/linux/dts/kvmpanel-display.dtsi) 用一个 `allwinner,sunxi-disp` 节点包下 DE、显示 TOP、TCON LCD0/TV 和 DSI+D-PHY，时钟、复位换成主线 sun20i-d1 CCU 的编号，`iommus = <&iommu 2>`（DE 是 IOMMU 主设备 2，依赖补丁 0009）。面板参数写在 `allwinner,sunxi-lcd0` 节点，沿用厂商属性名。主线的 `display_clocks`、`mixer0/1`、`tcon_top`、`tcon_lcd0/tv0`、`dsi`、`dphy` 全部禁用：sunxi_defconfig 里的 DE2 CCU 驱动会在 `clk_disable_unused` 时关掉 disp2 直接写寄存器打开的 DE 门控，D-PHY 驱动会独占 DSI 复位。补丁里新加了两个绑定（`display/allwinner,sunxi-disp.yaml`、`allwinner,sunxi-lcd.yaml`），给厂商属性定了类型。
+- **显存**：帧缓冲和 `DISP_MEM_REQUEST` 的内存都走 DMA API（`dma_alloc_coherent`），经 IOMMU 映射，`smem_start` 和 `DISP_MEM_GETADR` 返回的是 DE 的 IOVA，只能用驱动自己的 `mmap`。厂商代码原本在 `CONFIG_DMABUF_HEAPS` 打开时改用 `system-uncached`/`reserved` 两个 dma-heap，主线没有，已改成恒走 DMA API，与下节打开的主线 heap 互不影响。
+- **旧路径**：[DSI 设备树](../software/os/linux/dts/sun8i-t113i-kvmpanel-dsi.dts)、`kvmpanel-dsi.fragment` 和补丁 0001、0002、0004 是主线 sun6i DSI 的实现，保留备查，组合 DTB 和板级配置不再用。0001–0004 仍可照常应用，`DRM_SUN4I` 关掉后不参与编译。
+- [卖家参考包](../hardware/reference/display/TD4322.zip) 的面板采用 4 lane、RGB888、1080×1920、140.640 MHz 像素时钟和 Command Mode，初始化发送 Generic Long Write。参考包针脚图的四组数据对和时钟对与 CN2 网表的信号名称、lane 顺序和极性相符。2026-12-09 版 MIPI1 换成反向的 WP7B-P040VA1-R8000，针脚号整体镜像，DISP_RST、DISP_TE、DISP_ERR 分别经 MIPI1.13、15、14 连到 PD19、PD14、PD16。面板类型、供电时序和复位方式需要结合拆机屏实物确认。
+
+### 用户态 DMA 缓冲区
+
+[显示配置片段](../software/os/linux/configs/kvmpanel-display.fragment) 打开主线的 dma-buf heap 和 udmabuf，用户态用它们分配缓冲区，再把 fd 交给 `/dev/disp`、G2D、Cedrus 或 CSI：
+
+| 来源 | 设备节点 / 调用 | 内存 | 适用 |
+|---|---|---|---|
+| system heap | `/dev/dma_heap/system`，`DMA_HEAP_IOCTL_ALLOC`（`<linux/dma-heap.h>`） | 零散页，CPU 映射带缓存 | IOMMU 后面的设备：DE（master 2）、G2D（3）、Cedrus（0） |
+| CMA heap | `/dev/dma_heap/default_cma_region`，旧名 `reserved` 也在 | 物理连续，取自 32 MiB CMA | 不经 IOMMU 的 CSI；不够时用 `cma=` 启动参数加大 |
+| udmabuf | `/dev/udmabuf`，`UDMABUF_CREATE`（`<linux/udmabuf.h>`），memfd 须加 `F_SEAL_SHRINK` | 已有 memfd 的页 | 把应用现成的共享内存交给 IOMMU 设备 |
+| 帧缓冲 | `/dev/fbN`，`FBIOGET_DMABUF`（`<video/sunxi_display2.h>`） | fb 显存，写合并 | 让 G2D 直接往 fb 写，或把 fb 当图层源 |
+
+- **送进显示**：`/dev/disp` 的 `DISP_LAYER_SET_CONFIG2`（参数 `{screen, &cfg[0], n, 0}`）里图层 `info.fb.fd` 填 dma-buf fd，`info.fb.size[]`、`align[]`、`format` 描述平面，驱动按格式从缓冲区起点算出各平面地址。每次提交都会重新映射并在下一帧换下旧缓冲时解除映射，所以用户态可以在提交前随意写，提交后不要再改正在显示的缓冲区。接 LCD 的 DISP0 有一路 VI 通道（YUV/RGB）和一路 UI 通道（RGB），都能缩放，每通道 4 层，共 8 层。
+- **导入规则**：补丁 0016 让 disp2 以 `DMA_BIDIRECTIONAL` 映射导入的缓冲区（厂商原来的 `DMA_FROM_DEVICE` 在 ARMv7 上会作废 CPU 刚写进缓存的内容，system heap 的画面会花），改用 6.18 要求的 `_unlocked` 映射调用，并把最大段长调到 4 GiB，让 IOMMU 把零散页映成一段。DE 和 G2D 每个平面只认一个起始地址，映射后不是一段连续 DMA 地址的缓冲区会被拒绝，例如没有 IOMMU 时的 system heap 缓冲区。G2D 在补丁 0015 里做了同样的修改。V4L2 设备（G2D 前端、Cedrus、CSI）走 vb2 自己的 dma-buf 导入，不受这里影响。
+- **缓存**：system heap 和 udmabuf 的 CPU 映射带缓存，CPU 写完由设备读时靠导入方映射时的清缓存保证；设备写完 CPU 要读（G2D 输出、写回截屏），读之前用 `DMA_BUF_IOCTL_SYNC` 的 `DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ`。fb 和 CMA heap 不需要。
+- **uAPI 头文件**：`include/uapi/video/sunxi_display2.h` 补丁后可直接给用户态编译（用户态下自带 `stdbool.h`、`stdint.h`，驱动内部的函数表放进 `__KERNEL__`）。`FBIOGET_DMABUF` 原先定义在驱动 `.c` 里，没有厂商 heap 时返回成功却不给 fd；现在导出 fb 的 DMA 内存，结构 `fb_dmabuf_export` 和 ioctl 号移到 uAPI 头。
+- **没有 DRM**：disp2 不注册 DRM/KMS 设备，没有 plane、atomic 或 page flip 接口。双缓冲用 `/dev/fb0` 的 `FBIOPAN_DISPLAY` + `FBIO_WAITFORVSYNC`，多图层用 `/dev/disp` 图层 ioctl 和 `DISP_VSYNC_EVENT_EN`。
+
+2026-12-13 验证（只有构建，没有运行）：0001–0016 在干净的 6.18.64 上依次应用，结果与构建树一致。带全部板级片段的 ARM `zImage` 0 错误 0 警告，disp2 单独编成模块（`disp.ko`）也能链接。disp2 目录用默认告警构建 0 警告；厂商代码缺原型的告警在该目录关掉了。dma-buf 相关改动的文件（`disp_private.c`、`fb_core.c`、`fb_platform.c`、G2D 的 `g2d.c`）再用 `W=1` 编，只有 G2D 原有的 `g2d_fops` 未用一条。用户态程序包含导出的 `video/sunxi_display2.h`、`linux/dma-heap.h`、`linux/udmabuf.h` 能用 `-Wall -Wextra` 编过。组合 DTB 编译时只有两条重复单元地址告警（禁用的主线 `clock-controller@5000000`、`lcd-controller@5461000` 与 disp2 节点同址）。`dt-validate` 只剩 4 条既有告警，两个新绑定的示例通过。checkpatch 新写的文件（td4322 面板、绑定、Kconfig）0 问题，其余是厂商代码风格，另有缺 Signed-off-by。QEMU 没有 DE 模型。实板待测：disp2 探测和 IOMMU、PLL_VIDEO0 实际频率、`lcd_used=1` 后的 TE 与看门狗、`/sys/class/backlight/lcd0`、fb0 显示、heap 缓冲区作为图层和 G2D 输入、`FBIOGET_DMABUF`。
 
 ### TD4322 刷新与背光
 
-参考包的 4 lane RGB888、1080×1920 和 140.640 MHz 模式已编进面板驱动。1302×1957 总时序折合约 55.20 Hz，计算线速约 843.84 Mbit/s/lane。面板初始化包的类型、字节和延时按卖家序列复核。有效的外部 TE 边沿触发 HSTX 和 TCON；连续两个名义帧周期未触发时，看门狗按帧周期尝试发送真实帧。共用的触发路径会跳过在途帧，并滤掉半帧内的重复边沿；每行传输 3240 字节像素，首行写 0x2c，后续 0x3c。TCON TRI_FINISH 上报 vblank。LP 控制命令与帧传输互斥，忙时跳过该 TE。
+面板驱动是 disp2 框架里的 `lcd/td4322.c`（`LCD_SUPPORT_TD4322`），初始化序列、延时和 0x3A/0x2A/0x2B 地址窗口与原 drm_panel 驱动一致。上电顺序：VCI（`lcd_power`）、VDDI（`lcd_power1`）、DSI 引脚和 VCC-DSI（`lcd_pin_power`），20 ms 后 PD19 复位拉低 120 ms、释放后再等 120 ms，然后发初始化命令、打开 TCON。关机先停 TCON，再发 Display Off 和 Sleep In，最后复位、断电。
 
-亮度用 DCS 0x51 暴露为 0–255 的 backlight。PD12（CTRL）、PD13（EN_VO3）和 MIPI1 经 R1/R2 共用 SGM3851A 的两条控制线路。2026-11-24 起的网表都是这样接的，此前设备树和说明把两脚写反，2026-12-07 已改正。组合 DTB 保留 panel@0 并禁用，已按 2026-12-09 网表填入 `reset-gpios`（PD19，低有效）和 `te-gpios`（PD14，暂按高有效，DSI 主控据此取上升沿申请 PD 组 GPIO 中断）。确认面板型号、VCI/VDDI、复位脉宽和 TE 极性后启用。上板测频，并验证黑白与色条、亮度、持续翻页和休眠恢复。 [卖家参考包](../hardware/reference/display/TD4322.zip) · [BSP 寄存器与触发路径](https://github.com/AvaotaSBC/linux/tree/7c2a33957cb82e522885992ec26331d1c1c6db28/bsp/drivers/video/sunxi/disp2/disp/de/lowlevel_v2x)
+lcd0 的时序：`lcd_ht` 1302、`lcd_hbp` 82（含 12 的同步宽度）、`lcd_vt` 1957、`lcd_vbp` 21（含 5）。disp2 的 `lcd_dclk_freq` 只能写整 MHz，填 141。PLL_VIDEO0 按 24 MHz × N / M 出频，846 MHz 的 lane 速率凑不出来，实际会落到 840 或 852 Mbit/s/lane，帧率约 55 Hz，上板实测。
+
+TE 接在 PD14，不是 TCON 的 io0 触发脚，硬件 TE 触发用不上。补丁给 disp2 加了 `lcd_dsi_te = 3`（`LCD_TE_GPIO`）：TCON 不开内部触发，PD14 的边沿中断（`GPIO_ACTIVE_HIGH` 取上升沿）提交影子寄存器并启动一帧（TCON 触发 + DSI HSTX）；半帧内的重复边沿丢弃，上一帧还在传就跳过；连续两个名义帧周期没有 TE 时，hrtimer 看门狗按帧周期补发，并限频打印警告。LP 命令（DCS/Generic 写、DCS 读）开始前会等在途帧结束并暂停新帧，因为厂商的 `dsi_dcs_wr` 等 5 ms 不到空闲就强行复位 DSI 指令引擎，会切断正在传的帧。
+
+亮度用 DCS 0x51 写，disp2 为每个启用的 LCD 注册 `/sys/class/backlight/lcd0`（0–255，默认 184）。kvmd 在只有一个背光设备时会自动选它。厂商的 ESD 检测（`DISP2_LCD_ESD_DETECT`）依赖 TCON 中断，GPIO TE 下不适用，没有打开。
+
+PD12（CTRL）、PD13（EN_VO3）和 MIPI1 经 R1/R2 共用 SGM3851A 的两条控制线路。2026-11-24 起的网表都是这样接的，此前设备树和说明把两脚写反，2026-12-07 已改正。lcd0 节点 `lcd_used = <0>`，与原 panel@0 禁用的意图相同：确认面板型号、VCI/VDDI、复位脉宽和 TE 极性后改成 1。没有启用 LCD 时 `/sys/class/backlight` 为空；`/dev/fb0` 预期仍按 1080×1920 ARGB8888 分配，未验证。上板后测频，验证黑白与色条、亮度、持续翻页、TE 丢失时的看门狗和休眠恢复。 [卖家参考包](../hardware/reference/display/TD4322.zip) · [disp2 来源](https://github.com/AvaotaSBC/linux/tree/7c2a33957cb82e522885992ec26331d1c1c6db28/bsp/drivers/video/sunxi/disp2/disp)
 
 ### SGM3851A 电源和 SWIRE
 
@@ -198,6 +226,7 @@ T113 的 G2D（`0x05410000`，GIC SPI 89，IOMMU master 3）能做填充、拷�
 - 关时钟由 `clk_disable()` 改为 `clk_disable_unprepare()`，与打开时的 `clk_prepare_enable()` 配对。
 - 只在本文件用的函数改成 `static`（6.18 默认开 `-Wmissing-prototypes`，原先 11 条警告；全局 `g2d_open` 还会和 exynos 驱动撞名），去掉没人用的 `g2d_open`/`g2d_release` 导出；加 `MODULE_IMPORT_NS("DMA_BUF")`，否则编成模块时 modpost 报错。
 - LBC 旋转里判断 V 翻转用了 `0xf00` 掩码，永远不成立，改为 `0xf000`（LBC 本身仍禁用）。
+- fd 方式导入 dma-buf（旧接口的混合、旋转用）改用 6.18 要求的 `_unlocked` 映射调用，映射后不是一段连续 DMA 地址的缓冲区直接拒绝，并把最大段长调到 4 GiB，让 IOMMU 把 system heap 的零散页映成一段。规则与 disp2 相同，见[用户态 DMA 缓冲区](#用户态-dma-缓冲区)。2026-12-13 补进 0015，重新构建通过。
 - 新增 `media/allwinner,sunxi-g2d.yaml` 绑定，compatible 沿用来源的 `allwinner,sunxi-g2d`。
 
 用户接口是 V4L2 mem2mem 设备 `sunxi-g2d`（`/sys/class/video4linux/video*/name`）：OUTPUT 队列输入 NV12，CAPTURE 队列输出 NV12，宽高 8–4096，`V4L2_CID_ROTATE` 选 0/90/180/270，旋转 0° 且两边尺寸不同时走缩放。HFLIP/VFLIP 控件能设但驱动不用。多层合成、RGB 填充和混合只在厂商 `/dev/g2d` ioctl 里有，由 `SUNXI_G2D_LEGACY_API` 控制，[配置片段](../software/os/linux/configs/kvmpanel-g2d.fragment)里关着：它的 `mmap` 按用户给的页号直接映射物理内存，任何能打开设备的进程都能读写全部内存。Dashboard 将来要用 G2D 画 RGB 时，再决定是打开它还是给前端补格式。LBC 压缩旋转没有可验证的输入，驱动直接返回 `EOPNOTSUPP`。同样关掉的还有 hwspinlock（来源用它和 C906 争用 G2D，本板 C906 和 HiFi4 都不用 G2D）和 sync fence。
