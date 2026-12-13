@@ -1,8 +1,10 @@
 # KVMPanel 软件进度
 
-最近更新 2026-12-09。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
+最近更新 2026-12-13。实板验证以实际测试记录为准。最近五项软件工作的接手入口见 [HANDOFF.md](../HANDOFF.md)。
 
 ## 已完成
+
+- **T113 G2D 驱动移植（补丁 0015，代码与构建）**。2026-12-13。从 sunxi-mainline 6.18.39 快照移植 G2D 到 6.18.64，只带 T113 的 `g2d_rcq` 后端和 NV12 缩放/旋转的 V4L2 mem2mem 前端，新增绑定，组合 DTS 启用节点，配置片段 `kvmpanel-g2d.fragment`，厂商 `/dev/g2d` 接口关闭。修了核心与前端互相引用的 Kconfig 耦合、与 sun8i-rotate 的符号重名、时钟 unprepare、默认级别的缺原型警告和模块缺 `DMA_BUF` 命名空间。已验证：0001–0015 在干净树上依次应用，ARM `zImage` 0 警告，G2D 编成模块也能链接，`W=1` 剩 6 条厂商代码警告，组合 DTB 的 G2D 节点 `dt-validate` 无告警。QEMU 无 G2D 模型，未模拟；实板未测（见 TODO）。 [G2D 说明](linux-6.18.md#g2d-2d-加速)
 
 - **上位机界面改英文、概览单列、USB 免登录**。2026-12-12（`3882ef0`，合并 `f7188b3`）。界面、托盘和通知改英文；概览改为单列通栏卡片；下拉框和列表项显式用箭头光标（I 形光标在 demo 里没复现，修复属预防，待实机确认）；删掉 KVM 采集显示器设置，固定按主显示器换算坐标，旧设置值忽略；USB 伴随通道不再需要账号：kvmd 删掉 `auth.login`、`auth.password`，`usb.companion` 开着时直接处理配置、USB 切换和升级，HTTP 登录和权限不变，升级仍用一次性凭证。旧上位机连新板端会失败，新上位机遇到旧板端提示先升级板端。已验证：上位机 312 项、no-incremental 构建 0 警告，kvmd 全量（仅既有 `mcp::image` 失败），demo 截图。实板 USB 未测。
 
@@ -113,6 +115,8 @@
 - **STC8 电源管理集成**。固件 1.1 加入 STC 本机硬件看门狗，1.3 启用 E12 版双键窗口，1.4 加入系统心跳和 `CMD_RESTART`，均通过 SDCC 构建和状态机测试。实板待验证：ADC 判定窗口、UART 电平和收发、供电与复位波形、看门狗恢复，以及正式版 PG11 的 UPDATE_HOLD 保持时序。心跳还待验证：T113 冻结 10 s 后整板断电重启；HOLD 保持下 STC 复位（看门狗和 `restart`）时 T113 不掉电；`POF` 和 `WDT_FLAG` 读出的原因；Debian 镜像中服务启停和关机重启时的解除。 [STC8 说明与验证](../software/firmware/stc8/README.md)
 
 ## TODO
+
+- **G2D 实板验证与接入应用**。前置：板子能启动带补丁 0015 的内核。按 [G2D 说明](linux-6.18.md#g2d-2d-加速) 的 `v4l2-ctl` 命令测 1080p→720p 缩放和 90° 旋转，核对中断计数和有无 IOMMU fault。之后再定用途：KVM 采集缩放可直接走 V4L2；Dashboard 画 RGB 需要先决定开厂商接口还是给前端补 RGB 格式。
 
 - **机箱按键改作上、下、确认（副屏部分）**。设计见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)。kvmd、契约、mock、网页和上位机已完成（见已完成）。剩副屏：处理 `key` 消息（`nav` 焦点导航含 Settings 页、`brightness` 亮度条、`back_hint` 提示、`chord` 进度环和断电倒计时），首次按键只显示焦点框，10 s 无操作隐藏。前置：E2 原型合并。
 

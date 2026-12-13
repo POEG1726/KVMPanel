@@ -2,6 +2,15 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## T113 G2D 驱动移植（补丁 0015）
+
+核对日期 2026-12-13。
+
+- 从 sunxi-mainline 6.18.39 快照 `78e6518e7` 移植 G2D 到 6.18.64：只带 T113 用的 `g2d_rcq` 后端和 V4L2 mem2mem 前端，新增绑定，组合 DTS 启用 `&g2d`，配置片段 `kvmpanel-g2d.fragment`（厂商 `/dev/g2d`、hwspinlock、sync fence 都关）。改了互相引用导致的 Kconfig 耦合、与 sun8i-rotate 的符号重名、时钟 unprepare、缺原型警告和模块的 `DMA_BUF` 命名空间。
+- 已验证：0001–0015 在干净树上依次应用，ARM `zImage` 0 警告，G2D 编成模块也能链接，组合 DTB 的 G2D 节点 `dt-validate` 无告警。构建树在 WSL `~/work/KVMPanel/upstream/linux-g2d`，输出在 `build/linux-g2d`、`build/linux-g2d-modules`。
+- 剩余：实板探测、`v4l2-ctl` 缩放和 90° 旋转、中断与 IOMMU 访问；还没有应用用它。Dashboard 要用 G2D 画 RGB，得先决定开厂商接口（有任意物理内存映射）还是给 V4L2 前端补 RGB 格式。
+- 接手入口：[G2D 说明与实板命令](docs/linux-6.18.md#g2d-2d-加速)、[补丁](software/os/linux/patches/0015-sunxi-t113-g2d.patch)。
+
 ## 机箱按键改作上、下、确认；上位机英文化与 USB 免登录
 
 核对日期 2026-12-12。
@@ -44,14 +53,3 @@
 - 已验证（离线）：四份 DTB 编译通过；组合 DTB 用完整绑定集 dt-validate，告警与改动前逐行相同；按全部节点启用推演，GPIO 中断 PC7、PE17、PD14、PD18 互不重叠，PD 组共用 SPI 73 由 pinctrl 分发，其余 GIC 号与手册中断表一致（仅 DSI 与 D-PHY 同为 SPI 92，上游原样）。检查脚本在 `build/netdiff/`（不提交）。没有实板。
 - 剩余：实板确认 TE 极性、复位脉宽、S3508 ATTN 电平；实板量 TOUCH_RST 在 100 kΩ 级内部上拉下是否为高；之后随 panel@0 一起启用触摸。
 - 接手入口：[硬件接线表](hardware/README.md#2026-12-09-pcb2-版本)、[触摸与中断分配](docs/linux-6.18.md#触摸sd-和-gpio)、[TD4322](docs/linux-6.18.md#td4322-刷新与背光)。
-
-## USB/IP 远程设备透传
-
-核对日期 2026-12-08。
-
-- 按 [实施计划](docs/superpowers/plans/2026-12-07-usb-passthrough.md) 的 11 个任务已全部合入 `main`（最后三次：T10 QEMU 冒烟 0b59052、HID 中断 IN 去掉超时 b6b2e06、T11 FunctionFS 后端 3c3cf0f），设计见 [usb-passthrough-design](docs/superpowers/specs/2026-12-07-usb-passthrough-design.md)，实现和限制见 [透传说明](docs/linux-6.18.md#usbip-透传)。
-- 已验证：WSL kvmd 全量（仅既有 `mcp::image::tests::passthrough_crop_scale_and_luma` 缺 libturbojpeg 失败）、代理 37 项、网页 196 项和构建；QEMU 五个 PASS（CTAPHID INIT、FunctionFS 批量回环、服务器断开后退出并释放 VHCI 端口、默认组合恢复），连跑三次稳定。
-- 复测 QEMU：WSL 里 `sh build/pt-qemu/arm-build.sh <ipkvm 源码> <输出目录>`（脚本不提交，内容是 Buildroot plan2 工具链交叉构建代理和全部示例），再 `sh software/os/linux/qemu-passthrough-smoke.sh ~/work/KVMPanel/build/linux-pt-qemu/arch/arm/boot/zImage ~/work/KVMPanel/build/buildroot-plan2/images/rootfs.cpio.gz <输出目录> <日志>`。
-- 注意：FunctionFS 按包搬运，批量吞吐不高；kvmd 的 `prepared` 校验要求代理报的 `in`/`out`/`hid` 与设备事件里的端点数一致。
-- 剩余：YubiKey 实板（usbipd-win 导出、经 KVM 接回同一台 PC，WebAuthn 注册登录和 U2F），T113-i MUSB 上的端点和 FIFO 预算，真实网络下的延迟。
-- 接手入口：[透传说明](docs/linux-6.18.md#usbip-透传)、`software/app/ipkvm/src/bin/kvmpanel-usbproxy/`、`software/app/ipkvm/src/passthrough.rs`。

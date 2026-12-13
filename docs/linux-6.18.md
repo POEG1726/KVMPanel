@@ -187,6 +187,35 @@ T113-i VE 的 JPEG/MJPEG 编码规格为最高 1080p60。本板 HDMI 输入受 L
 
 实板先在 `/sys/class/video4linux/video*/name` 找到 `cedrus-enc`，确认该节点的输出队列列出 NV12，采集队列列出 JPEG。用低分辨率测试帧核对 JPEG 尺寸、颜色和 VE 完成中断，再走 HDMI → CSI → `kvmd` → KVM 网页。验证 720p60 和 1080p30 的稳定帧率、CPU 占用、无信号重连和质量切换，用 `KVMD_MJPEG_DEVICE=off` 对照软件编码。QEMU 无 T113 VE 模型，硬件 JPEG、IOMMU DMA 和实际吞吐待实板验证。
 
+## G2D 2D 加速
+
+T113 的 G2D（`0x05410000`，GIC SPI 89，IOMMU master 3）能做填充、拷贝、混合、缩放、格式转换和 90°/180°/270° 旋转。驱动取自 sunxi-mainline 的 6.18.39 快照 `78e6518e7`，只保留 T113 实际编译的 `g2d_rcq` 后端，其他 SoC 的 `g2d_driver.c`、`g2d_bsp_*.c` 没带。来源树里这套驱动已在 T113 实板上验证过 NV12 1080p→720p 缩放、90° 旋转后整屏扫描输出，以及 Cedrus 解码缓冲经 DMA-BUF 输入。依赖补丁 0009 的 D1/T113 IOMMU。 [本项目移植补丁](../software/os/linux/patches/0015-sunxi-t113-g2d.patch) · [来源树](https://github.com/sunxi-mainline/t113-linux-6.18.39/tree/78e6518e7)
+
+相对来源的改动：
+
+- 核心驱动在 probe 里注册 V4L2 前端，前端又调用核心的 `sunxi_g2d_acquire()` 等函数，两边互相引用。所以 `VIDEO_SUNXI_G2D` 改成 bool，要求 `SUNXI_G2D=y`；不开前端时头文件给空实现，核心可单独编成模块。
+- 前端的 `rotate_find_format`、`rotate_enum_fmt` 与 sunxi_defconfig 内建的 sun8i-rotate 重名，链接报重复定义，改名为 `sunxi_g2d_*`。来源树的配置没开 sun8i-rotate，所以没暴露。
+- 关时钟由 `clk_disable()` 改为 `clk_disable_unprepare()`，与打开时的 `clk_prepare_enable()` 配对。
+- 只在本文件用的函数改成 `static`（6.18 默认开 `-Wmissing-prototypes`，原先 11 条警告；全局 `g2d_open` 还会和 exynos 驱动撞名），去掉没人用的 `g2d_open`/`g2d_release` 导出；加 `MODULE_IMPORT_NS("DMA_BUF")`，否则编成模块时 modpost 报错。
+- LBC 旋转里判断 V 翻转用了 `0xf00` 掩码，永远不成立，改为 `0xf000`（LBC 本身仍禁用）。
+- 新增 `media/allwinner,sunxi-g2d.yaml` 绑定，compatible 沿用来源的 `allwinner,sunxi-g2d`。
+
+用户接口是 V4L2 mem2mem 设备 `sunxi-g2d`（`/sys/class/video4linux/video*/name`）：OUTPUT 队列输入 NV12，CAPTURE 队列输出 NV12，宽高 8–4096，`V4L2_CID_ROTATE` 选 0/90/180/270，旋转 0° 且两边尺寸不同时走缩放。HFLIP/VFLIP 控件能设但驱动不用。多层合成、RGB 填充和混合只在厂商 `/dev/g2d` ioctl 里有，由 `SUNXI_G2D_LEGACY_API` 控制，[配置片段](../software/os/linux/configs/kvmpanel-g2d.fragment)里关着：它的 `mmap` 按用户给的页号直接映射物理内存，任何能打开设备的进程都能读写全部内存。Dashboard 将来要用 G2D 画 RGB 时，再决定是打开它还是给前端补格式。LBC 压缩旋转没有可验证的输入，驱动直接返回 `EOPNOTSUPP`。同样关掉的还有 hwspinlock（来源用它和 C906 争用 G2D，本板 C906 和 HiFi4 都不用 G2D）和 sync fence。
+
+2026-12-13 验证：0001–0015 在干净的 6.18.64 上依次应用，结果与构建树一致；带全部板级片段和 G2D 片段的 ARM `zImage` 构建 0 警告，G2D 改成模块（不带 V4L2 前端）也能链接。G2D 目录 `W=1` 剩 6 条警告，都在厂商代码：5 处变量设置未用，以及旧接口关闭时 `g2d_fops` 未用。模块方式带 `DMA_BUF` 命名空间。组合 DTB 中 G2D 节点为 okay，`dt-validate` 只有 4 条既有告警（根 compatible、PHY、msgbox、STC 断电属性），绑定示例通过。checkpatch 只报缺 Signed-off-by，其余是厂商代码风格。QEMU 没有 G2D 模型，探测、中断和 IOMMU 访问待实板。
+
+实板先看 `dmesg | grep -i g2d` 有没有 `registered as /dev/videoN`，确认 `/sys/class/video4linux/videoN/name` 是 `sunxi-g2d`。用 NV12 测试帧（例如 PC 上 `ffmpeg -f lavfi -i testsrc=size=1920x1080 -frames 1 -pix_fmt nv12 -f rawvideo in.nv12`）先测缩放：
+
+```bash
+v4l2-ctl -d /dev/videoN \
+    --set-fmt-video-out=width=1920,height=1080,pixelformat=NV12 \
+    --set-fmt-video=width=1280,height=720,pixelformat=NV12 \
+    --stream-out-mmap --stream-mmap --stream-from=in.nv12 \
+    --stream-to=out.nv12 --stream-count=1
+```
+
+拿回 PC 用 `ffplay -f rawvideo -pixel_format nv12 -video_size 1280x720 out.nv12` 看画面，再加 `--set-ctrl=rotate=90`（采集格式会变成 1080×1920）测旋转。同时看 `/proc/interrupts` 里 G2D 中断计数增加，`dmesg` 没有 IOMMU fault 或 `G2D irq pending flag timeout`。
+
 ## 触摸、SD 和 GPIO
 
 I²C2 的 PD20/PD21 分别通过 U3.W18/V18 接 SCL/SDA。总线经 R3/R4 上拉到 Q2 切换后的 `VCC_PD_1V8`。软件已关闭 BH1750 驱动并移除 0x23 节点。S3508 卖家参考地址为 0x20，采用 RMI4 I²C/F12。按 2026-12-09 网表，MIPI1.6 TOUCH_IT 接 PD18，MIPI1.36 TOUCH_RST 接 PD15。触摸节点已写入 `interrupts-extended = <&pio 3 18 IRQ_TYPE_LEVEL_LOW>`（RMI4 ATTN 低有效，也是驱动缺省），节点仍禁用。板上 TOUCH_IT、TOUCH_RST、DISP_TE、DISP_RST 都没有外部上下拉，触摸节点的 pinctrl 用两组内部上拉（PD 组 80–120 kΩ，[数据手册 V1.4 表 5-4](../hardware/reference/datasheets/T113-i_Datasheet_V1.4.pdf) 的 RPU）：`touch-irq-pin` 把 PD18 复用为 `irq`，ATTN 若为开漏也能保持高电平；`touch-rst-pin` 把 PD15 设为输入，靠上拉释放 TOUCH_RST，因为 6.18 的 `rmi_i2c` 不处理 `reset-gpios`。sunxi pinmux 是 strict 模式，PD15 被该组占用时任何驱动都不能再把它申请为 GPIO，以后要由驱动控制触摸复位，先去掉 `touch-rst-pin` 再写 `reset-gpios`。面板侧若有比 100 kΩ 更强的下拉，上拉拉不起来，实板量 TOUCH_RST 电平确认。TD4322 是触摸显示一体芯片，触摸要等面板上电初始化后才能访问，所以随 panel@0 一起启用。待实板核对 S3508 型号、IRQ 电平、触点方向。

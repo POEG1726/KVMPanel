@@ -6,6 +6,10 @@
 #include "kvmpanel-remoteproc.dtsi"
 #include "kvmpanel-microphones.dtsi"
 
+&g2d {
+	status = "okay";
+};
+
 &iommu {
 	status = "okay";
 };

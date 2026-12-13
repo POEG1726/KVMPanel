@@ -206,7 +206,7 @@ export ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
 
 # 仅在新目录执行 clone 和 apply。
 git clone --shared --branch v6.18.64 "$work/upstream/linux" "$linux"
-for patch in "$files"/patches/00{01,02,03,04,05,06,07,08,09,10}-*.patch; do
+for patch in "$files"/patches/00{01,02,03,04,05,06,07,08,09,10,15}-*.patch; do
     git -C "$linux" apply "$patch"
 done
 mkdir -p "$out"
@@ -214,7 +214,8 @@ make -C "$linux" O="$out" sunxi_defconfig
 "$linux/scripts/kconfig/merge_config.sh" -m -O "$out" "$out/.config" \
     "$files/configs/kvmpanel.fragment" "$files/configs/kvmpanel-dsi.fragment" \
     "$files/configs/kvmpanel-gadget.fragment" "$files/configs/kvmpanel-peripherals.fragment" \
-    "$files/configs/kvmpanel-capture.fragment" "$files/configs/kvmpanel-display.fragment"
+    "$files/configs/kvmpanel-capture.fragment" "$files/configs/kvmpanel-display.fragment" \
+    "$files/configs/kvmpanel-g2d.fragment"
 make -C "$linux" O="$out" olddefconfig
 make -C "$linux" O="$out" -j12 zImage modules
 
