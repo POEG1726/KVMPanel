@@ -110,6 +110,7 @@
 
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 
+- **副屏 Qt 6 裁剪**。Qt 6 Quick 是副屏框架的候选之一，软件渲染只重画变化区域，PC 上绑单核 30 FPS 时 CPU 22.5%，LVGL 是 43.4%。但未裁剪的 Qt 6.4 运行库连 ICU 共 85 个库、约 103 MB（ICU 数据就占 30.8 MB），RSS 约 77 MB，LVGL 静态链接只要约 1 MB、RSS 46 MB（[原型对比](../software/app/dashboard/README.md) 里的 `feat/panel-proto` BENCH.md）。要用 Qt，就得为 armhf 自行编译裁剪版：去掉 ICU、网络、DBus 和用不到的 QML 模块，只留 software 渲染后端和 linuxfb/eglfs 中实际用的平台插件，再在板上量体积、RSS 和 CPU。前置：Qt 原型补齐 main 上 Dashboard 的功能。
 - **语音开机（暂缓）**。2026-12-09 讨论后决定先不做：板子能做而 PC 做不到的语音命令只有“开机”，手机网页和副屏触摸已能开机；PC 开机后的语音操作交给 PC 端工具（Claude 语音模式、Win+H），用板载阵列经 UAC2 提供的降噪麦克风。重新启用时按精简方案：只在 PC 关机时监听“panel 开机”一句，不做声纹验证，不改副屏熄屏，识别时点亮屏幕提示；音频桥（`software/app/ipkvm/src/hardware/audio.rs`，现在找不到 UAC2 声卡就不运行）改为 PC 开机送 UAC2、关机送 KWS 两种模式；模型首选 sherpa-onnx 开放词表 KWS（Apache-2.0，armv7），中英混合唤醒词效果待查，A7 占用待测。前置：麦克风阵列实板验证。
 
 - **MCP OCR 板上实测与接入**。在 T113 上选 armhf 推理框架（ONNX Runtime、ncnn 或 Paddle Lite），用 `software/ocr-bench` 的画面测 tiny 检测 + small 识别的峰值内存、延迟、准确率和对 MJPEG 的影响（WSL 单线程每张 1.47 s，两核 A7 预计慢一个数量级以上；太慢时改为只识别变化区域或指定区域），再另起设计接入 MCP 的 `screen_text`。 [对比说明](../software/ocr-bench/README.md) · [OCR 设计边界](superpowers/specs/2026-11-23-mcp-design.md#2-目标非目标反目标)
