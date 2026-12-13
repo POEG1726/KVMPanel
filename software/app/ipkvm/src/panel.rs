@@ -528,7 +528,7 @@ async fn client<T: AsyncRead + AsyncWrite + Unpin>(
                 }
             },
             _=mcp_tick.tick()=>{
-                let mcp = app.mcp.activity();
+                let mcp = app.mcp.panel_activity();
                 if mcp != previous_mcp {
                     previous_mcp = mcp.clone();
                     let mut msg = mcp;

@@ -14,19 +14,21 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
     private const double MaxSafeInteger = 9007199254740992.0;
 
     // Used only by the transmit thread.
-    private long nextSample, nextQuota, nextMedia, actionAt, llmActionAt;
-    private bool haveQuota, haveMedia;
-    private JsonNode? lastQuota, lastMedia;
+    private long nextSample, nextQuota, nextMedia, nextHardware, actionAt, llmActionAt;
+    private bool haveQuota, haveMedia, haveHardware;
+    // A kvmd older than the hardware field refuses the whole publish; leave the field out until the next attach.
+    private bool hardwareRefused;
+    private JsonNode? lastQuota, lastMedia, lastHardware;
     private double handledAction, acknowledgedAction, handledLlm, acknowledgedLlm;
     // Track whose cover did not get through: an older kvmd refuses large requests, so do not retry it every second.
     private string? failedCoverId;
 
     public void Detach()
     {
-        lastQuota = lastMedia = null;
+        lastQuota = lastMedia = lastHardware = null;
         failedCoverId = null;
-        haveQuota = haveMedia = false;
-        nextSample = nextQuota = nextMedia = 0;
+        haveQuota = haveMedia = haveHardware = hardwareRefused = false;
+        nextSample = nextQuota = nextMedia = nextHardware = 0;
     }
 
     public long Deadline => nextSample;
@@ -91,16 +93,25 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
 
     /// <summary>Build the dashboard.publish message: data first, then method and the acknowledgements.</summary>
     internal JsonObject Message(long time, JsonNode? quota, JsonNode? apps, JsonNode? media, JsonNode? llm,
-                                out bool quotaDue, out bool mediaDue)
+                                out bool quotaDue, out bool mediaDue) =>
+        Message(time, quota, apps, media, llm, null, out quotaDue, out mediaDue, out _);
+
+    /// <summary>The same with the hardware names, sent on the quota schedule (kvmd keeps both for 75 s).</summary>
+    internal JsonObject Message(long time, JsonNode? quota, JsonNode? apps, JsonNode? media, JsonNode? llm,
+                                JsonNode? hardware, out bool quotaDue, out bool mediaDue, out bool hardwareDue)
     {
         quotaDue = time >= nextQuota || !haveQuota || !CJson.Equal(quota, lastQuota);
         mediaDue = time >= nextMedia || !haveMedia || !CJson.Equal(media, lastMedia);
+        hardwareDue = hardware != null && !hardwareRefused &&
+                      (time >= nextHardware || !haveHardware || !CJson.Equal(hardware, lastHardware));
         var data = new JsonObject();
         var message = new JsonObject { ["data"] = data, ["method"] = "dashboard.publish" };
         if (mediaDue)
             data["media"] = MediaPayload(media);
         if (quotaDue)
             data["quotas"] = quota?.DeepClone();
+        if (hardwareDue)
+            data["hardware"] = hardware!.DeepClone();
         if (acknowledgedAction != 0)
             message["media_ack"] = acknowledgedAction;
         if (acknowledgedLlm != 0)
@@ -125,7 +136,9 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
         var apps = context.Applications();
         var media = context.Media()?.DeepClone();
         var llm = context.Llm();
-        var message = Message(time, quota, apps, media, llm, out bool quotaDue, out bool mediaDue);
+        var hardware = context.Hardware();
+        var message = Message(time, quota, apps, media, llm, hardware, out bool quotaDue, out bool mediaDue,
+                              out bool hardwareDue);
         var data = (JsonObject)message["data"]!;
 
         var wire = CJson.Print(message);
@@ -146,6 +159,8 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
             if (nextSample <= after)
                 nextSample = after + 50;
             bool published = result == UsbResult.Ok && Published(reply, after);
+            if (!published && hardwareDue && CJson.StringItem(reply, "error") == "invalid_dashboard_data")
+                hardwareRefused = true;
             if (!published && coverId != null)
                 failedCoverId = coverId;
             if (published)
@@ -155,6 +170,12 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
                     lastQuota = quota?.DeepClone();
                     haveQuota = true;
                     nextQuota = after + QuotaRefreshMs;
+                }
+                if (hardwareDue)
+                {
+                    lastHardware = hardware?.DeepClone();
+                    haveHardware = true;
+                    nextHardware = after + QuotaRefreshMs;
                 }
                 if (mediaDue && data.ContainsKey("media"))
                 {

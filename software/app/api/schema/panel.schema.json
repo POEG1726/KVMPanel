@@ -51,9 +51,20 @@
       }
     },
     "Companion": {
-      "type": "object", "required": ["t", "quotas", "applications", "media", "llm"], "additionalProperties": false,
+      "type": "object", "required": ["t", "quotas", "applications", "media", "llm", "hardware"], "additionalProperties": false,
       "properties": {
         "t": { "const": "companion" },
+        "hardware": {
+          "description": "Short names of the monitored PC's parts, e.g. Ryzen 9 9950X3D, RTX 5090, DDR5-6000 2×32G. Null until the host app reports them.",
+          "type": ["object", "null"], "required": ["cpu", "gpu", "memory", "board", "disks"], "additionalProperties": false,
+          "properties": {
+            "cpu": { "type": ["string", "null"], "maxLength": 64 },
+            "gpu": { "type": ["string", "null"], "maxLength": 64 },
+            "memory": { "type": ["string", "null"], "maxLength": 64 },
+            "board": { "type": ["string", "null"], "maxLength": 64 },
+            "disks": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 32 } }
+          }
+        },
         "quotas": {
           "type": ["array", "null"], "maxItems": 16,
           "items": {
@@ -61,6 +72,7 @@
             "additionalProperties": false,
             "properties": {
               "provider": { "type": "string", "minLength": 1, "maxLength": 32 },
+              "plan": { "type": ["string", "null"], "maxLength": 32, "description": "Subscription name, e.g. Max or Plus; absent or null when unknown" },
               "label": { "type": "string", "minLength": 1, "maxLength": 64 },
               "used_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
               "reset_at": { "type": ["integer", "null"], "minimum": 0 },
@@ -159,9 +171,11 @@
       }
     },
     "Mcp": {
-      "type": "object", "required": ["t", "active", "key_name", "tool"], "additionalProperties": false,
+      "type": "object", "required": ["t", "active", "key_name", "tool", "detail"], "additionalProperties": false,
       "properties": {
         "t": { "const": "mcp" },
+        "detail": { "type": ["string", "null"], "maxLength": 64,
+                    "description": "Short summary of the call, e.g. Ctrl+Shift+Esc or left click 42%, 31%. Typed text is given only by length." },
         "active": { "type": "boolean" },
         "key_name": { "type": ["string", "null"] },
         "tool": { "type": ["string", "null"] }

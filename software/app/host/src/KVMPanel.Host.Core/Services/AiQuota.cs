@@ -21,14 +21,18 @@ public sealed class AiQuota : IDisposable
     internal static readonly string[] ClaudeKeys = ["five_hour", "seven_day"];
     internal static readonly string[] ClaudeLabels = ["5 h", "7 d"];
 
-    /// <summary>One usage window: the percent used, when it resets and when it was last seen (Unix seconds).</summary>
-    internal sealed record Window(string Label, double Used, long ResetAt, long ObservedAt, bool HasUsed);
+    /// <summary>
+    /// One usage window: the percent used, when it resets and when it was last seen (Unix seconds), and the
+    /// provider's subscription name when known.
+    /// </summary>
+    internal sealed record Window(string Label, double Used, long ResetAt, long ObservedAt, bool HasUsed,
+                                  string? Plan = null);
 
     private readonly object _gate = new();
     private Thread? _worker;
     private readonly ManualResetEvent _stop = new(false);
     private readonly AutoResetEvent _refresh = new(false);
-    private string _localAppData = "";
+    private string _localAppData = "", _claudeConfig = "";
     private Window[] _codex =
     [
         new Window("Primary", double.NaN, 0, 0, false),
@@ -49,6 +53,8 @@ public sealed class AiQuota : IDisposable
             if (_worker is not null)
                 return true;
             _localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA") ?? "";
+            _claudeConfig = ClaudeConfigDirectory(Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR"),
+                                                  Environment.GetEnvironmentVariable("USERPROFILE"));
             _stop.Reset();
             _refresh.Reset();
             try
@@ -128,11 +134,10 @@ public sealed class AiQuota : IDisposable
             {
                 window = window with { HasUsed = false, ResetAt = 0 };
             }
-            var item = new JsonObject
-            {
-                ["provider"] = provider,
-                ["label"] = window.Label,
-            };
+            var item = new JsonObject { ["provider"] = provider };
+            if (window.Plan is { Length: > 0 } plan)
+                item["plan"] = plan;
+            item["label"] = window.Label;
             AddReadings(item, window);
             array.Add((JsonNode)item);
         }
@@ -186,11 +191,91 @@ public sealed class AiQuota : IDisposable
         var primary = Member(limits, "primary");
         var secondary = Member(limits, "secondary");
         long now = UxTime();
-        windows[0] = GetWindow(primary, "usedPercent", "resetsAt", now, CodexWindowLabel(primary, "Primary"));
+        var plan = CodexPlan(Member(limits, "planType") as JsonValue);
+        windows[0] = GetWindow(primary, "usedPercent", "resetsAt", now, CodexWindowLabel(primary, "Primary"))
+            with { Plan = plan };
         windows[1] = GetWindow(secondary, "usedPercent", "resetsAt", now,
-                               secondary is JsonObject ? CodexWindowLabel(secondary, "Secondary") : "");
+                               secondary is JsonObject ? CodexWindowLabel(secondary, "Secondary") : "")
+            with { Plan = plan };
         return windows[0].ObservedAt > 0 || windows[1].ObservedAt > 0;
     }
+
+    /// <summary>The display name of a Codex planType (plus, pro, team, ...); null when absent or unknown.</summary>
+    internal static string? CodexPlan(JsonValue? value)
+    {
+        if (value is null || !value.TryGetValue<string>(out var type))
+            return null;
+        return type switch
+        {
+            "" or "unknown" => null,
+            "prolite" => "Pro Lite",
+            "promax" => "Pro Max",
+            "edu_plus" => "Edu Plus",
+            "edu_pro" => "Edu Pro",
+            "sci_plus" => "Sci Plus",
+            _ when type.Contains("business") => "Business",
+            _ when type.StartsWith("ent") => "Enterprise",
+            _ => Title(type),
+        };
+    }
+
+    /// <summary>
+    /// The Claude subscription from Claude Code's credentials file, e.g. "Max 20x" or "Pro". Reads only the
+    /// subscriptionType and rateLimitTier fields; the tokens in the same file are never kept.
+    /// </summary>
+    internal static string? ReadClaudePlan(string configDirectory)
+    {
+        if (configDirectory.Length == 0)
+            return null;
+        try
+        {
+            var path = Path.Combine(configDirectory, ".credentials.json");
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (file.Length > JsonLimit)
+                return null;
+            using var document = JsonDocument.Parse(file);
+            if (!document.RootElement.TryGetProperty("claudeAiOauth", out var oauth) ||
+                oauth.ValueKind != JsonValueKind.Object)
+                return null;
+            static string? Text(JsonElement parent, string name) =>
+                parent.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            return ClaudePlan(Text(oauth, "subscriptionType"), Text(oauth, "rateLimitTier"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or
+                                       JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>"max" with tier default_claude_max_20x is "Max 20x"; "pro" is "Pro".</summary>
+    internal static string? ClaudePlan(string? subscription, string? tier)
+    {
+        if (string.IsNullOrWhiteSpace(subscription) || subscription.Length > 32)
+            return null;
+        var plan = Title(subscription);
+        if (subscription == "max" && tier is not null)
+        {
+            if (tier.EndsWith("_20x"))
+                plan += " 20x";
+            else if (tier.EndsWith("_5x"))
+                plan += " 5x";
+        }
+        return plan;
+    }
+
+    /// <summary>CLAUDE_CONFIG_DIR when set, else %USERPROFILE%\.claude; empty when neither is usable.</summary>
+    internal static string ClaudeConfigDirectory(string? configDir, string? userProfile)
+    {
+        if (!string.IsNullOrEmpty(configDir) && AbsoluteDrivePath(configDir))
+            return configDir;
+        return !string.IsNullOrEmpty(userProfile) && AbsoluteDrivePath(userProfile)
+            ? Path.Combine(userProfile, ".claude") : "";
+    }
+
+    private static string Title(string word) =>
+        string.Join(' ', word.Split('_', StringSplitOptions.RemoveEmptyEntries)
+                             .Select(part => char.ToUpperInvariant(part[0]) + part[1..]));
 
     /// <summary>The Claude windows from the status-line cache; null when it is missing, odd or unreadable.</summary>
     internal static Window[]? ReadClaude(string localAppData)
@@ -408,11 +493,9 @@ public sealed class AiQuota : IDisposable
         while (WaitHandle.WaitAny([_stop, _refresh], Timeout.Infinite) != 0)
         {
             var claude = ReadClaude(_localAppData);
-            if (claude is not null)
-            {
-                lock (_gate)
-                    _claude = claude;
-            }
+            var claudePlan = ReadClaudePlan(_claudeConfig);
+            lock (_gate)
+                _claude = Array.ConvertAll(claude ?? _claude, window => window with { Plan = claudePlan });
             if (Environment.TickCount64 >= nextCodex)
             {
                 var codex = QueryCodex(_localAppData);

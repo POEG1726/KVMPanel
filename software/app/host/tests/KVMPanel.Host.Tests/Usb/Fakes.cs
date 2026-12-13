@@ -225,6 +225,7 @@ internal sealed class FakeContext : IHostContext
     public JsonNode? ApplicationsValue { get; set; }
     public JsonNode? MediaValue { get; set; }
     public JsonNode? LlmValue { get; set; }
+    public JsonNode? HardwareValue { get; set; }
     public List<string> MediaActions { get; } = [];
     public List<string> LlmActions { get; } = [];
     public Sample? Latest { get; set; }
@@ -243,6 +244,7 @@ internal sealed class FakeContext : IHostContext
     public JsonNode? Applications() => ApplicationsValue?.DeepClone();
     public JsonNode? Media() => MediaValue?.DeepClone();
     public JsonNode? Llm() => LlmValue?.DeepClone();
+    public JsonNode? Hardware() => HardwareValue?.DeepClone();
     public void MediaAction(string action) => MediaActions.Add(action);
     public void LlmAction(string action) => LlmActions.Add(action);
 }

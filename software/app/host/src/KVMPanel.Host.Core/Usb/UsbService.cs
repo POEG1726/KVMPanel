@@ -26,6 +26,8 @@ public interface IHostContext
     JsonNode? Media();
     /// <summary>local_llm_snapshot().</summary>
     JsonNode? Llm();
+    /// <summary>The companion "hardware" object: short names of the PC's parts.</summary>
+    JsonNode? Hardware();
     void MediaAction(string action);
     void LlmAction(string action);
 }

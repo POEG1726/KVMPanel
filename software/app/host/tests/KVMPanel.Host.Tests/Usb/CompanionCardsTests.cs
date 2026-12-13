@@ -133,6 +133,26 @@ public sealed class CompanionCardsTests : IDisposable
     }
 
     [Fact]
+    public void HardwareFollowsTheQuotaScheduleAndStopsWhenRefused()
+    {
+        context.HardwareValue = new JsonObject { ["cpu"] = "Ryzen 9 9950X3D" };
+        Assert.Contains("\"hardware\":{\"cpu\":\"Ryzen 9 9950X3D\"}", Tick());
+        clock.Advance(1000);
+        Assert.DoesNotContain("hardware", Tick());
+        clock.Advance(1000);
+        context.HardwareValue = new JsonObject { ["cpu"] = "Ryzen 7 9800X3D" };
+        Assert.Contains("\"hardware\":{\"cpu\":\"Ryzen 7 9800X3D\"}", Tick());
+        clock.Advance(46000);
+        replies.Enqueue(new JsonObject { ["ok"] = false, ["error"] = "invalid_dashboard_data" });
+        Assert.Contains("hardware", Tick());
+        clock.Advance(1000);
+        Assert.DoesNotContain("hardware", Tick());
+        cards.Detach();
+        clock.Advance(1000);
+        Assert.Contains("hardware", Tick());
+    }
+
+    [Fact]
     public void OversizedCoverIsDropped()
     {
         context.MediaValue = new JsonObject { ["id"] = "t1", ["cover"] = new string('A', 32769) };
