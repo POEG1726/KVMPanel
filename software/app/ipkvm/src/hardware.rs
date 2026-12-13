@@ -133,6 +133,12 @@ pub trait Hardware: Send + Sync {
     }
     fn edid(&self, data: &[u8]) -> io::Result<()>;
     fn telemetry(&self) -> io::Result<Option<Vec<u8>>>;
+    /// Wait up to `timeout` for the next vendor report, then read it. Boards wake as soon as the host
+    /// writes; the default just sleeps.
+    fn telemetry_wait(&self, timeout: std::time::Duration) -> io::Result<Option<Vec<u8>>> {
+        std::thread::sleep(timeout);
+        self.telemetry()
+    }
     fn temperature(&self) -> io::Result<f64>;
     fn brightness(&self, percent: u64) -> io::Result<()>;
 }

@@ -20,7 +20,12 @@
 #define LV_FONT_MONTSERRAT_28 1
 #define LV_FONT_MONTSERRAT_48 1
 #define LV_USE_LODEPNG 1
-#define LV_CACHE_DEF_SIZE (64 * 1024)
+/* Album covers arrive as baseline JPEG in memory; TJpgDec reads them through the memory file system. */
+#define LV_USE_TJPGD 1
+#define LV_USE_FS_MEMFS 1
+#define LV_FS_MEMFS_LETTER 'M'
+/* A decoded 256x256 PNG cover is 256 KiB of ARGB8888; leave room for the other images. */
+#define LV_CACHE_DEF_SIZE (512 * 1024)
 #define LV_FONT_SOURCE_HAN_SANS_SC_16_CJK 1
 #define LV_LINUX_FBDEV_RENDER_MODE LV_DISPLAY_RENDER_MODE_PARTIAL
 #define LV_LINUX_FBDEV_BUFFER_COUNT 1

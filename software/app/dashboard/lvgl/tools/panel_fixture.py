@@ -10,12 +10,17 @@ online/offline and power-visibility logic sees current state. With ``--offline``
 it sends only ``config`` and a ``board`` whose ``pc_power`` is ``off`` and no
 telemetry, which is the PC-offline Home page.
 
+``--cover=<file>`` also sends a ``companion`` message every second with a
+playing track whose cover is that JPEG or PNG (sent as is, base64) and 24
+application rows. ``--page=<name>`` opens home, ai, apps or media first.
+
 Usage:
-    panel_fixture.py <socket-path> [orientation] [--offline]
+    panel_fixture.py <socket-path> [orientation] [--offline] [--cover=<file>] [--page=<name>]
 
 orientation is normal | right | inverted | left and defaults to right.
 """
 
+import base64
 import json
 import math
 import os
@@ -40,11 +45,11 @@ def metric(id_, label, unit, group, value, lo, hi, warn=None):
     return item
 
 
-def config_message(orientation):
+def config_message(orientation, page="home"):
     return {"t": "config", "config": {
         "kvm": {"enabled": True},
         "usb": {"companion": True},
-        "panel": {"start_page": "home", "pages": ["home", "ai", "apps", "media"],
+        "panel": {"start_page": page, "pages": ["home", "ai", "apps", "media"],
                   "hidden_metrics": [], "orientation": orientation, "thresholds": {}},
     }}
 
@@ -91,14 +96,31 @@ def telemetry_metrics():
     ]
 
 
+def companion_message(cover):
+    """A playing track with the given cover bytes and the 24 application rows the contract allows."""
+    apps = [{"name": "Application %02d" % i, "cpu_pct": round(40 * wave(9, i), 1),
+             "memory_bytes": int(2e8 + 5e7 * i), "disk_bps": 1024 * i, "gpu_pct": None if i % 3 else 12.5}
+            for i in range(24)]
+    return {"t": "companion", "quotas": None, "applications": apps, "llm": None,
+            "media": {"id": "fixture-track", "title": "Fixture track", "artist": "Fixture artist",
+                      "source": "Fixture player", "playing": True, "position_s": 30 + tick // 5,
+                      "duration_s": 240, "cover": base64.b64encode(cover).decode("ascii")}}
+
+
 def main(argv):
     global tick
     offline = "--offline" in argv
+    options = dict(a[2:].split("=", 1) for a in argv if a.startswith("--") and "=" in a)
     positional = [a for a in argv if not a.startswith("--")]
     if not positional:
-        sys.stderr.write("usage: panel_fixture.py <socket-path> [orientation] [--offline]\n")
+        sys.stderr.write("usage: panel_fixture.py <socket-path> [orientation] [--offline]"
+                         " [--cover=<file>] [--page=<name>]\n")
         return 2
     path, orientation = positional[0], (positional[1] if len(positional) > 1 else "right")
+    cover = None
+    if "cover" in options:
+        with open(options["cover"], "rb") as f:
+            cover = f.read()
 
     if os.path.exists(path):
         os.unlink(path)
@@ -124,7 +146,7 @@ def main(argv):
         conn, _ = server.accept()
         sys.stderr.write("panel_fixture: dashboard connected\n")
         send(conn, {"t": "hello", "version": "0.1.1"})
-        send(conn, config_message(orientation))
+        send(conn, config_message(orientation, options.get("page", "home")))
         send(conn, board_message(not offline))
         if offline:
             deadline = time.time() + 16
@@ -135,6 +157,8 @@ def main(argv):
                 time.sleep(0.2)
                 send(conn, {"t": "telemetry", "ts": int(time.time()), "metrics": telemetry_metrics()})
                 send(conn, board_message(True))
+                if cover is not None and tick % 5 == 0:
+                    send(conn, companion_message(cover))
                 if not alive(conn):
                     break
         conn.close()

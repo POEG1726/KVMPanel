@@ -8,7 +8,7 @@ namespace KVMPanel.Host.Core.Telemetry;
 
 public sealed class ApplicationsSource : IDisposable
 {
-    internal const int ApplicationLimit = 12, ProcessLimit = 4096, GpuReadingLimit = 16384, GpuEngineLimit = 256;
+    internal const int ApplicationLimit = 24, ProcessLimit = 4096, GpuReadingLimit = 16384, GpuEngineLimit = 256;
     private const uint PdhSizeLimit = 2 * 1024 * 1024;
     private const long SamplePeriodMs = 1000, SampleExpiryMs = 5000;
     internal const int AppCpu = 0, AppMemory = 1, AppIo = 2, AppGpu = 3, AppFields = 4;

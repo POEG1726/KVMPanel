@@ -7,8 +7,10 @@ namespace KVMPanel.Host.Core.Usb;
 
 internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<bool> companionPending)
 {
+    // A 24 KiB cover is 32 KiB as base64. Publishes over 16 KiB take seconds on the stop-and-wait HID lane.
     private const int SampleMs = 1000, QuotaRefreshMs = 45000, MediaRefreshMs = 5000,
-                      MediaActionCacheMs = 10000, CoverBase64Max = 5464, ApplicationLimit = 12;
+                      MediaActionCacheMs = 10000, CoverBase64Max = 32768, ApplicationLimit = 24,
+                      ExchangeMs = 6000, LargeExchangeMs = 10000;
     private const double MaxSafeInteger = 9007199254740992.0;
 
     // Used only by the transmit thread.
@@ -16,10 +18,13 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
     private bool haveQuota, haveMedia;
     private JsonNode? lastQuota, lastMedia;
     private double handledAction, acknowledgedAction, handledLlm, acknowledgedLlm;
+    // Track whose cover did not get through: an older kvmd refuses large requests, so do not retry it every second.
+    private string? failedCoverId;
 
     public void Detach()
     {
         lastQuota = lastMedia = null;
+        failedCoverId = null;
         haveQuota = haveMedia = false;
         nextSample = nextQuota = nextMedia = 0;
     }
@@ -35,6 +40,7 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
         var cover = CJson.StringItem(media, "cover");
         var previousCover = haveMedia ? CJson.StringItem(lastMedia, "cover") : null;
         if ((cover != null && System.Text.Encoding.UTF8.GetByteCount(cover) > CoverBase64Max) ||
+            (id != null && id == failedCoverId) ||
             (id != null && previousId != null && cover != null && previousCover != null &&
              id == previousId && cover == previousCover))
             (payload as JsonObject)?.Remove("cover");
@@ -123,20 +129,26 @@ internal sealed class CompanionCards(IHostContext context, Func<long> now, Func<
         var data = (JsonObject)message["data"]!;
 
         var wire = CJson.Print(message);
-        if (wire.Length > UsbLink.ReplyLimit)
+        if (wire.Length > UsbLink.RequestLimit)
         {
             (data["media"] as JsonObject)?.Remove("cover");
             (media as JsonObject)?.Remove("cover");
             wire = CJson.Print(message);
         }
+        var coverId = (data["media"] as JsonObject)?.ContainsKey("cover") == true
+            ? CJson.StringItem(data["media"], "id") : null;
         var result = UsbResult.Ok;
-        if (wire.Length <= UsbLink.ReplyLimit && !companionPending())
+        if (wire.Length <= UsbLink.RequestLimit && !companionPending())
         {
-            result = BoardSession.Exchange(link, wire, out var reply, cancel, 6000);
+            int timeout = wire.Length > UsbLink.ReplyLimit ? LargeExchangeMs : ExchangeMs;
+            result = BoardSession.Exchange(link, wire, out var reply, cancel, timeout);
             long after = now();
             if (nextSample <= after)
                 nextSample = after + 50;
-            if (result == UsbResult.Ok && Published(reply, after))
+            bool published = result == UsbResult.Ok && Published(reply, after);
+            if (!published && coverId != null)
+                failedCoverId = coverId;
+            if (published)
             {
                 if (quotaDue && data.ContainsKey("quotas"))
                 {

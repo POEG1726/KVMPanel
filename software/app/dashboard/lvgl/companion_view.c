@@ -16,7 +16,7 @@
 enum {
     SHELL = 0x101722, SURFACE = 0x182331, TEXT = 0xf0f6fc,
     MUTED = 0x92a7ba, ACCENT = 0x77ddc2, ALERT = 0xffad76,
-    MAX_APPS = 32, COVER_BYTES = 4096, COVER_EDGE = 96
+    MAX_APPS = 32, COVER_BYTES = 24576, COVER_EDGE = 256
 };
 
 typedef struct {
@@ -197,7 +197,7 @@ static void sort_applications(lv_event_t *event)
     show_applications();
 }
 
-/** @brief Decode the small standard base64 PNG sent by the Windows companion. */
+/** @brief Decode the standard base64 cover (JPEG or PNG, at most 24 KiB) sent by the Windows companion. */
 static size_t decode_cover(const char *encoded)
 {
     static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -252,18 +252,65 @@ static bool validate_png(size_t len, uint32_t *width, uint32_t *height)
     return false;
 }
 
+/**
+ * @brief Accept only what TJpgDec decodes: baseline (SOF0) 8-bit JPEG, grey or YCbCr with 4:4:4, 4:2:2 or
+ * 4:2:0 sampling, up to COVER_EDGE. The size comes from the frame header because the decoder trusts the
+ * descriptor's width and height.
+ */
+static bool validate_jpeg(size_t len, uint32_t *width, uint32_t *height)
+{
+    if (len < 4 || cover_bytes[0] != 0xff || cover_bytes[1] != 0xd8)
+        return false;
+    for (size_t offset = 2; len - offset >= 4;) {
+        if (cover_bytes[offset] != 0xff)
+            return false;
+        const uint8_t marker = cover_bytes[offset + 1];
+        if (marker == 0xff) {
+            ++offset; /* fill byte */
+            continue;
+        }
+        /* Before the frame header only segments with a length may appear. */
+        if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xda))
+            return false;
+        const size_t size = ((size_t)cover_bytes[offset + 2] << 8) | cover_bytes[offset + 3];
+        if (size < 2 || size > len - offset - 2)
+            return false;
+        if (marker >= 0xc0 && marker <= 0xcf && marker != 0xc4 && marker != 0xc8 && marker != 0xcc) {
+            const uint8_t *frame = cover_bytes + offset + 4;
+            if (marker != 0xc0 || size < 8 || frame[0] != 8)
+                return false; /* progressive, extended, lossless, arithmetic or 12-bit */
+            *height = ((uint32_t)frame[1] << 8) | frame[2];
+            *width = ((uint32_t)frame[3] << 8) | frame[4];
+            const unsigned components = frame[5];
+            if ((components != 1 && components != 3) || size != 8 + 3u * components)
+                return false;
+            const uint8_t luma = frame[7];
+            if (luma != 0x11 && luma != 0x21 && luma != 0x22)
+                return false;
+            for (unsigned i = 1; i < components; ++i)
+                if (frame[7 + 3 * i] != 0x11)
+                    return false;
+            return *width && *height && *width <= COVER_EDGE && *height <= COVER_EDGE;
+        }
+        offset += size + 2;
+    }
+    return false;
+}
+
 static void show_cover(const char *encoded)
 {
     lv_image_cache_drop(&cover_image);
     lv_image_set_src(media_image, NULL);
     uint32_t width, height;
     const size_t len = decode_cover(encoded);
-    const bool valid = validate_png(len, &width, &height);
+    const bool png = validate_png(len, &width, &height);
+    const bool valid = png || validate_jpeg(len, &width, &height);
     lv_obj_set_hidden(media_image, !valid);
     if (!valid)
         return;
+    /* TJpgDec takes RAW (decoded to RGB888 per block); lodepng takes RAW_ALPHA (ARGB8888). */
     cover_image = (lv_image_dsc_t){
-        .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RAW_ALPHA,
+        .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = png ? LV_COLOR_FORMAT_RAW_ALPHA : LV_COLOR_FORMAT_RAW,
                    .w = (uint16_t)width, .h = (uint16_t)height},
         .data_size = (uint32_t)len, .data = cover_bytes,
     };

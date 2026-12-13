@@ -65,7 +65,7 @@
           }
         },
         "applications": {
-          "type": ["array", "null"], "maxItems": 12,
+          "type": ["array", "null"], "maxItems": 24,
           "items": {
             "type": "object", "required": ["name", "cpu_pct", "memory_bytes", "disk_bps", "gpu_pct"],
             "additionalProperties": false,
@@ -90,7 +90,8 @@
             "playing": { "type": ["boolean", "null"] },
             "position_s": { "type": ["number", "null"], "minimum": 0 },
             "duration_s": { "type": ["number", "null"], "minimum": 0 },
-            "cover": { "type": ["string", "null"], "maxLength": 5464, "pattern": "^[A-Za-z0-9+/]*={0,2}$" }
+            "cover": { "type": ["string", "null"], "maxLength": 32768, "pattern": "^[A-Za-z0-9+/]*={0,2}$",
+                       "description": "Base64 baseline JPEG or PNG, at most 256x256 and 24 KiB raw" }
           }
         },
         "llm": {

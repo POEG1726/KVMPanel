@@ -62,6 +62,22 @@ public sealed class UsbLinkTests : IDisposable
     }
 
     [Fact]
+    public void RequestsUpTo48KiBAreSentAndLargerOnesRefused()
+    {
+        string Padded(int size) => "{\"method\":\"ping\",\"pad\":\"" + new string('x', size - 26) + "\"}";
+        var largest = Padded(UsbLink.RequestLimit);
+        Assert.Equal(UsbLink.RequestLimit, Encoding.UTF8.GetByteCount(largest));
+        var (result, reply) = Rpc(largest);
+        Assert.Equal(UsbResult.Ok, result);
+        Assert.Equal("{\"ok\":true,\"data\":{}}", reply);
+        Assert.Equal([largest], board.Snapshot(board.Requests));
+
+        int reports = board.Snapshot(board.Reports).Count;
+        Assert.Equal(UsbResult.Interrupted, Rpc(Padded(UsbLink.RequestLimit + 1)).Result);
+        Assert.Equal(reports, board.Snapshot(board.Reports).Count);
+    }
+
+    [Fact]
     public void SequenceNumbersAdvancePerRequest()
     {
         Rpc("{\"method\":\"ping\"}");

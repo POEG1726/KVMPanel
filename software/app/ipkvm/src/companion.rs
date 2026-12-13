@@ -11,8 +11,10 @@ use std::{
 use tokio::sync::OwnedMutexGuard;
 
 const PAYLOAD: usize = 44;
-const MAX_MESSAGE: usize = 16_384;
-const MAX_PARTS: usize = MAX_MESSAGE.div_ceil(PAYLOAD);
+/// A dashboard.publish with a 256 px cover and 24 applications needs more room than a reply does.
+const MAX_REQUEST: usize = 49_152;
+const MAX_REPLY: usize = 16_384;
+const MAX_PARTS: usize = MAX_REQUEST.div_ceil(PAYLOAD);
 const IDLE: Duration = Duration::from_secs(2);
 const DEADLINE: Duration = Duration::from_secs(12);
 
@@ -156,7 +158,7 @@ impl Companion {
             request_ack(app, seq, part);
             return;
         }
-        if part != *next || bytes.len() + data.len() > MAX_MESSAGE {
+        if part != *next || bytes.len() + data.len() > MAX_REQUEST {
             return;
         }
         link.activity = now;
@@ -171,14 +173,7 @@ impl Companion {
             let app = app.clone();
             tokio::spawn(async move {
                 let (reply, after_reply) = execute(&app, &bytes).await;
-                let reply = match reply {
-                    Ok(data) => json!({"ok":true,"data":data}),
-                    Err(err) => json!({"ok":false,"error":err.code,"detail":err.detail}),
-                };
-                let mut bytes = serde_json::to_vec(&reply).unwrap();
-                if bytes.len() > MAX_MESSAGE {
-                    bytes = b"{\"ok\":false,\"error\":\"reply_too_large\"}".to_vec();
-                }
+                let bytes = encode_reply(reply);
                 let mut wire = app.companion.wire.lock().unwrap();
                 if wire.generation != generation {
                     return;
@@ -290,6 +285,19 @@ fn fragment(body: &[u8]) -> Option<(u16, usize, usize, &[u8])> {
 }
 
 type Reply = Result<Value, ApiError>;
+
+/// Replies stay within the 16 KiB the host and the MCP lane budget for, whatever a request carried.
+fn encode_reply(reply: Reply) -> Vec<u8> {
+    let reply = match reply {
+        Ok(data) => json!({"ok":true,"data":data}),
+        Err(err) => json!({"ok":false,"error":err.code,"detail":err.detail}),
+    };
+    let bytes = serde_json::to_vec(&reply).unwrap();
+    if bytes.len() > MAX_REPLY {
+        return b"{\"ok\":false,\"error\":\"reply_too_large\"}".to_vec();
+    }
+    bytes
+}
 
 async fn execute(app: &App, bytes: &[u8]) -> (Reply, Option<AfterReply>) {
     let v: Value = match serde_json::from_slice(bytes) {
@@ -559,6 +567,100 @@ mod tests {
         app.companion.expire(&app);
         let (pong, _) = exchange(&app, 34, json!({"method":"ping"}), true).await;
         assert_eq!(pong["data"]["protocol"], 1);
+    }
+
+    fn publish(applications: usize, cover: usize) -> Value {
+        let rows: Vec<Value> = (0..applications)
+            .map(|i| {
+                json!({"name":format!("{i:02}{}", "a".repeat(94)),"cpu_pct":1.5,
+                       "memory_bytes":123_456_789,"disk_bps":4096,"gpu_pct":null})
+            })
+            .collect();
+        json!({"method":"dashboard.publish","data":{
+            "applications":rows,
+            "media":{"id":"track","title":"t","artist":"a","source":"s","playing":true,
+                     "position_s":1,"duration_s":2,"cover":"A".repeat(cover)}
+        }})
+    }
+
+    #[tokio::test]
+    async fn publish_with_a_256_px_cover_and_24_applications_exceeds_16_kib() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        let request = publish(24, 32_768);
+        let size = serde_json::to_vec(&request).unwrap().len();
+        assert!((MAX_REPLY + 1..=MAX_REQUEST).contains(&size), "{size}");
+        let (reply, _) = exchange(&app, 1, request, true).await;
+        assert_eq!(reply["ok"], true, "{reply}");
+        let snapshot = app.companion.snapshot();
+        assert_eq!(snapshot["applications"].as_array().unwrap().len(), 24);
+        assert_eq!(snapshot["media"]["cover"].as_str().unwrap().len(), 32_768);
+        // The contract still bounds both fields.
+        let (reply, _) = exchange(&app, 2, publish(25, 4), true).await;
+        assert_eq!(reply["error"], "invalid_body", "{reply}");
+        let (reply, _) = exchange(&app, 3, publish(1, 32_772), true).await;
+        assert_eq!(reply["error"], "invalid_body", "{reply}");
+    }
+
+    fn padded_ping(size: usize) -> Vec<u8> {
+        let mut request = br#"{"method":"ping","pad":""#.to_vec();
+        let tail = br#""}"#;
+        request.resize(size - tail.len(), b'x');
+        request.extend_from_slice(tail);
+        request
+    }
+
+    #[tokio::test]
+    async fn requests_up_to_48_kib_are_accepted_and_larger_ones_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::new(dir.path(), true).unwrap();
+        let exact: Value = serde_json::from_slice(&padded_ping(MAX_REQUEST)).unwrap();
+        let (pong, _) = exchange(&app, 1, exact, true).await;
+        assert_eq!(pong["data"]["protocol"], 1);
+
+        // One byte too many still fits the part count, so the last fragment is dropped unacknowledged.
+        let request = padded_ping(MAX_REQUEST + 1);
+        let count = request.len().div_ceil(PAYLOAD);
+        assert!(count <= MAX_PARTS);
+        for (index, chunk) in request.chunks(PAYLOAD).enumerate() {
+            input(&app, &format!(">2:{}/{count}:", index + 1), chunk);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        {
+            let wire = app.companion.wire.lock().unwrap();
+            let Stage::Receive { next, bytes } = &wire.link.as_ref().unwrap().stage else {
+                panic!("an oversized request must not execute");
+            };
+            assert_eq!(*next, count);
+            assert!(bytes.len() <= MAX_REQUEST);
+        }
+        app.companion
+            .wire
+            .lock()
+            .unwrap()
+            .link
+            .as_mut()
+            .unwrap()
+            .activity -= IDLE;
+        app.companion.expire(&app);
+        assert!(app.mcp.host.reserve_wire().is_some());
+
+        // More parts than a 48 KiB request needs never open a link.
+        input(&app, &format!(">3:1/{}:", MAX_PARTS + 1), b"{");
+        assert!(app.companion.wire.lock().unwrap().link.is_none());
+        assert!(app.mcp.host.reserve_wire().is_some());
+    }
+
+    #[test]
+    fn replies_stay_capped_at_16_kib() {
+        let fits = encode_reply(Ok(json!({"text":"x".repeat(MAX_REPLY - 40)})));
+        assert!(fits.len() <= MAX_REPLY);
+        assert_eq!(serde_json::from_slice::<Value>(&fits).unwrap()["ok"], true);
+        let large = encode_reply(Ok(json!({"text":"x".repeat(MAX_REPLY)})));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&large).unwrap(),
+            json!({"ok":false,"error":"reply_too_large"})
+        );
     }
 
     #[test]

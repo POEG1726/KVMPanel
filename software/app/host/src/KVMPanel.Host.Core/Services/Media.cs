@@ -17,12 +17,13 @@ namespace KVMPanel.Host.Core.Services;
 /// </summary>
 public sealed class Media : IDisposable
 {
-    internal const uint CoverBudget = 4096, MaxCoverDimension = 96;
+    internal const uint CoverBudget = 24576, MaxCoverDimension = 256;
     internal static readonly TimeSpan AsyncTimeout = TimeSpan.FromMilliseconds(600);
     internal static readonly TimeSpan SnapshotInterval = TimeSpan.FromSeconds(1);
     internal static readonly TimeSpan SnapshotLifetime = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan RetryWait = TimeSpan.FromSeconds(3);
-    internal static readonly uint[] CoverEdges = [96, 64, 48, 32, 24];
+    internal static readonly uint[] CoverEdges = [256, 224, 192, 160, 128, 96];
+    internal static readonly float[] CoverQualities = [0.85f, 0.6f];
 
     private enum Command
     {
@@ -220,7 +221,7 @@ public sealed class Media : IDisposable
             try
             {
                 if (properties.Thumbnail is { } thumbnail)
-                    track.Cover = CoverPng(WaitResult(thumbnail.OpenReadAsync()));
+                    track.Cover = CoverJpeg(WaitResult(thumbnail.OpenReadAsync()));
             }
             catch (Exception)
             {
@@ -350,8 +351,11 @@ public sealed class Media : IDisposable
         return (Math.Max(1u, width * scale / longest), Math.Max(1u, height * scale / longest));
     }
 
-    /// <summary>Re-encode one bounded thumbnail for the board's PNG decoder, as a base64 string.</summary>
-    internal string CoverPng(IRandomAccessStream source)
+    /// <summary>
+    /// Re-encode one bounded thumbnail as a baseline JPEG for the board's TJpgDec decoder, as a base64 string.
+    /// Tries smaller edges, each at a high then a lower quality, until it fits <paramref name="budget"/>.
+    /// </summary>
+    internal string CoverJpeg(IRandomAccessStream source, uint budget = CoverBudget)
     {
         if (source is null || source.Size == 0 || source.Size > 4u * 1024u * 1024u)
             return "";
@@ -367,9 +371,9 @@ public sealed class Media : IDisposable
             ScaledHeight = height,
             InterpolationMode = BitmapInterpolationMode.Fant,
         };
+        // JPEG has no alpha: premultiplying turns transparent artwork black, and the encoder ignores alpha.
         const BitmapPixelFormat format = BitmapPixelFormat.Bgra8;
-        const BitmapAlphaMode alpha = BitmapAlphaMode.Straight;
-        var pixels = WaitResult(decoder.GetPixelDataAsync(format, alpha, transform,
+        var pixels = WaitResult(decoder.GetPixelDataAsync(format, BitmapAlphaMode.Premultiplied, transform,
             ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage)).DetachPixelData();
         if (pixels.Length != width * height * 4)
             return "";
@@ -382,26 +386,33 @@ public sealed class Media : IDisposable
             if (actualEdge == priorEdge)
                 continue;
             priorEdge = actualEdge;
-            var output = new InMemoryRandomAccessStream();
-            var encoder = WaitResult(BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output));
-            encoder.SetPixelData(format, alpha, width, height, 96.0, 96.0, pixels);
-            if (scaledWidth != width || scaledHeight != height)
+            foreach (float quality in CoverQualities)
             {
-                var scale = encoder.BitmapTransform;
-                scale.ScaledWidth = scaledWidth;
-                scale.ScaledHeight = scaledHeight;
-                scale.InterpolationMode = BitmapInterpolationMode.Fant;
+                var output = new InMemoryRandomAccessStream();
+                var options = new BitmapPropertySet
+                {
+                    { "ImageQuality", new BitmapTypedValue(quality, PropertyType.Single) },
+                };
+                var encoder = WaitResult(BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output, options));
+                encoder.SetPixelData(format, BitmapAlphaMode.Ignore, width, height, 96.0, 96.0, pixels);
+                if (scaledWidth != width || scaledHeight != height)
+                {
+                    var scale = encoder.BitmapTransform;
+                    scale.ScaledWidth = scaledWidth;
+                    scale.ScaledHeight = scaledHeight;
+                    scale.InterpolationMode = BitmapInterpolationMode.Fant;
+                }
+                WaitAction(encoder.FlushAsync());
+                if (output.Size > budget)
+                    continue;
+                var size = (uint)output.Size;
+                var reader = new DataReader(output.GetInputStreamAt(0));
+                if (WaitResult(reader.LoadAsync(size)) != size)
+                    return "";
+                var jpeg = new byte[size];
+                reader.ReadBytes(jpeg);
+                return Convert.ToBase64String(jpeg);
             }
-            WaitAction(encoder.FlushAsync());
-            if (output.Size > CoverBudget)
-                continue;
-            var size = (uint)output.Size;
-            var reader = new DataReader(output.GetInputStreamAt(0));
-            if (WaitResult(reader.LoadAsync(size)) != size)
-                return "";
-            var png = new byte[size];
-            reader.ReadBytes(png);
-            return Convert.ToBase64String(png);
         }
         return "";
     }

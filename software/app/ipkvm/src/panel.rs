@@ -184,17 +184,17 @@ impl Host {
     }
 }
 
-// f_hid keeps the latest EP0 SET_REPORT. Read it independently of the one-second display cadence.
+// f_hid keeps only the latest EP0 SET_REPORT, so the host waits for an acknowledgement before the next
+// fragment. Wake as soon as a report arrives instead of on a fixed tick; each fragment then costs one
+// USB round trip rather than up to 8 ms. Wake at least every 8 ms for retransmits and timeouts.
 async fn collect(app: App, host: Arc<Mutex<Host>>) {
-    let mut poll = tokio::time::interval(Duration::from_millis(8));
-    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    const WAIT: Duration = Duration::from_millis(8);
     loop {
-        poll.tick().await;
         let hw = app.hw.clone();
         let request_app = app.clone();
         app.companion.expire(&app);
         if let Ok(Ok(Some(raw))) = tokio::task::spawn_blocking(move || {
-            let raw = hw.telemetry()?;
+            let raw = hw.telemetry_wait(WAIT)?;
             if let Some(raw) = &raw {
                 request_app.mcp.host.packet(&request_app, raw);
             }
