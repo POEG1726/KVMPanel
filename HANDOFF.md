@@ -2,6 +2,15 @@
 
 最近五项有实际进展的软件工作，最新一项在顶部。全项目状态见 [软件进度](docs/software-progress.md)。
 
+## 机箱按键改作上、下、确认；上位机英文化与 USB 免登录
+
+核对日期 2026-12-12。
+
+- 机箱按键已合入 main（`00bcc84`，合并 `f244274`）：kvmd 手势层、配置 `function_key` 改为 `keys` 并迁移、panel socket `key` 消息、mock、网页「机箱按键」页、上位机设置。已验证：kvmd 全量（仅既有 `mcp::image` 因 WSL 缺 libturbojpeg 失败）、`keys_sim.py`、mock 99、网页 197、上位机 313。实板手感未测，副屏部分待 E2 原型合并。设计见 `docs/superpowers/specs/2026-12-12-case-keys-design.md`。
+- 上位机调整进行中：子代理在 `.worktrees/host-ui`（`feat/host-ui`，从 `f244274`）做界面改英文、概览改为单列卡片、Basalt 模型下拉框光标变 I 形、KVM 采集显示器按 EDID 名称自动识别板子那路 HDMI（单显示器或识别成功时不再给选择框）、USB 伴随通道免账号登录（kvmd 和上位机两侧）。不提交，完成后由主代理复跑验收再提交。
+- 上位机原有遗留：实板 USB（卡片发布、板端 RPC、Download/COMM 升级）、真实 BCLK 写入（默认不编译）、需管理员的传感器未在实机验证。
+- 接手入口：`.worktrees/host-ui` 的 `git status`；[上位机说明](software/app/host/README.md)；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
+
 ## 副屏 E2 设计稿、原型实现与封面提速
 
 核对日期 2026-12-12。
@@ -10,7 +19,7 @@
 - 封面和应用列表已合并进 main（`434b30c`，合并 `8f28408`）：kvmd 改为 poll 等待 HID 报告，请求上限 48 KiB（回复 16 KiB）；上位机发最大 256 px、24 KiB 的 baseline JPEG 封面，发送失败的封面不再重发；应用列表 24 行；主线 LVGL 用 TJpgDec 解 JPEG（解码结果不进缓存，每次重绘都重解）。已验证：kvmd 132 项（仅 WSL 缺 libturbojpeg 的既有失败）、上位机 313 项、mock 98 项、副屏原生和 ARM 构建、fixture 截图。实板吞吐和 T113 上的 JPEG 解码耗时未测。
 - 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
 - 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
-- 剩余：LVGL 和 Qt 两个代理完成后审查、构建、对照截图，分别提交；机箱按键改作上、下、确认见软件进度 TODO。
+- 剩余：LVGL 和 Qt 两个代理完成后审查、构建、对照截图，分别提交。Qt 代理做完界面后接着做 Qt 6 裁剪（见软件进度 TODO）。副屏还要接机箱按键的 `key` 消息（焦点导航、亮度条、▲+▼ 进度环）。
 - 接手入口：`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl` 和 `.worktrees/panel-qt` 的 `git status`。
 
 ## STC8 与 T113 系统心跳（固件 1.4）
@@ -43,13 +52,3 @@
 - 注意：FunctionFS 按包搬运，批量吞吐不高；kvmd 的 `prepared` 校验要求代理报的 `in`/`out`/`hid` 与设备事件里的端点数一致。
 - 剩余：YubiKey 实板（usbipd-win 导出、经 KVM 接回同一台 PC，WebAuthn 注册登录和 U2F），T113-i MUSB 上的端点和 FIFO 预算，真实网络下的延迟。
 - 接手入口：[透传说明](docs/linux-6.18.md#usbip-透传)、`software/app/ipkvm/src/bin/kvmpanel-usbproxy/`、`software/app/ipkvm/src/passthrough.rs`。
-
-## 上位机 C# 重写（KVMPanel.Host + WinUI 窗口）
-
-核对日期 2026-12-08。
-
-- 用户要求：设置窗口按 Fantec 风格全面重写（WinUI 3 侧边栏单窗口），上位机后端一起换成 Fantec 同栈的 C#/.NET 10，能从 `D:\MyProj\Fantec` 直接抄的就抄（MIT，复制的文件头注明出处，清单在 `software/app/host/THIRD-PARTY-NOTICES.md`）。设计见 [C# 重写设计](docs/superpowers/specs/2026-12-08-host-csharp-rewrite-design.md)。
-- 状态：已完成并合入 `main`（T1 传感器 e6fb367、T5 窗口 75f7612、T2 USB 5ea5c9c、T4 BCLK 3c7450b、T3 服务 d6ed987、Host 外壳 91468cd、图标 1fbba3b），旧 `software/app/pc-telemetry/` 已删。互斥量 `Local\KVMPanelTelemetry`、窗口类和注册表 `HKCU\Software\KVMPanel\Telemetry` 沿用旧版，旧版设置直接可用。
-- 已验证（本机，无板）：`dotnet test KVMPanel.Host.slnx` 307 项通过；默认和 `-p:KVMPanelBclkControl=true` 两种构建 0 警告；AOT 发布 Host 8.5 MB、App 8.7 MB（发布目录 `build/host`，不提交）；`--once` 与旧 exe 对照 333 项指标 id、标签、顺序一致、无 BOM；`build/pipe_probe.ps1` 收到 6 个回复和 status 事件；App 连 Host 显示实时数据；第二次启动 72 ms 退出；`app.quit` 正常退出；无崩溃事件。
-- 剩余：实板 USB（卡片发布、板端 RPC、宿主登录、Download/COMM 升级）；真实 BCLK 写入（默认不编译，已停用）；需管理员的传感器；真实 Basalt 上的本地 LLM 启动和加载。
-- 接手入口：[上位机说明](software/app/host/README.md)（构建、发布、运行、管道协议）；`software/app/host/` 下 `dotnet test KVMPanel.Host.slnx`。
