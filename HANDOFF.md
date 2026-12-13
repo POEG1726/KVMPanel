@@ -11,10 +11,10 @@
 - 原型代理：LVGL 在 `.worktrees/panel-lvgl`（`feat/panel-lvgl-e2`），Qt 在 `.worktrees/panel-qt`（`feat/panel-qt-e2`），按 IMPLEMENT.md 实现并截图到 `software/app/dashboard/prototypes/screens/`。
 - 外壳渲染已提交：`hardware/enclosure/render.py`，配色取自 `viewer.html`，图在 `hardware/enclosure/renders/`。README 的三张架构图改为 `docs/diagrams/diagrams.py` 生成的 SVG（中英各一套），新增「指向性收音」一节，硬件描述按 PCB2 改正。
 - LVGL 原型在 `feat/panel-lvgl-e2`（最新 `82f30d5`，未合入 main）：设计差异基本补齐（卡片背景模糊、去饱和、中文 Noto Sans SC 子集、三个新协议字段），输出改走 kdisp（`9485f34`），机箱按键 `key` 消息（`105ccda`）。PC 单核 CPU 1.6–3.0%，45 张截图经 kdisp 重拍，x86 和 Buildroot ARM（带 disp2）0 警告。差异和待办见该分支 `prototypes/lvgl/NOTES.md`、性能见 `BENCH-E2.md`。按键界面是按 E2 风格自定的，待用户看；触控和窗口按键没实际点过；板上未跑。
-- Qt 原型已提交在 `feat/panel-qt-e2`（`0fed4dc`）：25 张截图；PC 上 CPU 横屏主页约 65%（色光 30 Hz）、静止 22%，竖屏 111%，RSS 约 102 MB，远高于 LVGL。裁剪版 Qt 6.8.5 已提交（`e658c5a`，`qt-min.sh`、`TRIM.md`）：PC 上 RSS 112 → 98 MB、共享库 95 → 17 个，armhf Qt 库约 27 MB。armhf 用的是 Buildroot musl 工具链，板子 Debian 13 是 glibc，待用户选 glibc 交叉重编还是 musl 静态链接。停下的渲染改造原样提交，未完成。
+- Qt 原型已提交在 `feat/panel-qt-e2`（`0fed4dc`）：25 张截图；PC 上 CPU 横屏主页约 65%（色光 30 Hz）、静止 22%，竖屏 111%，RSS 约 102 MB，远高于 LVGL。裁剪版 Qt 6.8.5 已提交（`e658c5a`，`qt-min.sh`、`TRIM.md`）：PC 上 RSS 112 → 98 MB、共享库 95 → 17 个，armhf Qt 库约 27 MB。用户选了 musl 静态链接：`030e295` 起原型是 20.9 MB 的单个静态 ARM 可执行文件，qemu-arm 下跑通，实板未测。停下的渲染改造原样提交，未完成。
 - 协议字段已合入 main（`2c0cb54`，合并 `2b6efb5`，已推送）：`companion.hardware`、配额 `plan`、`mcp.detail`；上位机读本机部件短名和套餐名。kvmd 141 项（仅既有失败）、mock 99 项、上位机 337 项通过。上位机发布目录 `build/host` 之前停在 12-08 的旧版（还要求 USB 登录），2026-12-13 已重新发布（发布要把 VS Installer 目录加进 PATH，NativeAOT 链接要找 `vswhere.exe`）。两个原型还没接这三个字段。
 - 公用显示层 kdisp 在 `feat/panel-display`（`software/app/dashboard/display`）：背景放 VI 层由 DE 放大，前景放 UI 层只拷贝或旋转变化区域，息屏关层停算；板上用 disp2 的 `/dev/disp`、dma-heap、fb0 垂直同步，PC 上软件模拟。PC 测试、ARM 交叉编译和 qemu-arm 测试通过，实板未测。用户定分层、DE2、G2D 都在这里统一做，不在原型里各做。之后进 main 的改进：旧内核头文件兼容（`51a8287`）、变化区域表 64 块并按最小面积合并（`ee8dad7`）。
-- 剩余：Qt 前端接 kdisp；Qt 板上构建方式等用户决定；G2D 的 RGB 接口等用户决定（打开厂商 `/dev/g2d` 或给 V4L2 前端补 RGB）；Claude 额度是否改用 Orca 的 OAuth 用量接口（能显示 Fable 周额度）等用户决定；Qt 裁剪结果出来后选定框架，把实现移进主线。
+- 剩余：Qt 前端接 kdisp；Qt 静态版上板实测；G2D 的 RGB 接口等用户决定（打开厂商 `/dev/g2d` 或给 V4L2 前端补 RGB）；Claude 额度是否改用 Orca 的 OAuth 用量接口（能显示 Fable 周额度）等用户决定；Qt 裁剪结果出来后选定框架，把实现移进主线。
 - 接手入口：`software/app/dashboard/display/README.md`、`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl`、`.worktrees/panel-qt` 和 `.worktrees/panel-display` 的 `git status`。
 
 ## T113 显示栈换成厂商 disp2，加用户态 DMA 缓冲区（补丁 0016）
