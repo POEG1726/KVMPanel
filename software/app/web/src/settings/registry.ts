@@ -5,7 +5,7 @@ type Permission = components['schemas']['Permission'];
 /** Sidebar layout, as in design 5.2: the KVM group, then the system group. */
 export const SETTINGS_GROUPS = [
   { id: 'kvm', pages: ['general', 'input', 'video', 'media'] },
-  { id: 'system', pages: ['panel', 'usb', 'function_key', 'storage', 'network', 'tailscale', 'accounts', 'mcp', 'update', 'device', 'about'] },
+  { id: 'system', pages: ['panel', 'usb', 'keys', 'storage', 'network', 'tailscale', 'accounts', 'mcp', 'update', 'device', 'about'] },
 ] as const;
 
 export type SettingsPageId = (typeof SETTINGS_GROUPS)[number]['pages'][number];
@@ -18,7 +18,7 @@ export const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
   media: 'media',
   panel: 'panel',
   usb: 'usb',
-  function_key: 'panel',
+  keys: 'panel',
   storage: 'files',
   network: 'network',
   tailscale: 'tailscale',

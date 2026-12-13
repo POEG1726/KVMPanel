@@ -64,9 +64,10 @@ export function boardMessage(state: State, tick: number) {
   };
 }
 
-/** Simulate a confirmed physical press through its configured action. */
-export function simulateFunctionKey(state: State, press: 'short' | 'long') {
-  const action = state.config.function_key[press];
+type ShortcutAction = 'none' | 'toggle_settings' | 'toggle_screen' | 'cycle_brightness' | 'pause_kvm' | 'stop_mcp';
+
+/** Runs a key shortcut action (keys.chord_tap / chord_hold). */
+function runShortcut(state: State, action: ShortcutAction) {
   switch (action) {
     case 'stop_mcp':
       return stopMcp(state);
@@ -89,6 +90,22 @@ export function simulateFunctionKey(state: State, press: 'short' | 'long') {
       return;
   }
   state.events.emit('function_key', { t: 'function_key', action, display_asleep: state.panelDisplayAsleep });
+}
+
+/** Simulate up+down pressed together: tap (released within 2 s) or hold (held 2 s). */
+export function simulateChord(state: State, kind: 'tap' | 'hold') {
+  const action = state.config.keys[kind === 'tap' ? 'chord_tap' : 'chord_hold'] as ShortcutAction;
+  if (kind === 'tap') return runShortcut(state, action);
+  // The power MCU force-cuts board power at 10 s; the action fires at 2 s.
+  state.events.emit('key', { t: 'key', event: 'chord', phase: 'fired', action, remaining_ms: 8000 });
+  const result = runShortcut(state, action);
+  state.events.emit('key', { t: 'key', event: 'chord', phase: 'end' });
+  return result;
+}
+
+/** Simulate a single case key navigation step. */
+export function simulateNav(state: State, key: 'up' | 'down' | 'ok' | 'back', repeat = false) {
+  state.events.emit('key', { t: 'key', event: 'nav', key, repeat });
 }
 
 /** NDJSON server for the dashboard process (TCP on a PC, a Unix socket on the board). */
@@ -160,6 +177,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
   };
   const onStatus = () => { broadcast(statusMessage(state)); broadcast({ t: 'mcp', ...state.mcpActivity }); };
   state.events.on('function_key', broadcast);
+  state.events.on('key', broadcast);
   state.events.on('config_changed', onConfig);
   state.events.on('kvm_restarting', onRestart);
   state.events.on('console_sessions', onStatus);
@@ -255,6 +273,7 @@ export function startPanelServer(state: State, listen: Listen): Promise<Server> 
     clearInterval(telemetry);
     clearInterval(status);
     state.events.off('function_key', broadcast);
+    state.events.off('key', broadcast);
     state.events.off('config_changed', onConfig);
     state.events.off('kvm_restarting', onRestart);
     state.events.off('console_sessions', onStatus);

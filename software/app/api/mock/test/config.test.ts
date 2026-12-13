@@ -8,7 +8,7 @@ const DEFAULTS = {
     thresholds: { 'cpu.tctl': 85, 'gpu.mem_junction': 95, 'mem.dimm.*': 60 },
     hidden_metrics: [], pages: ['home', 'ai', 'apps', 'media'], start_page: 'home',
   },
-  function_key: { short: 'toggle_settings', long: 'toggle_screen' },
+  keys: { chord_tap: 'toggle_screen', chord_hold: 'stop_mcp' },
   usb: {
     keyboard: true, mouse_rel: true, mouse_abs: true, mouse_merge: false, storage: true, microphone: true,
     net: false, net_mode: 'ncm', acm: false, telemetry: true, companion: true,
@@ -94,6 +94,13 @@ describe('config', () => {
     check('patchConfig', denied);
     const ok = await app.inject({ method: 'PATCH', url: '/api/config', headers: { cookie }, payload: { panel: { brightness: 10 } } });
     expect(ok.statusCode).toBe(200);
+    const keys = await app.inject({ method: 'PATCH', url: '/api/config', headers: { cookie }, payload: { keys: { chord_hold: 'pause_kvm' } } });
+    expect(keys.statusCode).toBe(200);
+    check('patchConfig', keys);
+    expect(keys.json().keys).toEqual({ chord_tap: 'toggle_screen', chord_hold: 'pause_kvm' });
+    const usbOnly = await userWith(app, ['usb']);
+    const keysDenied = await app.inject({ method: 'PATCH', url: '/api/config', headers: { cookie: usbOnly }, payload: { keys: { chord_tap: 'none' } } });
+    expect(keysDenied.statusCode).toBe(403);
   });
 
   it('reports the budget and accepts an apply request', async () => {

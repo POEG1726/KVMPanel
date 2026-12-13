@@ -31,7 +31,7 @@ public sealed partial class BoardView : PageView
     private readonly TextBlock _brightnessValue = Line("", "BodyText");
     private readonly NumberBox _sleep = new() { Width = 120, Minimum = 0, Maximum = 120, SmallChange = 1, ValidationMode = NumberBoxValidationMode.Disabled };
     private readonly ComboBox _language = Combo(BoardChoices.LanguageLabels, 160);
-    private readonly ComboBox _short = Combo(BoardChoices.ActionLabels, 180), _long = Combo(BoardChoices.ActionLabels, 180);
+    private readonly ComboBox _chordTap = Combo(BoardChoices.ActionLabels, 180), _chordHold = Combo(BoardChoices.ActionLabels, 180);
     private readonly StackPanel _pageList = new() { Spacing = 2 };
     private readonly List<string> _pageOrder = [];
     private readonly HashSet<string> _pageShown = [];
@@ -95,10 +95,10 @@ public sealed partial class BoardView : PageView
         displayBody.Children.Add(Row("语言", _language));
         _settings.Children.Add(display);
 
-        // Function key
-        var (keys, keysBody) = Card("按键", "\uE765");
-        keysBody.Children.Add(Row("FUNC 短按", _short));
-        keysBody.Children.Add(Row("长按", _long));
+        // Case keys: the up + down chord shortcuts
+        var (keys, keysBody) = Card("机箱按键", "\uE765");
+        keysBody.Children.Add(Row("上下同按", _chordTap));
+        keysBody.Children.Add(Row("上下同按 2 秒", _chordHold));
         _settings.Children.Add(keys);
 
         // Pages
@@ -371,11 +371,11 @@ public sealed partial class BoardView : PageView
         _current = config!.DeepClone();
         var panel = BoardJson.Item(config, "panel");
         var usb = BoardJson.Item(config, "usb");
-        var function = BoardJson.Item(config, "function_key");
+        var keys = BoardJson.Item(config, "keys");
         SetChoice(_orientation, BoardChoices.Orientations, BoardJson.String(BoardJson.Item(panel, "orientation")));
         SetChoice(_language, BoardChoices.Languages, BoardJson.String(BoardJson.Item(panel, "language")));
-        SetChoice(_short, BoardChoices.Actions, BoardJson.String(BoardJson.Item(function, "short")));
-        SetChoice(_long, BoardChoices.Actions, BoardJson.String(BoardJson.Item(function, "long")));
+        SetChoice(_chordTap, BoardChoices.Actions, BoardJson.String(BoardJson.Item(keys, "chord_tap")));
+        SetChoice(_chordHold, BoardChoices.Actions, BoardJson.String(BoardJson.Item(keys, "chord_hold")));
         SetChoice(_netMode, BoardChoices.NetModes, BoardJson.String(BoardJson.Item(usb, "net_mode")));
         SetChoice(_start, BoardChoices.Pages, BoardJson.String(BoardJson.Item(panel, "start_page")));
         _brightness.Value = Math.Clamp(BoardJson.Int(BoardJson.Item(panel, "brightness")), 0, 100);
@@ -468,7 +468,7 @@ public sealed partial class BoardView : PageView
         double.IsNaN(_sleep.Value) || _sleep.Value != Math.Floor(_sleep.Value) ? null : (int)_sleep.Value,
         _orientation.SelectedIndex, _language.SelectedIndex,
         [.. _pageOrder.Where(_pageShown.Contains)], _start.SelectedIndex, _thresholds.Text, _hidden.Text,
-        _short.SelectedIndex, _long.SelectedIndex, _netMode.SelectedIndex,
+        _chordTap.SelectedIndex, _chordHold.SelectedIndex, _netMode.SelectedIndex,
         [.. _usb.Select(b => b.IsChecked == true)], _remote.IsOn, ReadMic());
 
     private MicSettings ReadMic() => new(_micDirectional.IsOn, _micAuto.IsOn, (int)_micStrength.Value,

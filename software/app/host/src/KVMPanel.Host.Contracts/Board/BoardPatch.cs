@@ -11,7 +11,7 @@ namespace KVMPanel.Host.Contracts.Board;
 public sealed record BoardForm(
     int? Brightness, int? SleepMinutes, int Orientation, int Language,
     IReadOnlyList<string> Pages, int StartPage, string Thresholds, string HiddenMetrics,
-    int ShortPress, int LongPress, int NetMode, IReadOnlyList<bool> Usb, bool RemoteKvm, MicSettings Mic);
+    int ChordTap, int ChordHold, int NetMode, IReadOnlyList<bool> Usb, bool RemoteKvm, MicSettings Mic);
 
 public static class BoardPatch
 {
@@ -87,10 +87,10 @@ public static class BoardPatch
             ["thresholds"] = thresholds,
             ["hidden_metrics"] = hidden,
         };
-        var function = new JsonObject
+        var keys = new JsonObject
         {
-            ["short"] = BoardChoices.At(BoardChoices.Actions, form.ShortPress),
-            ["long"] = BoardChoices.At(BoardChoices.Actions, form.LongPress),
+            ["chord_tap"] = BoardChoices.At(BoardChoices.Actions, form.ChordTap),
+            ["chord_hold"] = BoardChoices.At(BoardChoices.Actions, form.ChordHold),
         };
         var usb = new JsonObject { ["net_mode"] = BoardChoices.At(BoardChoices.NetModes, form.NetMode) };
         for (var i = 0; i < BoardChoices.UsbOptions.Length; ++i)
@@ -98,7 +98,7 @@ public static class BoardPatch
         var patch = new JsonObject
         {
             ["panel"] = panel,
-            ["function_key"] = function,
+            ["keys"] = keys,
             ["usb"] = usb,
             ["kvm"] = new JsonObject { ["enabled"] = form.RemoteKvm },
         };

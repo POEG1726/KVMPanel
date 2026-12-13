@@ -49,9 +49,10 @@ public class BoardMessagesTests
     }
 
     [Fact]
-    public void CompleteNeedsPanelUsbAndFunctionKey()
+    public void CompleteNeedsPanelUsbAndKeys()
     {
-        Assert.True(BoardMessages.Complete(JsonNode.Parse("{\"panel\":{},\"usb\":{},\"function_key\":{}}")));
+        Assert.True(BoardMessages.Complete(JsonNode.Parse("{\"panel\":{},\"usb\":{},\"keys\":{}}")));
         Assert.False(BoardMessages.Complete(JsonNode.Parse("{\"panel\":{},\"usb\":{}}")));
+        Assert.False(BoardMessages.Complete(JsonNode.Parse("{\"panel\":{},\"usb\":{},\"function_key\":{}}")));
     }
 }

@@ -251,7 +251,7 @@
       "media": "镜像与共享",
       "panel": "副屏",
       "usb": "USB 功能",
-      "function_key": "Function 键",
+      "keys": "机箱按键",
       "storage": "存储",
       "network": "网络",
       "tailscale": "Tailscale",
@@ -449,9 +449,10 @@
         "endpointsFull": "端点不够这个设备用：IN 还差 {{in_missing}} 个，OUT 还差 {{out_missing}} 个，HID 还差 {{hid_missing}} 个。"
       }
     },
-    "functionKey": {
-      "short": "短按",
-      "long": "长按",
+    "keys": {
+      "chordTap": "上下同按",
+      "chordHold": "上下同按 2 秒",
+      "note": "单键在副屏上导航；按住确认再按上或下调亮度；上下同按 10 秒会强制断电。",
       "action": {
         "none": "无动作",
         "toggle_settings": "进入 / 退出设置",

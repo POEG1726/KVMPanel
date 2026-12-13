@@ -9,7 +9,7 @@ public class BoardPatchTests
     private const string Config =
         "{\"panel\":{\"brightness\":50,\"offline_sleep_min\":10,\"orientation\":\"normal\",\"language\":\"zh\"," +
         "\"pages\":[\"home\",\"ai\",\"apps\",\"media\"],\"start_page\":\"home\",\"thresholds\":{\"cpu.temp\":85,\"gpu.temp\":80}," +
-        "\"hidden_metrics\":[\"net.eth0.rx\"]},\"function_key\":{\"short\":\"toggle_settings\",\"long\":\"toggle_screen\"}," +
+        "\"hidden_metrics\":[\"net.eth0.rx\"]},\"keys\":{\"chord_tap\":\"toggle_screen\",\"chord_hold\":\"stop_mcp\"}," +
         "\"usb\":{\"net_mode\":\"ncm\",\"keyboard\":true,\"mouse_rel\":true,\"mouse_abs\":true,\"mouse_merge\":false,\"storage\":true," +
         "\"net\":true,\"acm\":false,\"telemetry\":true,\"microphone\":false},\"kvm\":{\"enabled\":true}," +
         "\"microphone\":{\"directional\":true,\"denoise_auto\":true,\"denoise_strength\":40,\"layout\":\"key4\",\"postfilter\":\"wiener\"}}";
@@ -19,7 +19,7 @@ public class BoardPatchTests
     /// <summary>The form exactly as read from <see cref="Config"/>.</summary>
     private static BoardForm Unchanged() => new(
         50, 10, 0, 1, ["home", "ai", "apps", "media"], 0, "{\"cpu.temp\":85,\"gpu.temp\":80}", "[\"net.eth0.rx\"]",
-        1, 2, 0, [true, true, true, false, true, true, false, true, false], true, MicSettings.Read(Current));
+        2, 5, 0, [true, true, true, false, true, true, false, true, false], true, MicSettings.Read(Current));
 
     private static string Patch(BoardForm form)
     {
@@ -40,8 +40,10 @@ public class BoardPatchTests
     public void OnlyChangedFieldsAreSent()
     {
         Assert.Equal("{\"patch\":{\"panel\":{\"brightness\":70}}}", Patch(Unchanged() with { Brightness = 70 }));
-        Assert.Equal("{\"patch\":{\"function_key\":{\"long\":\"stop_mcp\"},\"kvm\":{\"enabled\":false}}}",
-                     Patch(Unchanged() with { LongPress = 5, RemoteKvm = false }));
+        Assert.Equal("{\"patch\":{\"keys\":{\"chord_hold\":\"pause_kvm\"},\"kvm\":{\"enabled\":false}}}",
+                     Patch(Unchanged() with { ChordHold = 4, RemoteKvm = false }));
+        Assert.Equal("{\"patch\":{\"keys\":{\"chord_tap\":\"cycle_brightness\"}}}",
+                     Patch(Unchanged() with { ChordTap = 3 }));
         Assert.Equal("{\"patch\":{\"usb\":{\"net_mode\":\"rndis\",\"acm\":true}}}",
                      Patch(Unchanged() with { NetMode = 1, Usb = [true, true, true, false, true, true, true, true, false] }));
     }

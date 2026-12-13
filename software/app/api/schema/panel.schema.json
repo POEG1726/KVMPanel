@@ -14,6 +14,10 @@
         { "$ref": "#/$defs/Companion" },
         { "$ref": "#/$defs/Config" },
         { "$ref": "#/$defs/FunctionKey" },
+        { "$ref": "#/$defs/KeyNav" },
+        { "$ref": "#/$defs/KeyBrightness" },
+        { "$ref": "#/$defs/KeyBackHint" },
+        { "$ref": "#/$defs/KeyChord" },
         { "$ref": "#/$defs/KvmRestarting" },
         { "$ref": "#/$defs/Result" }
       ]
@@ -169,6 +173,41 @@
         "t": { "const": "function_key" },
         "action": { "enum": ["toggle_settings", "toggle_screen", "cycle_brightness"] },
         "display_asleep": { "type": "boolean" }
+      }
+    },
+    "KeyNav": {
+      "description": "A case key navigation step. Up and down step to the previous or next item whatever the orientation; ok runs the focused item; back is OK held for at least 700 ms and released. repeat marks auto-repeat while up or down stays held.",
+      "type": "object", "required": ["t", "event", "key", "repeat"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "key" },
+        "event": { "const": "nav" },
+        "key": { "enum": ["up", "down", "ok", "back"] },
+        "repeat": { "type": "boolean" }
+      }
+    },
+    "KeyBrightness": {
+      "description": "OK held with up or down changed panel.brightness; show a brightness bar. The new value also arrives in the next config message.",
+      "type": "object", "required": ["t", "event", "level"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "key" },
+        "event": { "const": "brightness" },
+        "level": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "KeyBackHint": {
+      "description": "OK has been held alone for 700 ms; releasing it now goes back. Clear the hint on the next key message.",
+      "type": "object", "required": ["t", "event"], "additionalProperties": false,
+      "properties": { "t": { "const": "key" }, "event": { "const": "back_hint" } }
+    },
+    "KeyChord": {
+      "description": "Up and down held together. arming: action (keys.chord_hold) runs after remaining_ms; fired: it ran, and the power MCU cuts board power after remaining_ms more if the keys stay held; end: released.",
+      "type": "object", "required": ["t", "event", "phase"], "additionalProperties": false,
+      "properties": {
+        "t": { "const": "key" },
+        "event": { "const": "chord" },
+        "phase": { "enum": ["arming", "fired", "end"] },
+        "action": { "enum": ["none", "toggle_settings", "toggle_screen", "cycle_brightness", "pause_kvm", "stop_mcp"] },
+        "remaining_ms": { "type": "integer", "minimum": 0 }
       }
     },
     "McpStop": {

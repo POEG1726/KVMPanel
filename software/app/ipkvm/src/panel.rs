@@ -248,6 +248,25 @@ impl Display {
     }
 }
 
+/// A case-key gesture started: wake the screen and restart its sleep timer. Returns whether the
+/// screen was asleep, in which case the gesture only wakes it.
+pub(crate) fn key_activity(app: &App) -> bool {
+    let mut display = app.panel_display.lock().unwrap();
+    let asleep = display.asleep;
+    display.wake();
+    drop(display);
+    if asleep {
+        app.panel_display_changed.notify_one();
+    }
+    asleep
+}
+
+/// Send a `key` message (see panel.schema.json Key*) to the connected panel.
+pub(crate) fn key_event(app: &App, mut message: Value) {
+    message["t"] = "key".into();
+    let _ = app.panel_keys.send(message);
+}
+
 pub(crate) async fn function_key(app: &App, action: &str) -> Result<(), ApiError> {
     if action == "cycle_brightness" {
         let app = app.clone();

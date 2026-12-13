@@ -1,6 +1,6 @@
 # 机箱按键：上、下、确认与组合键
 
-2026-12-12 定稿，待实现。
+2026-12-12 定稿。kvmd、契约、mock、网页和上位机已实现；副屏的焦点导航和提示待 E2 原型合并后接入。
 
 ## 背景
 
@@ -46,7 +46,7 @@ Key 板的三个分压键原来是 BCLK+、BCLK− 和 FUNC。SiTime BCLK 调频
 
 - `function_key.short` / `long` 改为 `keys.chord_tap`（默认 `toggle_screen`）和 `keys.chord_hold`（默认 `stop_mcp`），可选值沿用 `none`、`toggle_settings`、`toggle_screen`、`cycle_brightness`、`pause_kvm`、`stop_mcp`。
 - 迁移：老配置的 `long` 若是 `stop_mcp` 或 `pause_kvm`，写入 `chord_hold`；其余都用新默认值。
-- panel socket：kvmd → 副屏新增 `nav`（`up`、`down`、`ok`、`back`，带 `repeat` 标志）、`brightness`（当前档位，副屏显示亮度条）和 `chord_progress`（按住时的进度和阶段：急停前、急停后、断电倒计时）。原 `function_key` 消息保留给 `toggle_settings`、`toggle_screen` 等动作。
+- panel socket：kvmd → 副屏新增 `t: "key"` 消息，`event` 为 `nav`（`up`、`down`、`ok`、`back`，带 `repeat`）、`brightness`（当前档位，副屏显示亮度条）、`back_hint`（确认已按住 700 ms）和 `chord`（`phase`：`arming`、`fired`、`end`，带 `action` 和 `remaining_ms`），定义见 `panel.schema.json` 的 `Key*`。原 `function_key` 消息保留给 `toggle_settings`、`toggle_screen`、`cycle_brightness` 这几个快捷键动作。
 - 网页和 Windows 上位机的“功能键”设置改为“快捷键”，列 `chord_tap` 和 `chord_hold` 两项。
 - 改动范围：kvmd `keys.rs`（合键窗口、连发、两级按住）、`panel.rs`、配置迁移，`api/README.md`、`openapi.yaml`、`panel.schema.json`、mock，网页设置页，上位机设置，副屏焦点导航、亮度条和进度环。`keys_sim.py` 补合键、连发和两级按住的场景。
 

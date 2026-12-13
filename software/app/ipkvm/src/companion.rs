@@ -379,7 +379,7 @@ fn patch(app: &App, token: &str, patch: &Value) -> Reply {
     if fields.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "panel" | "function_key" | "usb" | "microphone" | "kvm"
+            "panel" | "keys" | "usb" | "microphone" | "kvm"
         )
     }) {
         return Err(ApiError::new(400, "unsupported_config_section"));

@@ -81,7 +81,7 @@ describe('SettingsWindow', () => {
     const nav = screen.getByRole('navigation');
     const names = within(nav).getAllByRole('button').map((b) => b.textContent);
     expect(names).toEqual(
-      ['general', 'input', 'video', 'media', 'panel', 'usb', 'function_key', 'storage', 'network', 'tailscale', 'accounts', 'mcp', 'update', 'device', 'about'].map((id) => t(`settings.page.${id}`)),
+      ['general', 'input', 'video', 'media', 'panel', 'usb', 'keys', 'storage', 'network', 'tailscale', 'accounts', 'mcp', 'update', 'device', 'about'].map((id) => t(`settings.page.${id}`)),
     );
     expect(within(nav).getByText(t('settings.group.kvm'))).toBeInTheDocument();
     expect(within(nav).getByText(t('settings.group.system'))).toBeInTheDocument();
@@ -158,6 +158,19 @@ describe('SettingsWindow', () => {
     await waitFor(() => expect(patches()).toHaveLength(1));
     await waitFor(() => expect(useToasts.getState().items).toContainEqual(expect.objectContaining({ text: t('error.invalid_config'), kind: 'error' })));
     expect(title).toHaveValue('KVMPanel');
+  });
+});
+
+describe('Case keys page', () => {
+  it('shows the chord defaults and saves a changed chord action to config.keys', async () => {
+    mount('keys');
+    const tap = await screen.findByLabelText(t('settings.keys.chordTap'));
+    const hold = screen.getByLabelText(t('settings.keys.chordHold'));
+    expect(tap).toHaveValue('toggle_screen');
+    expect(hold).toHaveValue('stop_mcp');
+    expect(screen.getByText(t('settings.keys.note'))).toBeInTheDocument();
+    fireEvent.change(hold, { target: { value: 'pause_kvm' } });
+    await waitFor(() => expect(patches()).toContainEqual({ keys: { chord_hold: 'pause_kvm' } }));
   });
 });
 

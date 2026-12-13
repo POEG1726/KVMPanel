@@ -26,15 +26,17 @@ class Panel:
         self.stream = sock.makefile("rb")
         self.ids = itertools.count(1)
 
-    def until(self, predicate):
+    def until(self, predicate, timeout=8):
+        # Telemetry keeps the socket busy, so the socket timeout alone never fires.
+        end = time.monotonic() + timeout
         try:
-            while line := self.stream.readline():
+            while time.monotonic() < end and (line := self.stream.readline()):
                 message = json.loads(line)
                 if predicate(message):
                     return message
         except (TimeoutError, OSError) as error:
             raise AssertionError("expected panel message did not arrive") from error
-        raise AssertionError("panel disconnected")
+        raise AssertionError("expected panel message did not arrive in time")
 
     def request(self, kind, **fields):
         request_id = next(self.ids)
@@ -100,10 +102,15 @@ def simulate(kvmd, gain, offset, *, full):
                 assert readings[0].endswith(f"state={previous}"), readings
                 assert readings[1].endswith(f"state={state}"), readings
 
-        def press_short(release="Idle"):
-            set_state("Func")
-            time.sleep(0.08)
+        def tap(state, hold=0.12, release="Idle"):
+            set_state(state)
+            time.sleep(hold)
             set_state("Idle", stimulus=release)
+
+        def key(panel, **fields):
+            def match(m):
+                return m["t"] == "key" and all(m.get(k) == v for k, v in fields.items())
+            return panel.until(match)
 
         sample("Plus" if full else "Func")
         env = {**os.environ, "KVMD_KEY_ADC": str(raw_path), "KVMD_KEY_ADC_TRACE": "0" if full else "1"}
@@ -131,49 +138,74 @@ def simulate(kvmd, gain, offset, *, full):
                 for state in ("Plus", "Minus", "Both", "Func", "PlusFunc", "MinusFunc", "Invalid", "Idle"):
                     set_state(state, previous=None if full else previous)
                     previous = state
-                assert "FUNC Short" not in log_after() and "FUNC Long" not in log_after()
                 if not full:
                     return
 
-                press_short("Clipped")
+                # Single keys navigate; a clipped release still counts.
+                tap("Func", hold=0.08, release="Clipped")
                 assert f"raw=4095 baseline={idle:.1f} state=Idle" in log_after()
-                assert panel.until(lambda m: m["t"] == "function_key") == {
-                    "t": "function_key", "action": "toggle_settings", "display_asleep": False,
-                }
+                assert key(panel, event="nav", key="ok") == {"t": "key", "event": "nav", "key": "ok", "repeat": False}
+                tap("Plus")
+                key(panel, event="nav", key="up", repeat=False)
                 set_state("Func")
+                key(panel, event="back_hint")
+                set_state("Idle")
+                key(panel, event="nav", key="back")
+                set_state("Minus")
+                key(panel, event="nav", key="down", repeat=False)
+                key(panel, event="nav", key="down", repeat=True)
+                set_state("Idle")
+
+                # OK held with up or down steps the brightness and is not an OK press itself.
+                set_state("Func")
+                set_state("PlusFunc")
+                assert key(panel, event="brightness")["level"] == 80
+                set_state("Func")
+                set_state("MinusFunc")
+                assert key(panel, event="brightness")["level"] == 70
+                set_state("Func")
+                set_state("Idle")
+                assert panel.request("get_config")["panel"]["brightness"] == 70
+
+                # Up+down tap: screen off. The next press only wakes the screen.
+                tap("Both", hold=0.3)
+                key(panel, event="chord", phase="arming", action="stop_mcp")
                 msg = panel.until(lambda m: m["t"] == "function_key")
                 assert msg == {"t": "function_key", "action": "toggle_screen", "display_asleep": True}, msg
-                set_state("Idle")
+                key(panel, event="chord", phase="end")
                 panel.until(lambda m: m["t"] == "board" and m["display_asleep"])
-                panel.request("action", action="wake_display")
+                tap("Plus")
                 panel.until(lambda m: m["t"] == "board" and not m["display_asleep"])
-                assert log_after().count("FUNC Short") == log_after().count("FUNC Long") == 1
+                tap("Minus")
+                # The swallowed up never reaches the panel: the next step is down.
+                assert key(panel, event="nav")["key"] == "down"
 
-                panel.request("patch_config", patch={"function_key": {"short": "cycle_brightness"}})
-                for level in (80, 90, 100, 10, 20):
-                    press_short()
-                    msg = panel.until(lambda m: m["t"] == "function_key")
-                    assert msg["action"] == "cycle_brightness", msg
-                    settings = panel.request("get_config")["panel"]
-                    assert settings["brightness"] == level, settings
-
-                panel.request("patch_config", patch={"function_key": {"short": "stop_mcp"}})
+                # Up+down held for 2 s: MCP emergency stop.
                 client = Client(port)
                 client.request("POST", "/api/auth/login", {"username": "admin", "password": "admin"})
                 client.request("POST", "/api/users/me/password", {"old": "admin", "new": "sim-local-only"}, status=204)
-                key = client.key("case-keys", ["input", "observe"])
+                mcp_key = client.key("case-keys", ["input", "observe"])
                 client.request("PUT", "/api/mcp", {"enabled": True})
                 with ThreadPoolExecutor(max_workers=1) as pool:
-                    holding = pool.submit(client.tool, key, "press_keys",
+                    # press_keys holds for at most 2 s, so start it halfway through the chord.
+                    set_state("Both")
+                    assert key(panel, event="chord", phase="arming")["remaining_ms"] == 2000
+                    time.sleep(1.0)
+                    holding = pool.submit(client.tool, mcp_key, "press_keys",
                                           {"keys": ["KeyA"], "hold_ms": 2000}, error="stopped")
-                    panel.until(lambda m: m["t"] == "mcp" and m["active"] and m["tool"] == "press_keys")
-                    press_short()
+                    fired = key(panel, event="chord", phase="fired")
+                    assert fired == {"t": "key", "event": "chord", "phase": "fired", "action": "stop_mcp",
+                                     "remaining_ms": 8000}, fired
                     holding.result(timeout=4)
+                    set_state("Idle")
+                    key(panel, event="chord", phase="end")
                 eventually(lambda: client.request("GET", "/api/mcp")["enabled"] is False)
 
-                panel.request("patch_config", patch={"function_key": {"short": "pause_kvm"}})
-                press_short()
-                panel.until(lambda m: m["t"] == "config" and m["config"]["kvm"]["enabled"] is False)
+                panel.request("patch_config", patch={"keys": {"chord_hold": "pause_kvm"}})
+                set_state("Both")
+                key(panel, event="chord", phase="fired", action="pause_kvm")
+                set_state("Idle")
+                # The action runs before `fired` is sent, so its config push has already gone by.
                 assert panel.request("get_config")["kvm"]["enabled"] is False
                 eventually(lambda: not listening(port))
                 restored = panel.request("patch_config", patch={"kvm": {"enabled": True}})
@@ -197,7 +229,7 @@ def main():
     args = parser.parse_args()
     simulate(args.kvmd.resolve(), 1.05, 10, full=True)
     simulate(args.kvmd.resolve(), 0.95, -10, full=False)
-    print("ADC simulation passed: seven states, invalid input, calibration recovery, gain and offset, clipping, two-sample confirmation, FUNC actions and MCP stop")
+    print("ADC simulation passed: seven states, invalid input, calibration recovery, gain and offset, clipping, two-sample confirmation, navigation, brightness, chords and MCP stop")
 
 
 if __name__ == "__main__":

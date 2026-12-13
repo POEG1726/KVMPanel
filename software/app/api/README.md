@@ -144,7 +144,8 @@ $env:KVMPANEL_MOCK_PC = 'off'; npm start --prefix software/app/api/mock
 | `telemetry` | 每秒一次，包含 `ts` 和 `metrics[]`。每项为 `{id,label,unit,value,min,max,warn?,group}`。仅报告已知、未隐藏的指标。`value: null` 表示采集器暂时无法提供读数，副屏保留该行并显示 `—`。`warn` 已合并 `config.panel.thresholds` |
 | `pc` | 上位机连接状态。连上 socket 时推一次，此后每次变化都推。断开期间不发 `telemetry`，副屏切到离线状态页 |
 | `board` | 每秒一次，也可因副屏唤醒或按键状态更新而立即推送。不管电脑是否连着都有：电脑电源灯 `pc_power`（`on`/`off`/`unknown`）、主机名、版本、运行时间、板子 CPU、SoC 温度、内存和 SD 用量、`eth`（链路速率、双工、MAC、板子自己的收发 bit/s）、`access`（访问地址、Tailscale IP）、`kvm`（远程会话、HDMI 输入、视频流、虚拟介质、正在运行的 USB 功能及 `microphone_status`）。离线状态页用它，字段见 `/Board` |
-| `function_key` | 物理 FUNC 触发的副屏动作，带 `action`（`toggle_settings`、`toggle_screen`、`cycle_brightness`）和执行后的 `display_asleep`。只推给当时连接的副屏。 |
+| `function_key` | 快捷键触发的副屏动作，带 `action`（`toggle_settings`、`toggle_screen`、`cycle_brightness`）和执行后的 `display_asleep`。只推给当时连接的副屏。 |
+| `key` | 机箱按键事件，只推给当时连接的副屏，见下文。`event` 为 `nav`（`key`：`up`、`down`、`ok`、`back`，`repeat` 表示按住连发）、`brightness`（`level`，显示亮度条）、`back_hint`（确认已按住 700 ms，松开即返回）或 `chord`（`phase`：`arming`、`fired`、`end`，带 `action` 和 `remaining_ms`） |
 | `kvm_restarting` | 网页端的 KVM 服务正在重启，副屏自身不受影响 |
 | `result` | 对请求的回复，`id` 和请求相同。如果请求那一行本身无法解析，回复里没有 `id`，错误为 `bad_message` |
 
@@ -159,7 +160,14 @@ $env:KVMPANEL_MOCK_PC = 'off'; npm start --prefix software/app/api/mock
 | `action`（`wake_display`） | 唤醒副屏并重置离线息屏倒计时。`board.display_asleep` 为 `true` 时，副屏消费触摸作为唤醒动作 |
 | `device_info` | `result.data` 和 `GET /api/device` 相同 |
 
-物理 FUNC 从全松开开始单按，达到 700 ms 时执行一次 `function_key.long`，不足 700 ms 时在全松开后执行 `function_key.short`。确认组合或无效状态会取消尚未执行的动作。进入设置会唤醒屏幕，退出设置返回之前的标签页。`toggle_screen` 切换屏幕开关，息屏时也可触摸唤醒。`cycle_brightness` 以 10 个百分点递增，100% 回到 10%，由 `config` 推送当前档位。`pause_kvm` 关闭 `kvm.enabled`，可在副屏设置重新打开。`stop_mcp` 使用与副屏停止按钮相同的急停入口。
+**机箱按键**（设计见 [按键设计](../../../docs/superpowers/specs/2026-12-12-case-keys-design.md)）：三个分压键是 ▲、▼、确认。
+
+- 单键导航：▲ / ▼ 按下后等 60 ms，没有第二个键加入就发 `nav` `up` / `down`，按住 400 ms 后约每 120 ms 连发一次（`repeat: true`）。确认在松开时判定：不足 700 ms 发 `ok`，满 700 ms 发 `back`，按住到 700 ms 时先发 `back_hint`。
+- 按住确认再按 ▲ / ▼：`panel.brightness` 增减 10 个百分点，停在 10 和 100，按住约每 300 ms 一档，每档发一次 `brightness`。按过方向键后松开确认不再算 `ok` 或 `back`。
+- ▲+▼ 同按：2 s 内松开执行 `keys.chord_tap`；按满 2 s 执行一次 `keys.chord_hold`。按住期间依次发 `chord` `arming`（`remaining_ms` 为离执行的时间）、`fired`（`remaining_ms` 为离电源 MCU 强制断电的时间，共 10 s）和松开后的 `end`。先松开其中一个键即按松开处理，等全部松开后才识别下一次按键。
+- 息屏时第一次按键只唤醒屏幕，整次按键都不再发 `nav`、`brightness` 或执行 `chord_tap`；`chord` 事件和 `chord_hold` 照常，所以息屏时按住 ▲+▼ 也能急停。屏幕亮着时每次按键都重置息屏计时。
+- 快捷键动作：`toggle_settings` 进出设置（进入会唤醒屏幕，退出返回之前的标签页），`toggle_screen` 切换屏幕开关，`cycle_brightness` 以 10 个百分点递增、100% 回到 10%，`pause_kvm` 关闭 `kvm.enabled`（可在副屏设置重新打开），`stop_mcp` 使用与副屏停止按钮相同的急停入口。
+- 旧配置的 `function_key` 一节在启动时迁移：`long` 为 `stop_mcp` 或 `pause_kvm` 时写入 `keys.chord_hold`，其余用默认值。
 
 **告警阈值**：`config.panel.thresholds` 的键可以是指标 id，比如 `gpu.temp`；也可以是以 `.*` 结尾的前缀，比如 `mem.dimm.*`。同一个指标同时匹配时，精确的 id 优先于前缀。在 PATCH 里把某个键设为 null 就删除这个阈值。默认值为 `cpu.tctl` 85、`gpu.mem_junction` 95、`mem.dimm.*` 60。
 

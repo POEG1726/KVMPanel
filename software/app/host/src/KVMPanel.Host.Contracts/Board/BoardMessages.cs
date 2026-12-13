@@ -61,7 +61,7 @@ public static class BoardMessages
     /// <summary>read_settings refuses a config without these sections.</summary>
     public static bool Complete(JsonNode? config) =>
         BoardJson.IsObject(BoardJson.Item(config, "panel")) && BoardJson.IsObject(BoardJson.Item(config, "usb")) &&
-        BoardJson.IsObject(BoardJson.Item(config, "function_key"));
+        BoardJson.IsObject(BoardJson.Item(config, "keys"));
 }
 
 /// <summary>A board JSON-RPC reply: {"ok":true,"data":...} or {"ok":false,"error":"..."}.</summary>

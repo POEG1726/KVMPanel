@@ -69,16 +69,16 @@ E12 按键板在 5.000 V 下的全松开名义值为 1.649 V。按 GPADC 名义�
 
 对未截幅的全松开基准，按 4.75–5.25 V 供电、±5% 总增益、±10 mV 共模偏移的端点和 12 位计数量化复算，最小窗口余量约为基准的 5.88%，出现在 BCLK+ 与 FUNC 组合靠近 FUNC 的边界。实板仍需测实际 GPADC 读数、噪声和窗口余量。
 
-连续两次落在同一窗口才确认键态。从全松开进入 FUNC 才开始计时，700 ms 长按执行一次，在低于 700 ms 松开时执行短按。确认组合或无效状态会取消待执行动作。BCLK 单键和组合键只记录。STC 独立管理双键开关机。`pause_kvm` 关闭远程服务，副屏 `Display` 页的 `Remote KVM` 可重新启用。`stop_mcp` 走同一急停入口。 [功能键契约](../api/README.md#副屏-panel-socket) · [STC 正式窗口](../../firmware/stc8/README.md)
+连续两次落在同一窗口才确认键态。三个键现在是 ▲（原 BCLK+）、▼（原 BCLK−）和确认（原 FUNC），表里的窗口不变。`keys.rs` 在确认后的键态上识别手势：▲▼ 在 60 ms 合键窗口后发导航，按住 400 ms 起每 120 ms 连发；确认松开时按 700 ms 分为确认和返回；按住确认再按 ▲▼ 以 10 个百分点调 `panel.brightness`；▲+▼ 2 s 内松开执行 `keys.chord_tap`，按满 2 s 执行一次 `keys.chord_hold`（默认 MCP 急停）。事件以 `key` 消息推给副屏，息屏时第一次按键只唤醒，按住 ▲+▼ 例外。STC 仍独立管理 ▲+▼ 的开机和 10 s 强制断电。规则见 [按键设计](../../../docs/superpowers/specs/2026-12-12-case-keys-design.md) 和 [panel socket 契约](../api/README.md#副屏-panel-socket)。`pause_kvm` 关闭远程服务，副屏 `Display` 页的 `Remote KVM` 可重新启用。`stop_mcp` 走与副屏停止按钮相同的急停入口。
 
-原生模拟使用下列入口，Rust 测试另覆盖单样本噪声、按住时长及跨窗口取消。
+原生模拟使用下列入口，Rust 测试另覆盖单样本噪声、手势状态机（合键窗口、连发、确认长短按、亮度、▲+▼ 短按和按住、半松开、无效输入和读取失败）及亮度档位。
 
 ```sh
 # CARGO_TARGET_DIR 指向原生构建，LD_LIBRARY_PATH 指向含 libturbojpeg.so.0 的目录。
 PYTHONDONTWRITEBYTECODE=1 python3 software/app/ipkvm/tests/keys_sim.py "$CARGO_TARGET_DIR/debug/kvmd"
 ```
 
-可写文件模拟验证了 E12 按键七态、无效输入、基准学习与自愈、±5% 增益与 ±10 mV 偏移、两样本确认、截幅松键、FUNC 配置动作、暂停后恢复，以及物理键取消执行中的 MCP 按键。原生 Rust 57 项单元测试和 54 项集成测试通过，含冷启动截幅与已有基准截幅的回归测试。HTTP 22 个 MCP 工具回归通过。WSL Cortex-A7 musl 静态 `kvmd` 去符号后为 13,136,808 B，与 `7dbc0d1` 相同。实板还需验证实际读数、窗口余量、短长按手感及急停响应。
+可写文件模拟验证了 E12 按键七态、无效输入、基准学习与自愈、±5% 增益与 ±10 mV 偏移、两样本确认、截幅松键、导航和连发、返回提示、亮度调节、▲+▼ 短按息屏、息屏时吞掉唤醒键、按住急停打断执行中的 MCP 按键，以及按住暂停 KVM 后恢复（2026-12-12）。原生 Rust 57 项单元测试和 54 项集成测试通过，含冷启动截幅与已有基准截幅的回归测试。HTTP 22 个 MCP 工具回归通过。WSL Cortex-A7 musl 静态 `kvmd` 去符号后为 13,136,808 B，与 `7dbc0d1` 相同。实板还需验证实际读数、窗口余量、短长按手感及急停响应。
 
 ## MCP 服务
 

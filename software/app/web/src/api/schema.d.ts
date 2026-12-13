@@ -138,7 +138,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device). */
+        /** Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/keys→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device). */
         patch: operations["patchConfig"];
         trace?: never;
     };
@@ -1127,7 +1127,7 @@ export interface components {
             user: components["schemas"]["User"];
         };
         /** @enum {string} */
-        FunctionKeyAction: "none" | "toggle_settings" | "toggle_screen" | "cycle_brightness" | "pause_kvm" | "stop_mcp";
+        KeyShortcutAction: "none" | "toggle_settings" | "toggle_screen" | "cycle_brightness" | "pause_kvm" | "stop_mcp";
         UsbBudget: {
             /** @description IN endpoints used (hardware has 5) */
             in: number;
@@ -1278,12 +1278,12 @@ export interface components {
                  */
                 hidden_metrics: string[];
             };
-            /** @description A confirmed single FUNC press of at least 700 ms runs long once. A shorter press runs short on full release. A confirmed chord or invalid state cancels a pending press. */
-            function_key: {
-                /** @default toggle_settings */
-                short: components["schemas"]["FunctionKeyAction"];
+            /** @description The case keys are up, down and OK on one resistor ladder. Single keys navigate the panel and OK held with up or down steps the brightness. Up and down pressed together and released within 2 s run chord_tap; held together for 2 s they run chord_hold once. Held on to 10 s, the power MCU cuts board power whatever this says. A stored config from before this change keeps an old function_key.long of stop_mcp or pause_kvm as chord_hold. */
+            keys: {
                 /** @default toggle_screen */
-                long: components["schemas"]["FunctionKeyAction"];
+                chord_tap: components["schemas"]["KeyShortcutAction"];
+                /** @default stop_mcp */
+                chord_hold: components["schemas"]["KeyShortcutAction"];
             };
             usb: {
                 /** @default true */
