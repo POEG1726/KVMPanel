@@ -15,7 +15,7 @@
 - 协议字段已合入 main（`2c0cb54`，合并 `2b6efb5`，已推送）：`companion.hardware`、配额 `plan`、`mcp.detail`；上位机读本机部件短名和套餐名。kvmd 141 项（仅既有失败）、mock 99 项、上位机 337 项通过。上位机发布目录 `build/host` 之前停在 12-08 的旧版（还要求 USB 登录），2026-12-13 已重新发布（发布要把 VS Installer 目录加进 PATH，NativeAOT 链接要找 `vswhere.exe`）。两个原型还没接这三个字段。
 - 公用显示层 kdisp 在 `feat/panel-display`（`software/app/dashboard/display`）：背景放 VI 层由 DE 放大，前景放 UI 层只拷贝或旋转变化区域，息屏关层停算；板上用 disp2 的 `/dev/disp`、dma-heap、fb0 垂直同步，PC 上软件模拟。PC 测试、ARM 交叉编译和 qemu-arm 测试通过，实板未测。用户定分层、DE2、G2D 都在这里统一做，不在原型里各做。之后进 main 的改进：旧内核头文件兼容（`51a8287`）、变化区域表 64 块并按最小面积合并（`ee8dad7`）。
 - 公用曲线模块 kchart 在 main（`ed12ae1`，`software/app/dashboard/chart`）：设计稿三种曲线（行内小曲线、大曲线、解码图）的框、网格、填充和抗锯齿折线，在框架给的重绘区域里直接画进 kdisp 画布，直通和预乘两种目标；两个原型各自静态编进去，上板仍可分开测。`kc_test` 在 x86 和 qemu-arm 下全部通过（分块绘制等于整体绘制、裁剪、缺测、超量程、最新在左），ARM 交叉编译 0 警告；PC 单核画 21 条小曲线加 3 张 600×320 大曲线约 2.4 ms。
-- 剩余：两个原型上板实测（CPU、RSS、触摸方向，曲线在 A7 上的耗时）；G2D 的 RGB 接口等用户决定（打开厂商 `/dev/g2d` 或给 V4L2 前端补 RGB）；Claude 额度是否改用 Orca 的 OAuth 用量接口（能显示 Fable 周额度）等用户决定；比较完上板结果后选定框架，把实现移进主线。
+- 剩余：两个原型上板实测（CPU、RSS、触摸方向，曲线在 A7 上的耗时），再按实测做软件进度 TODO「副屏性能优化」里的几项（背景降频或放第二核、旋转拷贝、Home 大刷新错开和 NEON、LVGL AI 页 30 Hz）；G2D 的 RGB 接口等用户决定（打开厂商 `/dev/g2d` 或给 V4L2 前端补 RGB）；Claude 额度是否改用 Orca 的 OAuth 用量接口（能显示 Fable 周额度）等用户决定；比较完上板结果后选定框架，把实现移进主线。
 - 接手入口：`software/app/dashboard/display/README.md`、`build/dashboard-design/IMPLEMENT.md`、`.worktrees/panel-lvgl`、`.worktrees/panel-qt` 和 `.worktrees/panel-display` 的 `git status`。
 
 ## T113 显示栈换成厂商 disp2，加用户态 DMA 缓冲区（补丁 0016）
