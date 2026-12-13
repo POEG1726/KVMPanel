@@ -110,7 +110,7 @@
 
 ## TODO
 
-- **机箱按键改作上、下、确认**。2026-12-12 用户决定三个分压键不再作 BCLK+、BCLK− 和 FUNC，直接作方向键和确认键（README 和架构图已按此描述）。现状：kvmd 的 FUNC 短按、长按执行可配置动作（亮度、`pause_kvm`、`stop_mcp`），BCLK 单键和组合只记日志；STC 的双键开关机用其中两个键。待做：kvmd 键名和事件改为上、下、确认，panel socket 契约和 `api/README.md` 同步，副屏按焦点导航（含 Settings 页），网页和上位机里 FUNC 动作的设置项迁移或删除，确认 STC 双键手势用哪两个键并更新说明；ADC 窗口不变。
+- **机箱按键改作上、下、确认**。2026-12-12 定稿，见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)：单键导航（▲▼ 翻页和移焦点，确认短按进入或执行，长按返回）；按住确认点 ▲▼ 调亮度；▲+▼ 短按默认开关屏幕，按住 2 s 默认只做 MCP 急停，继续按到 10 s 由 STC 强制断电。STC 固件不改。待做：kvmd 状态机和配置迁移（`function_key` → `keys.chord_tap` / `chord_hold`）、panel socket 新消息、契约和 mock、网页和上位机设置、副屏焦点导航和提示。副屏部分等 E2 原型合并后再接。
 
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 
