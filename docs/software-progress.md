@@ -118,6 +118,10 @@
 
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 
+- **副屏渲染优化（LVGL，板上）**。2026-12-13 定的方向，按收益排：① 少画：数据每秒变一次，只重画变化的卡片；背景色光漂移降频或静止；模糊结果缓存。② 交叉编译打开 LVGL 的 NEON 混合（`LV_USE_DRAW_SW_ASM` 设为 NEON，`-mfpu=neon-vfpv4`）。③ 副屏进程低优先级（nice 或 SCHED_IDLE），远程 KVM 有人连着时背景动画降频，息屏时停止渲染。④ 背景放到 DE2 的第二个硬件图层（主线给 T113 主显示开放 1 个 UI 层和 1 个带缩放的 VI 层），需要把副屏从 fbdev 改为 DRM 后端，看 ①–③ 之后的实板 CPU 再定。⑤ G2D：驱动由另一会话「t113 G2D驱动移植」在移植（主线内核没有 G2D 驱动，只有 Tina 有）；驱动可用后评估给 LVGL 接 G2D 绘制单元，做填充、拷贝、混合和缩放。不做横竖屏旋转优化（基本只用横屏，旋转只在切换时发生一次）。默认不开多绘制线程，避免和 kvmd 抢第二个核；实板单线程画不满帧率时再试 2 个低优先级绘制线程。前置：E2 原型选定框架并移进主线，有可用板卡。
+
+- **MCP 截图改用编码前的原始帧**。现在截图取已编码的 MJPEG 帧，裁剪或缩放时用 libjpeg-turbo 软件解码。VE 编解码共用硬件，驱动不允许同时打开（`EBUSY`），推流时只能软件解码，所以硬件解码不可行。改为直接用 kvmd 手里的 CSI 原始帧（YU12）裁剪、缩放，再按需编码，可以省掉解码。待核对 kvmd 帧缓冲的生命周期能否复用。前置：实板量出 MCP 截图和帧差的 CPU 占用，确认值得做。
+
 - **副屏 Qt 6 裁剪**。Qt 6 Quick 是副屏框架的候选之一，软件渲染只重画变化区域，PC 上绑单核 30 FPS 时 CPU 22.5%，LVGL 是 43.4%。但未裁剪的 Qt 6.4 运行库连 ICU 共 85 个库、约 103 MB（ICU 数据就占 30.8 MB），RSS 约 77 MB，LVGL 静态链接只要约 1 MB、RSS 46 MB（[原型对比](../software/app/dashboard/README.md) 里的 `feat/panel-proto` BENCH.md）。要用 Qt，就得为 armhf 自行编译裁剪版：去掉 ICU、网络、DBus 和用不到的 QML 模块，只留 software 渲染后端和 linuxfb/eglfs 中实际用的平台插件，再在板上量体积、RSS 和 CPU。2026-12-12 已交给 Qt 原型代理（`.worktrees/panel-qt`，`feat/panel-qt-e2`）：E2 界面完成并截图后接着做。计划：Qt 源码放 WSL `~/work/KVMPanel/upstream/`，只编 qtbase、qtshadertools 和 qtdeclarative，关 ICU、DBus、网络、SQL 和不用的 QML 功能，只留 linuxfb 平台插件和 software 渲染；同一组开关先在 x86-64 上编，按原 BENCH.md 的方法（单核 30 FPS）量 RSS 和 CPU，再交叉编 armhf 量体积。configure 参数和结果记在 Qt 原型旁边。板上的体积、RSS 和 CPU 仍待实板。
 - **语音开机（暂缓）**。2026-12-09 讨论后决定先不做：板子能做而 PC 做不到的语音命令只有“开机”，手机网页和副屏触摸已能开机；PC 开机后的语音操作交给 PC 端工具（Claude 语音模式、Win+H），用板载阵列经 UAC2 提供的降噪麦克风。重新启用时按精简方案：只在 PC 关机时监听“panel 开机”一句，不做声纹验证，不改副屏熄屏，识别时点亮屏幕提示；音频桥（`software/app/ipkvm/src/hardware/audio.rs`，现在找不到 UAC2 声卡就不运行）改为 PC 开机送 UAC2、关机送 KWS 两种模式；模型首选 sherpa-onnx 开放词表 KWS（Apache-2.0，armv7），中英混合唤醒词效果待查，A7 占用待测。前置：麦克风阵列实板验证。
 
