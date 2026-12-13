@@ -53,6 +53,13 @@ fn migrate(defaults: &Value, stored: &Value) -> Value {
         eprintln!("kvmd: invalid stored config, using defaults");
         return cfg;
     };
+    // Before 2026-12-12 the case keys had a FUNC key with short and long actions. Keep a long
+    // action that stops remote control as the new up+down hold; everything else takes the defaults.
+    if !sections.contains_key("keys") {
+        if let Some(long @ ("stop_mcp" | "pause_kvm")) = stored["function_key"]["long"].as_str() {
+            cfg["keys"]["chord_hold"] = long.into();
+        }
+    }
     for (name, section) in sections {
         let Some(base) = defaults.get(name) else {
             eprintln!("kvmd: ignoring obsolete config section {name}");
@@ -155,7 +162,7 @@ impl App {
         if let Some(user) = account {
             for key in patch.as_object().unwrap().keys() {
                 let perm = match key.as_str() {
-                    "panel" | "function_key" => "panel",
+                    "panel" | "keys" => "panel",
                     "usb" | "microphone" => "usb",
                     "video" | "hid" => "console",
                     "serial" => "terminal",
@@ -314,6 +321,36 @@ mod tests {
     use super::*;
     use std::time::Duration;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+    #[test]
+    fn old_function_key_long_stop_actions_become_the_chord_hold() {
+        let defaults = schema::default_config();
+        assert_eq!(
+            defaults["keys"],
+            json!({"chord_tap":"toggle_screen","chord_hold":"stop_mcp"})
+        );
+        for (long, hold) in [
+            ("pause_kvm", "pause_kvm"),
+            ("stop_mcp", "stop_mcp"),
+            ("toggle_screen", "stop_mcp"),
+        ] {
+            let cfg = migrate(
+                &defaults,
+                &json!({"function_key":{"short":"cycle_brightness","long":long}}),
+            );
+            assert_eq!(
+                cfg["keys"],
+                json!({"chord_tap":"toggle_screen","chord_hold":hold})
+            );
+            assert!(cfg.get("function_key").is_none());
+        }
+        // A config that already has the new section is left alone.
+        let cfg = migrate(
+            &defaults,
+            &json!({"function_key":{"short":"none","long":"pause_kvm"},"keys":{"chord_tap":"none","chord_hold":"none"}}),
+        );
+        assert_eq!(cfg["keys"], json!({"chord_tap":"none","chord_hold":"none"}));
+    }
 
     #[test]
     fn saved_usb_profile_without_microphone_keeps_its_endpoint_budget() {

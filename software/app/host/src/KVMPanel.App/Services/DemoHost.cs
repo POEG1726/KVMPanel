@@ -261,7 +261,7 @@ public sealed class DemoHost : IHostClient
     private const string DemoConfig =
         "{\"panel\":{\"brightness\":80,\"offline_sleep_min\":15,\"orientation\":\"normal\",\"language\":\"zh\"," +
         "\"pages\":[\"home\",\"ai\",\"apps\",\"media\"],\"start_page\":\"home\",\"thresholds\":{\"cpu.temp\":85,\"gpu.hotspot\":95}," +
-        "\"hidden_metrics\":[\"net.wifi.rx\"]},\"function_key\":{\"short\":\"toggle_settings\",\"long\":\"toggle_screen\"}," +
+        "\"hidden_metrics\":[\"net.wifi.rx\"]},\"keys\":{\"chord_tap\":\"toggle_screen\",\"chord_hold\":\"stop_mcp\"}," +
         "\"usb\":{\"net_mode\":\"ncm\",\"keyboard\":true,\"mouse_rel\":true,\"mouse_abs\":true,\"mouse_merge\":false,\"storage\":true," +
         "\"net\":true,\"acm\":false,\"telemetry\":true,\"microphone\":true},\"kvm\":{\"enabled\":true}," +
         "\"microphone\":{\"directional\":true,\"denoise_auto\":true,\"denoise_strength\":40,\"layout\":\"key4\",\"postfilter\":\"wiener\"}}";

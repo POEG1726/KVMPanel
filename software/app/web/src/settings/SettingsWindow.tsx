@@ -8,9 +8,9 @@ import { PAGE_PERMISSION, SETTINGS_GROUPS, type SettingsPageId } from './registr
 import { AboutPage } from './pages/AboutPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { DevicePage } from './pages/DevicePage';
-import { FunctionKeyPage } from './pages/FunctionKeyPage';
 import { GeneralPage } from './pages/GeneralPage';
 import { InputPage } from './pages/InputPage';
+import { KeysPage } from './pages/KeysPage';
 import { McpPage } from './pages/McpPage';
 import { MediaPage } from './pages/MediaPage';
 import { NetworkPage } from './pages/NetworkPage';
@@ -29,7 +29,7 @@ const PAGES: Record<SettingsPageId, ComponentType> = {
   media: MediaPage,
   panel: PanelPage,
   usb: UsbFunctionsPage,
-  function_key: FunctionKeyPage,
+  keys: KeysPage,
   storage: StoragePage,
   network: NetworkPage,
   tailscale: TailscalePage,

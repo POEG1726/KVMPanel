@@ -235,7 +235,7 @@ paths:
         '401': *unauthenticated
     patch:
       operationId: patchConfig
-      summary: Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/function_key→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device).
+      summary: Partial update. Objects merge recursively; null sets a nullable field to null — except inside panel.thresholds, where null deletes the key. Each top-level section needs its permission (panel/keys→panel, usb/microphone→usb, video/hid→console, serial→terminal, web/device/kvm/host→device).
       requestBody:
         required: true
         content:
@@ -1677,7 +1677,7 @@ components:
       additionalProperties: false
       properties:
         user: { $ref: '#/components/schemas/User' }
-    FunctionKeyAction:
+    KeyShortcutAction:
       type: string
       enum: [none, toggle_settings, toggle_screen, cycle_brightness, pause_kvm, stop_mcp]
     UsbBudget:
@@ -1805,7 +1805,7 @@ components:
       description: Ready means the board PCM bridge is feeding the gadget.
     Config:
       type: object
-      required: [panel, function_key, usb, microphone, web, video, hid, serial, device, kvm, host]
+      required: [panel, keys, usb, microphone, web, video, hid, serial, device, kvm, host]
       additionalProperties: false
       properties:
         host:
@@ -1845,14 +1845,14 @@ components:
               items: { type: string }
               uniqueItems: true
               default: []
-        function_key:
-          description: A confirmed single FUNC press of at least 700 ms runs long once. A shorter press runs short on full release. A confirmed chord or invalid state cancels a pending press.
+        keys:
+          description: The case keys are up, down and OK on one resistor ladder. Single keys navigate the panel and OK held with up or down steps the brightness. Up and down pressed together and released within 2 s run chord_tap; held together for 2 s they run chord_hold once. Held on to 10 s, the power MCU cuts board power whatever this says. A stored config from before this change keeps an old function_key.long of stop_mcp or pause_kvm as chord_hold.
           type: object
-          required: [short, long]
+          required: [chord_tap, chord_hold]
           additionalProperties: false
           properties:
-            short: { allOf: [{ $ref: '#/components/schemas/FunctionKeyAction' }], default: toggle_settings }
-            long: { allOf: [{ $ref: '#/components/schemas/FunctionKeyAction' }], default: toggle_screen }
+            chord_tap: { allOf: [{ $ref: '#/components/schemas/KeyShortcutAction' }], default: toggle_screen }
+            chord_hold: { allOf: [{ $ref: '#/components/schemas/KeyShortcutAction' }], default: stop_mcp }
         usb:
           type: object
           required: [keyboard, mouse_rel, mouse_abs, mouse_merge, storage, net, net_mode, acm, telemetry, companion, microphone]

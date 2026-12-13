@@ -4,6 +4,8 @@
 
 ## 已完成
 
+- **机箱按键改作上、下、确认（kvmd、契约、网页、上位机）**。2026-12-12。`keys.rs` 在确认键态上加手势层：▲▼ 导航（60 ms 合键窗口、400/120 ms 连发），确认松开时分确认和返回（700 ms，先发 `back_hint`），按住确认加 ▲▼ 调亮度（10–100，每档 10），▲+▼ 短按执行 `keys.chord_tap`（默认开关屏幕），按满 2 s 执行 `keys.chord_hold`（默认只做 MCP 急停）并推送 `chord` 进度；息屏时第一次按键只唤醒，按住 ▲+▼ 例外。配置 `function_key` 改为 `keys`，旧配置的 `long` 为急停或暂停 KVM 时迁到 `chord_hold`。panel socket 新增 `key` 消息，mock、网页「机箱按键」页和上位机设置已跟进。已验证：kvmd 全量（仅既有 `mcp::image` 因 WSL 缺 libturbojpeg 失败）含 12 项按键单测和迁移测试、`keys_sim.py` 两轮模拟、mock 99、网页 197 及类型检查、上位机 313。实板手感（合键窗口、连发间隔）未测；副屏部分见 TODO。 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)
+
 - **STC8 与 T113 系统心跳（固件 1.4，离线）**。`kvmpanel-stc-heartbeat.service` 每 1 s 发心跳，STC 满 10 s 没收到就断电重启，不写 Flash。关机、重启、ISP 和停止服务前都会解除。STC 停止应答时，T113 拉高 UPDATE_HOLD，等 STC 看门狗复位（1.4 起约 6.83 s）并重新接管后释放。`restart` 在 HOLD 保持下复位 STC，T113 不断电；`--power-cycle` 是断电式后备。回复中带本次上电原因。STC8G1K08A 没有温度传感器，板温先用 T113 每 1 s 读的 THS。已验证：SDCC 构建（6582 B）、状态机主机测试，以及伪终端下的服务收发、STC 失联时的 HOLD 接管与释放、两种重启、锁共享、SIGTERM 解除和 ARM 交叉编译。实板和 Debian 镜像都没测（见 In Progress 的 STC8 项）。 [系统心跳](../software/firmware/stc8/README.md#系统心跳与互相重启)
 - **USB/IP 远程设备透传（软件）**。操作者电脑上的 USB 设备经 USB/IP 导入 KVM，由 `kvmpanel-usbproxy` 挂到 `vhci_hcd` 并作为 USB0 的附加功能交给被控 PC；kvmd 按快照事务切换组合，失败、断开或重启后恢复；网页「远程 USB 设备」区列出、探测、预演和连接。普通 HID 接口（FIDO2/U2F）走 `f_hid`，其他接口走 FunctionFS（ep0 请求转发、按包搬运、补零长度包）。计划 11 个任务全部合入（最后为 T10 冒烟 0b59052、HID 中断 IN 去掉超时 b6b2e06、T11 FunctionFS 3c3cf0f）。已验证：WSL kvmd 全量（仅既有 `mcp::image`）、代理 37 项、网页 196 项和构建；QEMU（6.18.64 + Buildroot plan2）里假服务器 → VHCI → 代理 → gadget → dummy_hcd 主机：CTAPHID INIT 回 nonce、FunctionFS 批量回环 512/1000/64 字节、服务器断开后代理退出并释放端口、默认组合恢复，连跑三次稳定。实板未测（见 In Progress）。 [透传说明](linux-6.18.md#usbip-透传) · [透传设计](superpowers/specs/2026-12-07-usb-passthrough-design.md)
 
@@ -110,7 +112,7 @@
 
 ## TODO
 
-- **机箱按键改作上、下、确认**。2026-12-12 定稿，见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)：单键导航（▲▼ 翻页和移焦点，确认短按进入或执行，长按返回）；按住确认点 ▲▼ 调亮度；▲+▼ 短按默认开关屏幕，按住 2 s 默认只做 MCP 急停，继续按到 10 s 由 STC 强制断电。STC 固件不改。待做：kvmd 状态机和配置迁移（`function_key` → `keys.chord_tap` / `chord_hold`）、panel socket 新消息、契约和 mock、网页和上位机设置、副屏焦点导航和提示。副屏部分等 E2 原型合并后再接。
+- **机箱按键改作上、下、确认（副屏部分）**。设计见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)。kvmd、契约、mock、网页和上位机已完成（见已完成）。剩副屏：处理 `key` 消息（`nav` 焦点导航含 Settings 页、`brightness` 亮度条、`back_hint` 提示、`chord` 进度环和断电倒计时），首次按键只显示焦点框，10 s 无操作隐藏。前置：E2 原型合并。
 
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 

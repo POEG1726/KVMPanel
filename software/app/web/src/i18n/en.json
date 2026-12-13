@@ -254,7 +254,7 @@
       "media": "Images & share",
       "panel": "Panel",
       "usb": "USB functions",
-      "function_key": "Function key",
+      "keys": "Case keys",
       "storage": "Storage",
       "network": "Network",
       "tailscale": "Tailscale",
@@ -447,9 +447,10 @@
         "endpointsFull": "Not enough endpoints for this device: IN short by {{in_missing}}, OUT short by {{out_missing}}, HID short by {{hid_missing}}."
       }
     },
-    "functionKey": {
-      "short": "Short press",
-      "long": "Long press",
+    "keys": {
+      "chordTap": "Up + Down tap",
+      "chordHold": "Up + Down hold 2 s",
+      "note": "Single keys navigate the panel. Hold OK and press up or down to change the brightness. Holding up and down together for 10 s cuts board power.",
       "action": {
         "none": "Nothing",
         "toggle_settings": "Open / close settings",

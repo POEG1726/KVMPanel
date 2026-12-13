@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Server } from 'node:net';
 import { buildServer } from '../src/server.js';
 import { messageValidator } from '../src/contract.js';
-import { simulateFunctionKey, startPanelServer } from '../src/panel/server.js';
+import { simulateChord, simulateNav, startPanelServer } from '../src/panel/server.js';
 import { login } from './helpers.js';
 
 const validToPanel = messageValidator('panel.schema.json', 'ToPanel');
@@ -92,29 +92,53 @@ describe('panel socket', () => {
     expect(validToPanel(pushed)).toBe(true);
   });
 
-  it('pushes physical FUNC actions and the current display state', async () => {
+  it('pushes chord shortcut actions and the current display state', async () => {
     const p = await open();
     await p.next((m) => m.t === 'board');
-    for (const [press, action, asleep] of [
-      ['long', 'toggle_screen', true],
-      ['short', 'toggle_settings', false],
-      ['long', 'toggle_screen', true],
+    p.send({ t: 'patch_config', id: 3, patch: { keys: { chord_hold: 'toggle_settings' } } });
+    expect((await p.next((m) => m.t === 'result' && m.id === 3)).ok).toBe(true);
+    for (const [kind, action, asleep] of [
+      ['tap', 'toggle_screen', true],
+      ['hold', 'toggle_settings', false],
+      ['tap', 'toggle_screen', true],
     ] as const) {
-      simulateFunctionKey(app.kvm, press);
+      simulateChord(app.kvm, kind);
       const msg = await p.next((m) => m.t === 'function_key');
       expect(validToPanel(msg)).toBe(true);
       expect(msg).toEqual({ t: 'function_key', action, display_asleep: asleep });
     }
     p.send({ t: 'action', id: 4, action: 'wake_display' });
     expect((await p.next((m) => m.t === 'board' && !m.display_asleep)).display_asleep).toBe(false);
-    p.send({ t: 'patch_config', id: 5, patch: { function_key: { short: 'cycle_brightness' } } });
+    p.send({ t: 'patch_config', id: 5, patch: { keys: { chord_tap: 'cycle_brightness' } } });
     expect((await p.next((m) => m.t === 'result' && m.id === 5)).ok).toBe(true);
     for (const level of [80, 90, 100, 10, 20]) {
-      simulateFunctionKey(app.kvm, 'short');
+      simulateChord(app.kvm, 'tap');
       const cfg = await p.next((m) => m.t === 'config' && m.config.panel.brightness === level);
       expect(validToPanel(cfg)).toBe(true);
       expect(await p.next((m) => m.t === 'function_key')).toMatchObject({ action: 'cycle_brightness' });
     }
+  });
+
+  it('pushes valid key messages for navigation and a held chord', async () => {
+    const p = await open();
+    await p.next((m) => m.t === 'board');
+    simulateNav(app.kvm, 'down');
+    simulateNav(app.kvm, 'down', true);
+    simulateNav(app.kvm, 'back');
+    for (const [key, repeat] of [['down', false], ['down', true], ['back', false]] as const) {
+      const msg = await p.next((m) => m.t === 'key' && m.event === 'nav');
+      expect(validToPanel(msg), JSON.stringify(validToPanel.errors)).toBe(true);
+      expect(msg).toEqual({ t: 'key', event: 'nav', key, repeat });
+    }
+    // Default chord_hold is stop_mcp: fired, the stop itself, then end; no function_key message.
+    simulateChord(app.kvm, 'hold');
+    const fired = await p.next((m) => m.t === 'key' && m.event === 'chord');
+    expect(validToPanel(fired), JSON.stringify(validToPanel.errors)).toBe(true);
+    expect(fired).toEqual({ t: 'key', event: 'chord', phase: 'fired', action: 'stop_mcp', remaining_ms: 8000 });
+    const end = await p.next((m) => m.t === 'key' && m.event === 'chord');
+    expect(validToPanel(end), JSON.stringify(validToPanel.errors)).toBe(true);
+    expect(end).toEqual({ t: 'key', event: 'chord', phase: 'end' });
+    expect(p.all.some((m) => m.t === 'function_key')).toBe(false);
   });
 
   it('hides metrics listed in hidden_metrics', async () => {
