@@ -124,7 +124,7 @@
 
 - **G2D 实板验证与接入应用**。前置：板子能启动带补丁 0015 的内核。按 [G2D 说明](linux-6.18.md#g2d-2d-加速) 的 `v4l2-ctl` 命令测 1080p→720p 缩放和 90° 旋转，核对中断计数和有无 IOMMU fault。之后再定用途：KVM 采集缩放可直接走 V4L2；Dashboard 画 RGB 需要先决定开厂商接口还是给前端补 RGB 格式。G2D 和 disp2 之间用 dma-buf heap 缓冲区或 `FBIOGET_DMABUF` 导出的 fb 传递。
 
-- **机箱按键改作上、下、确认（副屏部分）**。设计见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)。kvmd、契约、mock、网页和上位机已完成（见已完成）。剩副屏：处理 `key` 消息（`nav` 焦点导航含 Settings 页、`brightness` 亮度条、`back_hint` 提示、`chord` 进度环和断电倒计时），首次按键只显示焦点框，10 s 无操作隐藏。前置：E2 原型合并。
+- **机箱按键改作上、下、确认（副屏部分）**。设计见 [按键设计](superpowers/specs/2026-12-12-case-keys-design.md)。kvmd、契约、mock、网页和上位机已完成（见已完成）。剩副屏：处理 `key` 消息（`nav` 焦点导航含 Settings 页、`brightness` 亮度条、`back_hint` 提示、`chord` 进度环和断电倒计时），首次按键只显示焦点框，10 s 无操作隐藏。两个 E2 原型都已实现并截图验证（LVGL `105ccda`，Qt `f78d39f`，焦点框样式 B：LVGL `37af1f6`、Qt `51d6215`），主线 Dashboard 还没有；前置：选定框架、原型进主线。
 
 - **确认面板与触摸的实际芯片**。卖家资料写的是 TD4322 面板驱动和 S3508 触摸，实物型号未确认。上板后通过 MIPI DSI 读面板驱动芯片 ID（DCS 读 0xDA/0xDB/0xDC 或厂商 ID 寄存器），通过 I²C2 读触摸芯片 ID（先扫地址，RMI4 读 PDT 和 F01 的产品 ID），再据此定面板和触摸驱动。具体做法到时候再定。前置：面板供电、复位和 DSI 链路能工作。 [MIPI DSI](linux-6.18.md#mipi-dsi) · [触摸](linux-6.18.md#触摸sd-和-gpio)
 
